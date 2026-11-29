@@ -6,6 +6,8 @@
 # Inspired by any-nix-shell (https://github.com/haslersn/any-nix-shell)
 # but implemented independently for Elvish without external dependencies.
 
+use str
+
 fn nix-shell {|@args|
   for arg $args {
     if (or (eq $arg --pure) (eq $arg --command) (eq $arg --run)) {
