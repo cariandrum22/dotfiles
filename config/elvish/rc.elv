@@ -1,6 +1,7 @@
 # Elvish configuration - Mathematical symbol theme
 # Managed by Home Manager
 
+use path
 use str
 use nix-shell
 use fzf
@@ -23,7 +24,9 @@ fn _seg {|label val color|
 
 fn _git_branch {
   try {
-    git rev-parse --abbrev-ref HEAD 2>/dev/null
+    # Capture first: an unborn HEAD can produce output before Git fails.
+    var branch = (git rev-parse --abbrev-ref HEAD 2>/dev/null)
+    put $branch
   } catch {
     put ""
   }
@@ -65,11 +68,26 @@ fn _is_ssh {
 }
 
 fn _python_venv {
-  if (and (has-env VIRTUAL_ENV) (not-eq $E:VIRTUAL_ENV "")) {
-    put (path:base $E:VIRTUAL_ENV)
-  } else {
+  if (eq $E:VIRTUAL_ENV "") {
     put ""
+    return
   }
+
+  # Respect names supplied by venv/virtualenv/uv, including older "(name) " prefixes.
+  var name = (str:trim-space $E:VIRTUAL_ENV_PROMPT)
+  if (and (str:has-prefix $name "(") (str:has-suffix $name ")")) {
+    set name = (str:trim-space $name[1..-1])
+  }
+
+  var venv-path = (path:abs $E:VIRTUAL_ENV)
+  if (eq $name "") {
+    set name = (path:base $venv-path)
+  }
+  # Include the project for conventional directory names shared by many environments.
+  if (or (eq $name .venv) (eq $name venv)) {
+    set name = (path:base (path:dir $venv-path))"/"$name
+  }
+  put $name
 }
 
 # Generic version extractor using functional composition
