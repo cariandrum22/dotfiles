@@ -2,18 +2,18 @@
 
 let
   pname = "antigravity-cli";
-  version = "1.5.20";
+  version = "1.5.22";
 
   # Release tarballs contain a single `antigravity` binary. Linux uses the
   # statically linked musl build so no ELF patching is needed.
   sources = {
     aarch64-darwin = {
       url = "https://github.com/google-antigravity/antigravity-cli/releases/download/${version}/agy_cli_mac_arm64.tar.gz";
-      hash = "sha256-NhsmsUJYkAIuU9OMitV0T+dp6th8weyBxyLyyNHufS4=";
+      hash = "sha256-QcEzqHcF56wzxct58YDFerF0lGiHT8EdFRf04rX34+8=";
     };
     x86_64-linux = {
       url = "https://github.com/google-antigravity/antigravity-cli/releases/download/${version}/agy_cli_linux_x64_musl.tar.gz";
-      hash = "sha256-Jq/8XGW1BcNaxvJBikyAEu1TAiNPyIWre/havv3BGw8=";
+      hash = "sha256-v1JNqvOexGohJWiqYvdEriVPufssnlAjF3F3buJz4qQ=";
     };
   };
 

@@ -2,17 +2,17 @@
 
 let
   pname = "droid";
-  version = "1.23.0";
+  version = "1.25.0";
 
   # Platform-specific source URLs and hashes
   sources = {
     aarch64-darwin = {
       url = "https://downloads.factory.ai/factory-cli/releases/${version}/darwin/arm64/droid";
-      hash = "sha256-hDwniY4nFfLULAcVpERkJ9h0+2ghnRbAvnrt/HxvYD4=";
+      hash = "sha256-4QUC8N7JDV4+c5zoP1qj2RPogGpjVZ7tQBdWD7mjclA=";
     };
     x86_64-linux = {
       url = "https://downloads.factory.ai/factory-cli/releases/${version}/linux/x64/droid";
-      hash = "sha256-H+H+v+E2YwbuYrmu+283NodgyuZs1+pkiBVTkIOPoX8=";
+      hash = "sha256-aykP0kvHyyVlUivnC6MYfNg78tzCCwf7NhQy3aMJ3H8=";
     };
   };
 
