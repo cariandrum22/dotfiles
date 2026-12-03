@@ -404,6 +404,13 @@ if ?(test -f /opt/homebrew/bin/brew) {
   set E:HOMEBREW_REPOSITORY = /opt/homebrew
 }
 
+# Configure Docker Desktop CLI (macOS)
+if (and (eq (uname) Darwin) ?(test -d $E:HOME/.docker/bin)) {
+  if (not (has-value $paths $E:HOME/.docker/bin)) {
+    set paths = [$E:HOME/.docker/bin $@paths]
+  }
+}
+
 # Configure Go
 if ?(test -d $E:HOME/Go) {
   set E:GOPATH = $E:HOME/Go
