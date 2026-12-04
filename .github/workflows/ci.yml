@@ -97,6 +97,9 @@ jobs:
           if [[ "${{ matrix.system }}" == "x86_64-linux" ]]; then
             nix eval .#homeConfigurations."user@x86_64-linux-headless".activationPackage.drvPath --impure
             echo "✓ Home Manager headless configuration for x86_64-linux evaluated successfully"
+            nix eval '.#homeConfigurations."claude@chetter".activationPackage.drvPath' --impure
+          else
+            nix eval .#homeConfigurations.aarch64-darwin-agent-source.activationPackage.drvPath --impure
           fi
 
   build-xmonad:
