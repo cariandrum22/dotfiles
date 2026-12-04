@@ -277,6 +277,10 @@ if (and (eq (uname) Darwin) (eq $E:SSH_CONNECTION "") (eq $E:SSH_TTY "")) {
   }
 }
 
+use agent-forwarding
+agent-forwarding:refresh
+set edit:before-readline = [$@edit:before-readline { agent-forwarding:refresh }]
+
 # Set EDITOR and VISUAL if available
 if (has-external emacs) {
   set E:EDITOR = (which emacs)

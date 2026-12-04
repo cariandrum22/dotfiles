@@ -33,9 +33,8 @@ cd dotfiles
 # Run the setup script (installs Nix, Home Manager, and other dependencies)
 bash setup.sh
 
-# Apply Home Manager configuration
-cd config/home-manager
-nix run --impure . -- switch
+# Apply Home Manager configuration from the repository root
+nix run --impure .#switch
 ```
 
 ## Usage
@@ -43,14 +42,11 @@ nix run --impure . -- switch
 ### Update Configuration
 
 ```bash
-# Update flakes (run in each directory)
+# Update the flake from the repository root
 nix flake update
-cd config/home-manager && nix flake update
-cd xmonad && nix flake update  # Linux only
 
-# Apply changes
-cd config/home-manager
-nix run --impure . -- switch
+# Apply changes from the repository root
+nix run --impure .#switch
 ```
 
 ### Working with the Repository
@@ -59,6 +55,12 @@ nix run --impure . -- switch
 # Enter shell with linting and formatting tools
 nix develop
 ```
+
+### SSH and GPG Agent Forwarding
+
+`switch` selects the forwarding profiles for `takafumi.asano@heilwig` and `claude@chetter`. Follow
+the [first migration steps](docs/agent-forwarding.md#first-migration) before switching these hosts
+for the first time.
 
 ## Structure
 
@@ -70,7 +72,6 @@ nix develop
 ### Home Manager
 
 - `config/home-manager/` - Main user environment configuration
-  - `flake.nix` - Home Manager flake with platform detection
   - `home.nix` - Base configuration entry point
   - `programs/` - Application-specific configurations (Git, Emacs, VS Code, etc.)
   - `services/` - System services (Dunst, GPG agent, Picom, etc.)

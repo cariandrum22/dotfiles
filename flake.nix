@@ -163,6 +163,7 @@
           username ? null,
           homeDirectory ? null,
           headless ? false,
+          extraModules ? [ ],
         }:
         let
           pkgs = mkPkgs system;
@@ -191,7 +192,8 @@
             }
             ++ platformHomeModules {
               inherit system headless;
-            };
+            }
+            ++ extraModules;
         };
 
       mkFixedHomeConfiguration =
@@ -216,6 +218,19 @@
     {
       # Home configurations for each system
       homeConfigurations = mkAutoDetectConfigurations // {
+        # Profiles for the dedicated macOS -> chetter agent transport.
+        "aarch64-darwin-agent-source" = mkHomeConfiguration {
+          system = "aarch64-darwin";
+          extraModules = [ ./config/home-manager/services/agent-forwarding-source.nix ];
+        };
+        "claude@chetter" = mkHomeConfiguration {
+          system = "x86_64-linux";
+          username = "claude";
+          homeDirectory = "/home/claude";
+          headless = true;
+          extraModules = [ ./config/home-manager/services/agent-forwarding-receiver.nix ];
+        };
+
         # Headless Linux configuration (no GUI)
         "x86_64-linux-headless" = mkHomeConfiguration {
           system = "x86_64-linux";
@@ -259,8 +274,23 @@
         let
           pkgs = mkPkgs system;
           defaultActivate = "${self.packages.${system}.default}/activate";
-          headlessActivate =
-            if pkgs.stdenv.isLinux then "${self.packages.${system}.headless}/activate" else defaultActivate;
+          # Keep the evaluated recipes, including flake input overrides. Build
+          # only the generation chosen by the runtime host and user checks.
+          profileDrv =
+            name:
+            builtins.unsafeDiscardOutputDependency self.homeConfigurations.${name}.activationPackage.drvPath;
+          profiles = [
+            system
+          ]
+          ++ (
+            if pkgs.stdenv.isDarwin then
+              [ "aarch64-darwin-agent-source" ]
+            else
+              [
+                "${system}-headless"
+                "claude@chetter"
+              ]
+          );
         in
         {
           default = {
@@ -268,41 +298,12 @@
             program = defaultActivate;
           };
 
-          # Switch using the current system's configuration and auto-detect
-          # whether Linux should use the headless profile.
           switch = {
             type = "app";
             program = toString (
               pkgs.writeShellScript "switch" ''
-                #!/usr/bin/env bash
-                set -euo pipefail
-
-                activate="${defaultActivate}"
-                profile="default"
-
-                if [[ "${system}" == *-linux ]]; then
-                  case "''${DOTFILES_HEADLESS:-auto}" in
-                    1|true|yes|on)
-                      activate="${headlessActivate}"
-                      profile="headless"
-                      ;;
-                    0|false|no|off)
-                      ;;
-                    auto|"")
-                      if [[ -z "''${DISPLAY:-}" && -z "''${WAYLAND_DISPLAY:-}" && "''${XDG_SESSION_TYPE:-}" != "x11" && "''${XDG_SESSION_TYPE:-}" != "wayland" ]]; then
-                        activate="${headlessActivate}"
-                        profile="headless"
-                      fi
-                      ;;
-                    *)
-                      echo "Invalid DOTFILES_HEADLESS value: ''${DOTFILES_HEADLESS}" >&2
-                      exit 1
-                      ;;
-                  esac
-                fi
-
-                echo "Activating Home Manager configuration for ${system} (''${profile})..."
-                exec "''${activate}"
+                exec ${pkgs.bash}/bin/bash ${./scripts/switch-home.sh} ${system} \
+                  ${lib.escapeShellArgs (map (name: "${name}=${profileDrv name}") profiles)}
               ''
             );
           };
@@ -433,6 +434,18 @@
           };
           lintHooks = {
             actionlint.enable = true;
+            agent-forwarding-regression = {
+              enable = true;
+              name = "agent-forwarding-regression";
+              entry = "${pkgs.python3}/bin/python3 scripts/test-agent-forwarding.py";
+              extraPackages = [
+                pkgs.elvish
+                pkgs.gnupg
+              ];
+              language = "system";
+              pass_filenames = false;
+              files = "^scripts/(agent_forwarding|test-agent-forwarding)\\.py$|^config/home-manager/services/agent-forwarding-|^config/gnupg/receiver-common\\.conf$|^config/elvish/lib/agent-forwarding\\.elv$";
+            };
             claudius-mcp-regression = {
               enable = true;
               name = "claudius-mcp-regression";

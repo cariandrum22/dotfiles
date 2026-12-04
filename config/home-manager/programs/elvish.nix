@@ -18,6 +18,8 @@ in
     # 1Password helpers for Elvish
     "elvish/lib/onepassword.elv".source = ./../../elvish/lib/onepassword.elv;
 
+    "elvish/lib/agent-forwarding.elv".source = ./../../elvish/lib/agent-forwarding.elv;
+
     # Fetch spinners module from zzamboni/elvish-modules
     "elvish/lib/spinners.elv".source = pkgs.fetchurl {
       url = "https://raw.githubusercontent.com/zzamboni/elvish-modules/master/spinners.elv";
