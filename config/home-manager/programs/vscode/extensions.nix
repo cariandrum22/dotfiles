@@ -62,15 +62,15 @@
   {
     name = "chatgpt";
     publisher = "openai";
-    version = "26.51123.101703";
-    sha256 = "1mb17rnn7fn33mvidz3d49r5bcgzsq3c94lj5hsrlhwjg5f3y8sv";
+    version = "26.51201.41126";
+    sha256 = "0g9nckc69380bf0jmfp0fxkyfnvw6pmf0bj3y6ds2b4n5z26v77l";
     arch = "linux-x64";
   }
   {
     name = "claude-code";
     publisher = "anthropic";
-    version = "2.1.336";
-    sha256 = "0x2fw66vydsix0bmnzrrkmfnli5dg39f29agpvl11s31cwl0nbsn";
+    version = "2.1.337";
+    sha256 = "1hwdn99s5s00i6rms0x0qp9hgv380isf57mrz7iw6c9fchp4hg1i";
     arch = "linux-x64";
   }
   {
@@ -196,8 +196,8 @@
   {
     name = "gitlens";
     publisher = "eamodio";
-    version = "2026.12.30412";
-    sha256 = "1rgspiz58rh7vp8rh6kl4f4n0lydv860f6scd3h46ja9gl8bc6ja";
+    version = "2026.12.40410";
+    sha256 = "0vj6dal0sz4hv1fvpn67ywpjkvmj8hr6i6iqnsj1s3hnzvinismw";
   }
   {
     name = "haskell";
@@ -276,8 +276,8 @@
   {
     name = "material-icon-theme";
     publisher = "PKief";
-    version = "5.40.0";
-    sha256 = "01mfw569i5431wdsffq1xwpxapz4zi9bxyds0zcby6l803r6bdam";
+    version = "5.41.0";
+    sha256 = "1llpd8iq3l6vs51qvx73vrswccr3vrm0bfgafbrpigmrjgry3pc0";
   }
   {
     name = "mesonbuild";
@@ -368,8 +368,8 @@
   {
     name = "rust-analyzer";
     publisher = "rust-lang";
-    version = "0.4.3142";
-    sha256 = "1higayvki8l3jf87a5fq79x8n42y37zlwg76ys9j9z1q91y1vfqz";
+    version = "0.4.3143";
+    sha256 = "1hnn34hvlyknva08gxb033zgww2v7b23lc1ai7zzpvvcnmpxgsqp";
     arch = "linux-x64";
   }
   {
@@ -485,14 +485,14 @@
   {
     name = "vscode-graphql";
     publisher = "GraphQL";
-    version = "1.0.1";
-    sha256 = "0bacmmkkfwg8aw00gpw4wyvyc7izn1s71y35s17df9nkyssfwj6z";
+    version = "2.0.0";
+    sha256 = "001dqz8yfkffxpm694pgvb6aywnkm8gb70bzr5rybddz3wpfvscv";
   }
   {
     name = "vscode-graphql-syntax";
     publisher = "GraphQL";
-    version = "1.3.13";
-    sha256 = "0r4z3g4wxl02iih4l0qvxwn0hmbcn6csv2yjvggx483m8ivals44";
+    version = "2.0.0";
+    sha256 = "1j641mccw837ndvhl9q9y3b0qzzrklksxdpdpf87zpkk64kap022";
   }
   {
     name = "vscode-ide";
