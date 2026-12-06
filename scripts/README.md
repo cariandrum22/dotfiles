@@ -37,29 +37,6 @@ Updates Cursor editor AppImage metadata for Nix.
 - The GitHub Actions workflow builds `.#packages.x86_64-linux.cursor` before opening a PR
 - Linux x86_64 only (AppImage format)
 
-## update-even-terminal-npm-hash.py
-
-Synchronizes the Even Terminal `npmDepsHash` after its lockfile changes.
-
-```bash
-python3 scripts/update-even-terminal-npm-hash.py
-
-# Update a separate checkout (used by Dependabot automation)
-python3 scripts/update-even-terminal-npm-hash.py --repository-root /path/to/checkout
-```
-
-- Calculates the hash from the tracked `package-lock.json` with `prefetch-npm-deps`
-- Updates `config/home-manager/home/packages/even-terminal/default.nix`
-- A restricted workflow runs it automatically for lockfile-only Dependabot pull requests
-- CI builds the package to reject lockfile and hash mismatches
-
-The workflow uses `push-automation-commit.sh` to push the generated commit with its GitHub App
-token. HTTP authentication, rate-limit, and server failures receive up to four attempts with
-5/10/15-second backoff. Other failures (including non-fast-forward rejection) stop immediately; the
-script never force-pushes. A persistent 403 still requires checking the App installation's
-repository access and Contents write permission. After resolving it, rerun the failed workflow job
-to recalculate and push the hash; a rerun uses the workflow's original revision.
-
 ## update-vscode-insiders.py
 
 Updates VSCode Insiders version metadata and SHA256 hashes.
