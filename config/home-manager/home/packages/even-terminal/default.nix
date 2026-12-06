@@ -2,7 +2,9 @@
   lib,
   buildNpmPackage,
   fetchurl,
+  importNpmLock,
   nodejs_22,
+  versionCheckHook,
 }:
 
 buildNpmPackage rec {
@@ -15,7 +17,8 @@ buildNpmPackage rec {
   };
 
   nodejs = nodejs_22;
-  npmDepsHash = "sha256-UBeI82g6+fPEKqvVjkjv6RS9jX5LjvyxtXMMp0souLE=";
+  npmDeps = importNpmLock { npmRoot = ./.; };
+  inherit (importNpmLock) npmConfigHook;
 
   patches = [ ./bind-interface.patch ];
 
@@ -25,6 +28,8 @@ buildNpmPackage rec {
   '';
 
   dontNpmBuild = true;
+  doInstallCheck = true;
+  nativeInstallCheckInputs = [ versionCheckHook ];
 
   meta = {
     description = "AI coding terminal for Even Realities smart glasses";
