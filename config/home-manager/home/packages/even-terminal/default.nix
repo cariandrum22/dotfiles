@@ -15,7 +15,7 @@ buildNpmPackage rec {
   };
 
   nodejs = nodejs_22;
-  npmDepsHash = "sha256-o1wADsw9YxWhwxt33Q7JaYL2kYe5bJh34A6LGptDq6Y=";
+  npmDepsHash = "sha256-ahFYeWeFzSAB4EkDLQfFG+fETpkGTWVrGr6+96BeFGg=";
 
   patches = [ ./bind-interface.patch ];
 
