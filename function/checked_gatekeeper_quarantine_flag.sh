@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 #######################################
 # Checked the Gatekeeper quarantine flag
 # Globals:

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # shellcheck source=function/error.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../error.sh"
 

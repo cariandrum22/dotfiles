@@ -1,4 +1,4 @@
-
+# shellcheck shell=bash
 #######################################
 # Detect system architecture and OS
 # Globals:
