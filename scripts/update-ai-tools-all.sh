@@ -6,7 +6,8 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 readonly PACKAGES_DIR="config/home-manager/home/packages"
-readonly SNAPSHOT_ROOT="$(mktemp -d)"
+SNAPSHOT_ROOT="$(mktemp -d)"
+readonly SNAPSHOT_ROOT
 declare -a failed_tools=()
 
 cleanup() {

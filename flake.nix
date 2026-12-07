@@ -389,10 +389,6 @@
             "json"
           ];
           sharedClaudiusSources = "^config/claudius/";
-          shellTypes = [
-            "bash"
-            "sh"
-          ];
           mkSystemHook =
             {
               name,
@@ -562,7 +558,10 @@
             };
             shellcheck = {
               enable = true;
-              types_or = shellTypes;
+              # No `types_or`, for the same reason as shfmt below.
+              # Files reach shellcheck in batches, so let it follow `source` into files
+              # that are not in the same batch.
+              args = [ "--external-sources" ];
               excludes = [ "\\.envrc" ];
             };
             shfmt = {
