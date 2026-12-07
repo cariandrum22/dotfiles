@@ -1,0 +1,12 @@
+# Proof harnesses that `./scripts/kani-check.sh verify` requires.
+#
+# One harness per line, written exactly as Kani prints it after
+# "Checking harness", for example in the output of `cargo kani list`:
+# the module path and function name, without the crate name.
+#
+# The gate fails when a listed harness does not run, runs more than once, or
+# does not report a clean success. Each listed harness needs a filled-in
+# record under verification/kani-assumptions/.
+#
+# Example:
+#   proofs::check_parse_header

@@ -1,0 +1,43 @@
+# Harness Assumptions: __HARNESS__
+
+Harness: `__HARNESS__`
+Source: `__SOURCE_FILE__`
+
+Replace every `TODO(user)` entry. `./scripts/kani-check.sh verify` fails while
+any remain. Write `none` with a reason when an item does not apply.
+
+## Property Checked
+
+- What the harness asserts, in terms of the code under verification: TODO(user)
+- Expected-panic harness (`#[kani::should_panic]`), and why a panic is the
+  expected outcome: TODO(user)
+
+## Preconditions
+
+- Every `kani::assume` and constrained input (`kani::any_where`, contract
+  `requires` clauses), and why the excluded inputs are out of scope: TODO(user)
+
+## Bounds
+
+- Input sizes (array, slice, string, and collection lengths; numeric ranges):
+  TODO(user)
+- Unwind bounds (`#[kani::unwind]`, `--default-unwind`, loop contracts), and
+  why each bound covers the intended inputs: TODO(user)
+
+## Stubs
+
+- Functions replaced by stubs or verified contracts (`#[kani::stub]`,
+  `#[kani::stub_verified]`), and why each replacement is faithful: TODO(user)
+
+## Build Configuration
+
+- Target triple and pointer width the harness was checked for: TODO(user)
+- Cargo features and `cfg` flags enabled for the run: TODO(user)
+- Kani flags from the command line or `[package.metadata.kani.flags]` /
+  `[workspace.metadata.kani.flags]`: TODO(user)
+
+## Outside the Checked Domain
+
+- Inputs, sizes, configurations, and behaviours this harness does not cover
+  (for example larger inputs, other targets or features, concurrency, I/O,
+  code behind stubs): TODO(user)

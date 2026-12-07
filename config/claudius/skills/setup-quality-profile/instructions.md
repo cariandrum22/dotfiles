@@ -118,6 +118,8 @@ Apply the matching skills only for real surfaces:
 
 - Rust (`Cargo.toml`, `crates/`, or a Cargo workspace):
   `/setup-rust-lint`
+- Kani (`#[kani::proof]` harnesses or a stated need for bounded model checking):
+  `/setup-kani`
 - Haskell (`.cabal`, `cabal.project`, `stack.yaml`):
   `/setup-haskell-lint`
 - Lean (`lean-toolchain` and `lakefile.lean` or `lakefile.toml`):

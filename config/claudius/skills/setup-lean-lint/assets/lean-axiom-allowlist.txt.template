@@ -1,0 +1,20 @@
+# Axioms that a required theorem may depend on. One axiom name per line.
+#
+# The three entries below are the axioms of Lean's standard library. Whether
+# each one is acceptable for this project is the user's decision; remove any
+# that are not (for example `Classical.choice` for constructive developments).
+#
+# `sorryAx` is always rejected and must not be listed.
+#
+# Native evaluation is NOT allowed by default. Proofs by `native_decide`,
+# `decide +native`, or `bv_decide` trust the Lean compiler and the native code
+# it produces, in addition to the kernel. They show up as an axiom with a
+# `_native` name component (Lean 4.29 and later, one axiom per computation) or
+# as `Lean.ofReduceBool` and `Lean.trustCompiler` (earlier versions). List such
+# an axiom here only on the user's explicit decision.
+#
+# Changing this file changes what the gate claims. A person reviews every
+# change to it.
+propext
+Classical.choice
+Quot.sound

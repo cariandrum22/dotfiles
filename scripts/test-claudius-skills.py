@@ -1070,6 +1070,24 @@ def check_added_toolchain_lint_skills(errors: list[str]) -> None:
             "symbolic model only",
             "exists-trace",
         ],
+        "setup-kani": [
+            "kani-harnesses.txt",
+            "not concurrency evidence",
+            "within the checked bounds",
+            "TODO(user)",
+        ],
+        "setup-rust-lint": [
+            "cargo deny check",
+            "no-std-check.sh",
+            "crate-deps-check.py",
+            "does not qualify a toolchain",
+        ],
+        "setup-lean-lint": [
+            "lake build --wfail",
+            "Lean.collectAxioms",
+            "sorryAx",
+            "## Protected Files",
+        ],
     }
     for name, needles in expectations.items():
         instructions = f"{skills}/{name}/instructions.md"

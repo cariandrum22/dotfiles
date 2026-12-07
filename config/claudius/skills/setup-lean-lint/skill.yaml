@@ -2,7 +2,8 @@ version: 1
 name: setup-lean-lint
 description: >-
   Set up lake build and Lake lint-driver checks for a Lean 4 Lake project with
-  check-only hooks. Use when adding Lean quality gates.
+  check-only hooks, plus an opt-in proof acceptance gate (required theorems,
+  axiom audit, warnings as failures) for CI. Use when adding Lean quality gates.
 targets:
   claude-code:
     invocation: manual

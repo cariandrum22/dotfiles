@@ -120,11 +120,18 @@ Open follow-ups:
    verifies its file identities, once the revised template is approved.
 3. Fold `suggest-commit` and `setup-commitlint` into the repository
    collaboration layer.
-4. Consolidate the lint skills per ecosystem. Go, PureScript, TLA+, and
-   Tamarin now have skills; Kani is still missing, and the Rust and Lean
-   skills do not yet cover dependency allow-lists or proof-gap detection.
-   `rules/linter-policy-go.md` (golangci-lint v1 config) and
+4. Consolidate the lint skills per ecosystem. Go, PureScript, TLA+,
+   Tamarin, and Kani now have skills. `setup-rust-lint` has opt-in
+   cargo-deny, `no_std` target build, and dependency-direction gates;
+   `setup-lean-lint` has an opt-in proof acceptance gate. Still missing:
+   extraction regeneration and stale-output detection for a Rust-to-Lean
+   route, Apalache, and release provenance checks. The Lean independent
+   validation step (`lake check`, `lake comparator`) is documented from help
+   text only; both need Linux and were not run.
+   `rules/linter-policy-go.md` (golangci-lint v1 config),
    `rules/linter-policy-purescript.md` (`spago.dhall` build block, psa pipe,
-   censor list) are out of date relative to the skills.
+   censor list), and `rules/linter-policy-rust.md` (cargo-audit required and
+   cargo-deny optional, Clippy flags, mutable action tag) are out of date
+   relative to the skills.
 5. Reconcile `rules/architecture-ddd-hexagonal.md` with the architecture
    template's data-contract ports.

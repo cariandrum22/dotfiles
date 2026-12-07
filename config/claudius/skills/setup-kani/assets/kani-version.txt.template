@@ -1,0 +1,6 @@
+# Kani version required by `./scripts/kani-check.sh verify`.
+#
+# One line: the version that `cargo kani --version` prints after
+# "Kani Rust Verifier", for example 0.68.0. The gate fails on any other
+# version, and while the placeholder below remains.
+TODO(user)

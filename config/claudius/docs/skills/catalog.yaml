@@ -27,13 +27,13 @@ categories:
     description: Formatting, linting, and strict build checks for Haskell projects.
   lean:
     title: Lean
-    description: Lake build and lint checks for Lean projects.
+    description: Lake build and lint checks, plus an opt-in proof acceptance gate.
   python:
     title: Python
     description: Python linting and strict type checking.
   rust:
     title: Rust
-    description: Rust formatting and strict Clippy checks.
+    description: Rust formatting, strict Clippy, and opt-in dependency and build-boundary gates.
   rails-ruby:
     title: Rails / Ruby
     description: Rails-oriented linting, security, typing, database safety, testing, and CI.
@@ -210,5 +210,8 @@ skills:
     category: formal-methods
     kind: building-block
   setup-tamarin-lint:
+    category: formal-methods
+    kind: building-block
+  setup-kani:
     category: formal-methods
     kind: building-block

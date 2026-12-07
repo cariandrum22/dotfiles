@@ -1,0 +1,40 @@
+# Allow-list of declared dependencies per workspace crate, read by
+# scripts/crate-deps-check.py.
+#
+# For every crate listed here, each dependency declared in its Cargo.toml must
+# appear in the matching list:
+#
+#   workspace     - allowed workspace (path) crates, by package name
+#   external      - allowed crates from outside the workspace, by package name
+#   dev_workspace - extra workspace crates allowed for dev-dependencies only
+#   dev_external  - extra external crates allowed for dev-dependencies only
+#
+# `workspace` and `external` are required; use [] to allow nothing. Normal and
+# build dependencies are always checked. Dev-dependencies are checked only when
+# `dev_workspace` or `dev_external` is present for that crate. Use ["*"] to
+# allow any crate of that kind.
+#
+# The check fails while this file has no [crates.<name>] table, when a listed
+# crate is not a workspace member, and when a workspace crate has no entry
+# (set `unlisted_crates = "allow"` to check only the listed crates).
+
+version = 1
+unlisted_crates = "deny"
+
+# TODO(user): declare the allowed dependencies of each workspace crate.
+#
+# Example:
+#
+# [crates.my-core]
+# workspace = []
+# external = []
+# dev_workspace = []
+# dev_external = ["proptest"]
+#
+# [crates.my-ports]
+# workspace = ["my-core"]
+# external = []
+#
+# [crates.my-app]
+# workspace = ["my-core", "my-ports"]
+# external = ["*"]

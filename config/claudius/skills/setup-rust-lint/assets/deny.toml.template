@@ -1,0 +1,50 @@
+# cargo-deny configuration. Gate command: `cargo deny check`
+# Reference: https://embarkstudios.github.io/cargo-deny/checks/cfg.html
+# Key names follow the cargo-deny 0.22 documentation. Re-check them against the
+# reference after a cargo-deny upgrade; removed keys are reported as errors.
+
+[graph]
+# Check the dependency graph with every feature enabled.
+all-features = true
+
+[advisories]
+# Vulnerability advisories always fail the check. "all" applies the
+# unmaintained and unsound classes to every crate in the graph, not only to
+# direct dependencies of workspace crates.
+yanked = "deny"
+unmaintained = "all"
+unsound = "all"
+# Each ignored advisory needs an id and a reason, for example:
+#   { id = "RUSTSEC-0000-0000", reason = "why this does not apply" }
+ignore = []
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+# Lets workspace crates that are not published use path dependencies without a
+# version requirement. Published crates still fail on wildcard requirements.
+allow-wildcard-paths = true
+# Duplicate versions that cannot be removed yet go here, each with a reason:
+#   { crate = "name@1.0.0", reason = "why the duplicate is accepted" }
+skip = []
+skip-tree = []
+deny = []
+
+[licenses]
+# Every license not listed in `allow` is denied, so the check fails until the
+# list is filled in.
+# TODO(user): list the SPDX license identifiers this project accepts, for
+# example "MIT" or "Apache-2.0". The project owner decides this list.
+allow = []
+confidence-threshold = 0.8
+# Per-crate exceptions, each with the licenses allowed for that crate only:
+#   { crate = "name", allow = ["SPDX-ID"] }
+exceptions = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+# crates.io only. Add other registries or git URLs explicitly when the project
+# depends on them.
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

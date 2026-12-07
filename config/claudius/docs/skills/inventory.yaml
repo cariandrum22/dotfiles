@@ -333,7 +333,8 @@ skills:
     successor: []
     rationale: >-
       Lean/Lake quality checks are specific enough to stay standalone while
-      remaining available to the polyglot profile.
+      remaining available to the polyglot profile. The opt-in proof gate
+      audits listed theorems for sorryAx and axioms outside an allow-list.
 
   setup-python-lint:
     topic: python
@@ -353,7 +354,9 @@ skills:
     successor: []
     rationale: >-
       Cargo fmt and strict Clippy checks are a common reusable baseline for Rust
-      projects and polyglot repositories.
+      projects and polyglot repositories. Opt-in components add cargo-deny, a
+      no_std target build for core crates, and a crate dependency-direction
+      check.
 
   setup-ruby-lint:
     topic: rails-ruby
@@ -641,3 +644,14 @@ skills:
     rationale: >-
       Well-formedness hooks and a separate fail-closed lemma run that checks
       executability lemmas first. Results concern the symbolic model only.
+
+  setup-kani:
+    topic: formal-methods
+    role: building-block
+    exposure: primary
+    future_action: keep-standalone-and-compose-into-polyglot-profile
+    successor: []
+    rationale: >-
+      Manifest check in hooks and a separate fail-closed Kani run judged per
+      required harness on a pinned version. Results hold within the recorded
+      bounds and harness assumptions only.

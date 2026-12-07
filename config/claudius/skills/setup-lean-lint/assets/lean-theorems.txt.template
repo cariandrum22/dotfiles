@@ -1,0 +1,17 @@
+# Theorems that lean-proof-gate.sh requires to exist and to be checked.
+# One entry per line:
+#
+#   <module> <fully qualified theorem name>
+#
+# The module is the Lean module that defines the theorem, as used in an
+# `import` line. The gate fails when an entry is missing from the build, is
+# not a theorem, is defined in a different module, or depends on an axiom
+# outside lean-axiom-allowlist.txt. An empty list fails the gate.
+#
+# Changing this file changes what the gate claims. A person reviews every
+# change to it.
+#
+# Example:
+#   MyProject.Protocol.Safety MyProject.Protocol.safety_invariant
+#
+# TODO(user): list the required theorems.

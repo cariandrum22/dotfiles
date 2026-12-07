@@ -1,0 +1,326 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mode="${1:-manifest}"
+manifest="${KANI_HARNESS_FILE:-verification/kani-harnesses.txt}"
+version_file="${KANI_VERSION_FILE:-verification/kani-version.txt}"
+assumptions_dir="${KANI_ASSUMPTIONS_DIR:-verification/kani-assumptions}"
+kani_timeout="${KANI_TIMEOUT_SECONDS:-600}"
+cargo_cmd="${KANI_CARGO:-cargo}"
+placeholder="TODO(user)"
+summary_pattern='^Complete - [0-9]+ successfully verified harnesses, [0-9]+ failures, [0-9]+ total\.$'
+verdict_ok="SUCCESSFUL"
+verdict_ok_panic="SUCCESSFUL (encountered one or more panics as expected)"
+
+cargo_args=()
+if [ -n "${KANI_CARGO_ARGS:-}" ]; then
+  read -r -a cargo_args <<<"$KANI_CARGO_ARGS"
+fi
+
+fail() {
+  echo "kani-check: $*" >&2
+  exit 1
+}
+
+workdir="$(mktemp -d)"
+trap 'rm -rf "$workdir"' EXIT
+
+harnesses=()
+
+read_manifest() {
+  [ -f "$manifest" ] || fail "${manifest} not found; no required harnesses are defined"
+
+  local name extra seen
+  while read -r name extra <&3 || [ -n "$name" ]; do
+    case "$name" in
+    '' | '#'*) continue ;;
+    esac
+    [ -z "$extra" ] || fail "${manifest}: expected one harness per line but got: ${name} ${extra}"
+    printf '%s\n' "$name" |
+      grep -Eq '^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*$' ||
+      fail "${manifest}: not a harness path: ${name}"
+    for seen in ${harnesses[@]+"${harnesses[@]}"}; do
+      [ "$seen" != "$name" ] || fail "${manifest}: harness listed twice: ${name}"
+    done
+    harnesses+=("$name")
+  done 3<"$manifest"
+
+  [ "${#harnesses[@]}" -gt 0 ] || fail "${manifest} lists no harnesses; nothing would be checked"
+}
+
+# Prints the name of every function that follows a kani::proof attribute.
+declared_harnesses() {
+  local files=()
+  local file
+  while IFS= read -r file; do
+    files+=("$file")
+  done < <(git ls-files --cached --others --exclude-standard -- '*.rs')
+
+  [ "${#files[@]}" -gt 0 ] || fail "no .rs files found; nothing was checked"
+
+  awk '
+    FNR == 1 { armed = 0 }
+    /^[[:space:]]*\/\// { next }
+    /kani::proof/ { armed = 1 }
+    armed && match($0, /(^|[^A-Za-z0-9_])fn[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/) {
+      name = substr($0, RSTART, RLENGTH)
+      sub(/^.*fn[[:space:]]+/, "", name)
+      print name
+      armed = 0
+    }
+  ' "${files[@]}"
+}
+
+check_manifest() {
+  read_manifest
+
+  local declared="${workdir}/declared.txt"
+  declared_harnesses >"$declared"
+
+  local failed=0
+  local name
+  for name in "${harnesses[@]}"; do
+    if grep -Fqx -- "${name##*::}" "$declared"; then
+      echo "kani-check: ok ${name} (declared in source)"
+    else
+      echo "kani-check: FAIL ${name}: no kani::proof function named ${name##*::} in source" >&2
+      failed=1
+    fi
+  done
+
+  [ "$failed" -eq 0 ] || fail "${manifest} lists harnesses that are not in the source"
+}
+
+# Only package, feature, and target selection may be passed through. Flags that
+# filter harnesses, relax checks, override unwind attributes, or change the
+# output format are refused.
+check_cargo_args() {
+  local expect_value=0
+  local arg
+  for arg in ${cargo_args[@]+"${cargo_args[@]}"}; do
+    if [ "$expect_value" -eq 1 ]; then
+      expect_value=0
+      continue
+    fi
+    case "$arg" in
+    --workspace | --all-features | --no-default-features | --lib | --bins | --tests) ;;
+    -p | --package | -e | --exclude | -F | --features | --manifest-path | --target-dir | --bin)
+      expect_value=1
+      ;;
+    -Z | --unstable | --default-unwind | --solver)
+      expect_value=1
+      ;;
+    --package=* | --exclude=* | --features=* | --manifest-path=* | --target-dir=* | --bin=*) ;;
+    --unstable=* | --default-unwind=* | --solver=*) ;;
+    *) fail "KANI_CARGO_ARGS: ${arg} is not allowed in the verification gate" ;;
+    esac
+  done
+  [ "$expect_value" -eq 0 ] || fail "KANI_CARGO_ARGS ends with a flag that needs a value"
+}
+
+check_version() {
+  [ -f "$version_file" ] || fail "${version_file} not found; no Kani version is pinned"
+
+  local pinned
+  pinned="$(grep -Ev '^[[:space:]]*(#|$)' "$version_file" | head -n 1 | tr -d '[:space:]' || true)"
+  [ -n "$pinned" ] || fail "${version_file} pins no Kani version"
+  [ "$pinned" != "$placeholder" ] || fail "${version_file} still contains ${placeholder}"
+
+  local output actual
+  output="$("$cargo_cmd" kani --version 2>&1)" ||
+    fail "'${cargo_cmd} kani --version' failed; Kani is not installed or not set up"
+  actual="$(printf '%s\n' "$output" | sed -nE 's/^Kani Rust Verifier ([^ ]+).*/\1/p' | head -n 1)"
+  [ -n "$actual" ] || fail "could not read a Kani version from: ${output}"
+  [ "$actual" = "$pinned" ] ||
+    fail "Kani ${actual} is installed but ${version_file} pins ${pinned}; nothing was verified"
+
+  echo "kani-check: Kani ${actual} matches ${version_file}"
+}
+
+check_records() {
+  local failed=0
+  local name record
+  for name in "${harnesses[@]}"; do
+    record="${assumptions_dir}/${name//::/__}.md"
+    if [ ! -f "$record" ]; then
+      echo "kani-check: FAIL ${name}: missing assumptions record ${record}" >&2
+      failed=1
+    elif grep -Fq "$placeholder" "$record"; then
+      echo "kani-check: FAIL ${name}: ${record} still contains ${placeholder}" >&2
+      failed=1
+    fi
+  done
+  [ "$failed" -eq 0 ] || fail "assumptions records are incomplete; nothing was verified"
+}
+
+# Prints one line per harness that Kani ran:
+# name|verdict lines|verdict|failed|total|qualifiers|covers satisfied|covers total|notes
+harness_results() {
+  awk '
+    function reset() {
+      verdicts = 0; verdict = "-"; failed = "-"; total = "-"; qualifiers = "-"
+      covered = "-"; covers = "-"; notes = ""
+    }
+    function note(text) {
+      if (index(notes, text) == 0) notes = notes (notes == "" ? "" : "; ") text
+    }
+    function flush() {
+      if (name == "") return
+      printf "%s|%d|%s|%s|%s|%s|%s|%s|%s\n", name, verdicts, verdict, failed, total, \
+        qualifiers, covered, covers, (notes == "" ? "-" : notes)
+    }
+    /^Checking harness .*\.\.\.$/ {
+      flush()
+      name = $0
+      sub(/^Checking harness /, "", name)
+      sub(/\.\.\.$/, "", name)
+      reset()
+      next
+    }
+    /^Manual Harness Summary:$/ { flush(); name = ""; next }
+    name == "" { next }
+    /^VERIFICATION:- / { verdicts++; verdict = substr($0, 16); next }
+    /^ \*\* [0-9]+ of [0-9]+ failed/ {
+      failed = $2; total = $4; qualifiers = "-"
+      if (match($0, /\(.*\)/)) qualifiers = substr($0, RSTART + 1, RLENGTH - 2)
+      next
+    }
+    /^ \*\* [0-9]+ of [0-9]+ cover properties satisfied/ { covered = $2; covers = $4; next }
+    /- Status: UNDETERMINED/ { note("undetermined check") }
+    /not currently supported by Kani was found to be reachable/ {
+      note("unsupported construct reachable")
+    }
+    /Verification output shows one or more unwinding failures/ {
+      note("unwinding assertion failed")
+    }
+    /Use --unwinding-assertions to obtain sound verification results/ {
+      note("unwinding assertions disabled")
+    }
+    /^CBMC timed out/ { note("CBMC timed out") }
+    /^CBMC appears to have run out of memory/ { note("CBMC out of memory") }
+    /^CBMC failed/ { note("CBMC failed") }
+    END { flush() }
+  ' "$1"
+}
+
+# Prints the reason a harness result is not a clean success, or nothing.
+harness_problem() {
+  local verdicts="$1" verdict="$2" failed="$3" total="$4" qualifiers="$5"
+  local covered="$6" covers="$7" notes="$8"
+
+  if [ "$notes" != "-" ]; then
+    echo "$notes"
+  elif [ "$verdicts" -ne 1 ]; then
+    echo "expected one VERIFICATION line but found ${verdicts}"
+  elif [ "$verdict" != "$verdict_ok" ] && [ "$verdict" != "$verdict_ok_panic" ]; then
+    echo "VERIFICATION:- ${verdict}"
+  elif [ "$total" = "-" ]; then
+    echo "no check summary in the output"
+  elif [ "$total" -eq 0 ]; then
+    echo "the harness contains no checks"
+  elif [ "$verdict" = "$verdict_ok" ] && [ "$failed" -ne 0 ]; then
+    echo "${failed} of ${total} checks failed"
+  elif printf '%s\n' "$qualifiers" | grep -q 'undetermined'; then
+    echo "undetermined checks (${qualifiers})"
+  elif [ "$covers" != "-" ] && [ "$covered" != "$covers" ]; then
+    echo "only ${covered} of ${covers} cover properties satisfied"
+  fi
+}
+
+check_verify() {
+  command -v "$cargo_cmd" >/dev/null 2>&1 || fail "${cargo_cmd} not found; nothing was verified"
+
+  local timeout_cmd
+  if command -v timeout >/dev/null 2>&1; then
+    timeout_cmd="timeout"
+  elif command -v gtimeout >/dev/null 2>&1; then
+    timeout_cmd="gtimeout"
+  else
+    fail "timeout (coreutils) not found; refusing to run Kani without a time limit"
+  fi
+
+  check_cargo_args
+  check_manifest
+  check_records
+  check_version
+
+  local raw="${workdir}/kani.raw.log"
+  local log="${workdir}/kani.log"
+  local results="${workdir}/results.txt"
+  local status
+
+  set +e
+  "$timeout_cmd" "$kani_timeout" "$cargo_cmd" kani ${cargo_args[@]+"${cargo_args[@]}"} \
+    >"$raw" 2>&1
+  status=$?
+  set -e
+
+  sed -e $'s/\x1b\\[[0-9;]*m//g' -e $'s/\r$//' "$raw" >"$log"
+  cat "$log"
+  harness_results "$log" >"$results"
+
+  local failed=0
+  if [ "$status" -eq 124 ]; then
+    echo "kani-check: FAIL Kani timed out after ${kani_timeout}s; result unknown" >&2
+    failed=1
+  elif [ "$status" -ne 0 ]; then
+    echo "kani-check: FAIL cargo kani exited with status ${status}" >&2
+    failed=1
+  fi
+
+  local ran summary
+  ran="$(wc -l <"$results" | tr -d '[:space:]')"
+  summary="$(grep -E "$summary_pattern" "$log" | tail -n 1 || true)"
+  if ! grep -Fqx 'Manual Harness Summary:' "$log" || [ -z "$summary" ]; then
+    echo "kani-check: FAIL the output has no harness summary; the run is incomplete" >&2
+    failed=1
+  elif [ "$(printf '%s\n' "$summary" | awk '{ print $9 }')" != "$ran" ]; then
+    echo "kani-check: FAIL the summary total differs from the ${ran} harness result(s) parsed" >&2
+    failed=1
+  fi
+
+  local name line count problem
+  local verdicts verdict checks_failed checks_total qualifiers covered covers notes
+  for name in "${harnesses[@]}"; do
+    count="$(awk -F '|' -v name="$name" '$1 == name' "$results" | wc -l | tr -d '[:space:]')"
+    if [ "$count" -eq 0 ]; then
+      echo "kani-check: FAIL ${name}: required harness did not run" >&2
+      failed=1
+      continue
+    fi
+    if [ "$count" -gt 1 ]; then
+      echo "kani-check: FAIL ${name}: ${count} harnesses ran under this name; ambiguous" >&2
+      failed=1
+      continue
+    fi
+
+    line="$(awk -F '|' -v name="$name" '$1 == name' "$results")"
+    IFS='|' read -r _ verdicts verdict checks_failed checks_total qualifiers covered covers notes \
+      <<<"$line"
+    problem="$(harness_problem "$verdicts" "$verdict" "$checks_failed" "$checks_total" \
+      "$qualifiers" "$covered" "$covers" "$notes")"
+    if [ -n "$problem" ]; then
+      echo "kani-check: FAIL ${name}: ${problem}" >&2
+      failed=1
+    else
+      [ "$qualifiers" = "-" ] || verdict="${verdict}; ${qualifiers}"
+      echo "kani-check: ok ${name}: ${checks_failed} of ${checks_total} checks failed; ${verdict}"
+    fi
+  done
+
+  while IFS='|' read -r name _; do
+    for line in "${harnesses[@]}"; do
+      [ "$line" != "$name" ] || continue 2
+    done
+    echo "kani-check: note ${name} ran but is not listed in ${manifest}"
+  done <"$results"
+
+  [ "$failed" -eq 0 ] || fail "verification failed or was incomplete"
+  echo "kani-check: ${#harnesses[@]} required harness(es) passed within the recorded bounds"
+}
+
+case "$mode" in
+manifest) check_manifest ;;
+verify) check_verify ;;
+*) fail "unknown mode '${mode}'; use 'manifest' or 'verify'" ;;
+esac

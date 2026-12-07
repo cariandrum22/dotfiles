@@ -2,9 +2,12 @@ version: 1
 name: setup-rust-lint
 description: >-
   Set up cargo fmt and strict cargo clippy checks for a Cargo project with
-  check-only hooks. Use when adding Rust formatting and lint gates.
+  check-only hooks, plus opt-in cargo-deny, no_std build, and crate
+  dependency-direction gates. Use when adding Rust formatting, lint, and
+  dependency gates.
 targets:
   claude-code:
     invocation: manual
+    argument-hint: '[components=deny,no-std,crate-deps,dynamic-analysis]'
   codex:
     allow-implicit-invocation: false

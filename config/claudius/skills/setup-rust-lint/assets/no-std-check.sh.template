@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+crates_file="${NO_STD_CRATES_FILE:-no-std-crates.txt}"
+target="${NO_STD_TARGET:-thumbv7em-none-eabi}"
+
+fail() {
+  echo "no-std-check: FAIL: $*" >&2
+}
+
+# Succeeds when the sysroot directory $1 holds an rlib for library $2.
+has_rlib() {
+  local file
+  for file in "$1/lib$2"-*.rlib; do
+    if [ -e "$file" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+for tool in cargo rustc; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    fail "$tool not found on PATH."
+    exit 1
+  fi
+done
+
+if [ ! -f "$crates_file" ]; then
+  fail "$crates_file not found."
+  exit 1
+fi
+
+# The check only means something on a target whose sysroot has no std. Refuse
+# to run when the target is missing or ships std, instead of passing vacuously.
+if ! target_libdir="$(rustc --print target-libdir --target "$target" 2>/dev/null)"; then
+  fail "rustc does not know target $target."
+  exit 1
+fi
+if ! has_rlib "$target_libdir" core; then
+  fail "target $target is not installed for the active toolchain ($target_libdir)."
+  exit 1
+fi
+if has_rlib "$target_libdir" std; then
+  fail "target $target ships std, so building for it cannot detect a std dependency."
+  exit 1
+fi
+
+checked=0
+failures=0
+while IFS= read -r line || [ -n "$line" ]; do
+  line="${line%%#*}"
+  fields=()
+  read -r -a fields <<<"$line" || true
+  if [ "${#fields[@]}" -eq 0 ]; then
+    continue
+  fi
+  crate="${fields[0]}"
+  extra_args=("${fields[@]:1}")
+  checked=$((checked + 1))
+
+  echo "no-std-check: cargo build --package $crate --target $target ${extra_args[*]-}"
+  if cargo build --package "$crate" --target "$target" ${extra_args[@]+"${extra_args[@]}"}; then
+    echo "no-std-check: $crate builds for $target"
+  else
+    fail "$crate does not build for $target"
+    failures=$((failures + 1))
+  fi
+done <"$crates_file"
+
+if [ "$checked" -eq 0 ]; then
+  fail "$crates_file lists no crates."
+  exit 1
+fi
+
+if [ "$failures" -gt 0 ]; then
+  echo "no-std-check: $failures of $checked crate(s) failed." >&2
+  exit 1
+fi
+
+echo "no-std-check: $checked crate(s) build for $target."

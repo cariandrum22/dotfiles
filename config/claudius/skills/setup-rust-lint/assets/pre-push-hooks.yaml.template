@@ -1,0 +1,20 @@
+- repo: local
+  hooks:
+    - id: cargo-deny-check
+      name: cargo deny check
+      entry: cargo deny check
+      language: system
+      pass_filenames: false
+      stages: [pre-push]
+    - id: no-std-check
+      name: no_std build check
+      entry: ./scripts/no-std-check.sh
+      language: system
+      pass_filenames: false
+      stages: [pre-push]
+    - id: crate-deps-check
+      name: crate dependency direction check
+      entry: ./scripts/crate-deps-check.py
+      language: system
+      pass_filenames: false
+      stages: [pre-push]
