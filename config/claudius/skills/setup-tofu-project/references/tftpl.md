@@ -1,104 +1,124 @@
-# Setup TF Template Lint
+# `tftpl` component: template rendering check
 
-Add a strict validation hook for `.tftpl` files by rendering them with `templatefile()` in Terraform/OpenTofu console. This detects syntax errors and missing variables early.
-
-In this file, `$ARGUMENTS` means the `key=value` pairs in the skill arguments
-other than `components=...`.
-
-**The argument `$ARGUMENTS` is an optional list of `key=value` pairs**:
-
-- `engine`: `tofu` or `terraform` (default: `tofu` if available, otherwise `terraform`)
-- `vars_file`: Variables JSON file path (default: `tftpl.vars.json`)
-- `console_dir`: Directory used for console evaluation (default: project root)
-
-If no argument is given, use the defaults above.
+Add a check-only hook that renders every `.tftpl` file with `templatefile()` in
+the OpenTofu console. It catches template syntax errors and variables that the
+template uses but the variables file does not define.
 
 Component `tftpl` of `/setup-tofu-project`. The Existing Configuration Policy in
 the skill's `instructions.md` applies to every step below.
 
+## Argument
+
+In this file, `$ARGUMENTS` means the `key=value` pairs in the skill arguments
+other than `components=...`. The component reads one pair:
+
+- `vars_file=<path>`: the shared variables file, relative to the repository
+  root. Default: `tftpl.vars.json`.
+
+`vars_file` is applied at setup time. When it is not the default, step 2 creates
+the file at that path and step 3 writes the path into the generated script as
+the default of `shared_vars_file`. The hook entry stays the same.
+
+The script also reads two environment variables at run time. They are for a
+one-off run, not for configuring the hook:
+
+- `TFTPL_VARS_FILE`: overrides the shared variables file.
+- `TFTPL_ENGINE`: `tofu` (default) or `terraform`. The script does not fall
+  back to another engine when the selected one is missing.
+
 ## Prerequisites
 
-- `tofu` or `terraform` must be available in the environment.
-- The project must provide a variables JSON file for template rendering.
+- `tofu` is available in the environment the hook runs in. With Path A the hook
+  adds `pkgs.opentofu` to the dev shell.
+- The repository tracks at least one `.tftpl` file. The hook fails when there
+  is none.
 
 ## Steps
 
-### 1. Determine hook integration method
+### 1. Choose the hook integration
 
-Check whether `flake.nix` exists in the project root **and** contains a `git-hooks` (or `pre-commit-hooks`) input.
+- If `flake.nix` exists and has a `git-hooks` (or `pre-commit-hooks`) input,
+  follow **Path A**.
+- Otherwise follow **Path B**.
 
-- If **yes**: follow **Path A** (Nix git-hooks.nix).
-- If **no**: follow **Path B** (pre-commit local hooks).
+Apply exactly one path.
 
-Do NOT apply both paths. Choose exactly one.
+#### Path A: Nix `git-hooks.nix`
 
----
+Add the hook from [hooks.nix.template](../assets/tftpl/hooks.nix.template) into
+the `hooks = { ... }` block inside `git-hooks.lib.${system}.run`. The template
+is a complete hook definition and needs no helper function.
 
-### Path A: Nix git-hooks.nix
+#### Path B: pre-commit local hook
 
-#### A-1. Add hooks to `flake.nix`
+If `.pre-commit-config.yaml` does not exist, create it. Add the hook from
+[pre-commit-hooks.yaml.template](../assets/tftpl/pre-commit-hooks.yaml.template)
+to the `repos` list.
 
-Add the hook from [hooks.nix.template](../assets/tftpl/hooks.nix.template) into the `hooks = { ... }` block inside `git-hooks.lib.${system}.run`. Do NOT duplicate if it already exists.
+With either path the hook id is `tftpl-validate`. It runs
+`./scripts/tftpl-validate.sh` without file arguments when a template, a
+variables file, or the script changes, so every tracked template is rendered
+again. If the hook already exists, compare it with the template and follow the
+Existing Configuration Policy.
 
-Hook added:
+### 2. Create the variables files
 
-- **tftpl-validate** — Runs `./scripts/tftpl-validate.sh` (check-only)
-
----
-
-### Path B: Pre-commit local hooks
-
-#### B-1. Add hooks to `.pre-commit-config.yaml`
-
-If `.pre-commit-config.yaml` does not exist, create it.
-
-Add the hook from [pre-commit-hooks.yaml.template](../assets/tftpl/pre-commit-hooks.yaml.template) to the `repos` list. Do NOT duplicate if it already exists.
-
-Hook added:
-
-- **tftpl-validate** — Runs `./scripts/tftpl-validate.sh` on staged `.tftpl` files
-
----
-
-### 2. Create `tftpl.vars.json`
-
-If `tftpl.vars.json` does not exist, create it in the project root using the
-template in [tftpl.vars.json.template](../assets/tftpl/tftpl.vars.json.template).
-Populate it with all variables required by your templates.
+If the shared variables file does not exist, create it from
+[tftpl.vars.json.template](../assets/tftpl/tftpl.vars.json.template). Read each
+template and add every variable it uses, with a sample value of the right type.
+Use placeholder values. Never put a real secret in a variables file.
 
 If the variables file already exists, inspect it and ask the user before
-changing it. Merge only missing variables required by the templates; do not
-delete project-specific sample values.
+changing it. Add only the missing variables, and keep the existing sample
+values.
+
+When two templates need different values or types for the same variable name,
+give one of them its own file: `<template path>.vars.json`, next to the
+template (for example `templates/motd.tftpl.vars.json`). The script uses that
+file for that template instead of the shared one.
 
 ### 3. Create `scripts/tftpl-validate.sh`
 
-If `scripts/tftpl-validate.sh` does not exist, create it using the template in
-[tftpl-validate.sh.template](../assets/tftpl/tftpl-validate.sh.template). Make it
-executable (`chmod +x`).
+If `scripts/tftpl-validate.sh` does not exist, create it from
+[tftpl-validate.sh.template](../assets/tftpl/tftpl-validate.sh.template) and
+make it executable (`chmod +x`).
 
 If the script already exists, inspect it and ask the user before changing it.
-Merge missing validation behavior without replacing project-specific engine,
-console directory, or variable-loading logic unless approved.
+Add the missing behavior below without replacing project-specific logic unless
+the user approves. A script from an earlier version of this component runs the
+console in the repository root or in `TFTPL_CONSOLE_DIR`. Propose the scratch
+directory instead.
 
 The script:
 
-- Selects `tofu` or `terraform` based on availability (or `TFTPL_ENGINE` override)
-- Loads variables from `TFTPL_VARS_FILE` (default: `tftpl.vars.json`)
-- Evaluates each `.tftpl` file using `templatefile()` in console
+- renders each template with
+  `templatefile(<template>, jsondecode(file(<variables file>)))`;
+- runs the console in an empty temporary directory. `templatefile()` is a pure
+  function and needs no module context. A console started in a directory that
+  declares a backend loads the state and fails when the backend is not
+  initialized, so the script never runs it there;
+- discards the rendered output;
+- checks every template and exits non-zero if any of them fails.
 
-### 4. Validate
+### 4. Verify
 
-Run the following command (or tell the user to run it):
+Run `./scripts/tftpl-validate.sh` and report the result. If a template fails,
+fix its syntax or add the missing variable to its variables file.
 
-`./scripts/tftpl-validate.sh <files>`
+## What makes the gate fail
 
-If any template fails to render, fix the syntax or update `tftpl.vars.json`.
+- A template does not render: a syntax error, an undefined variable, or a
+  value of the wrong type.
+- A template has neither `<template path>.vars.json` nor the shared file.
+- A variables file is not valid JSON.
+- `tofu` (or the engine in `TFTPL_ENGINE`) is not in `PATH`.
+- The repository tracks no `.tftpl` file, or a file passed as an argument does
+  not exist.
 
 ## Important Notes
 
-- This hook is check-only. Do NOT auto-generate template outputs in hooks or CI.
-- The validation script must discard rendered template stdout. Do NOT print
-  rendered `.tftpl` bodies in pre-commit or CI logs unless the user explicitly
-  asks for a debug run and the output has been reviewed for sensitive values.
-- Keep `tftpl.vars.json` complete and explicit. Missing variables must fail the hook.
-- If templates require module context or providers, run the hook in a directory where console evaluation is valid.
+- The hook is check-only. Do NOT generate rendered files in hooks or CI.
+- Do NOT print rendered template bodies in hook or CI logs. Rendered output can
+  contain sensitive values.
+- A variable that is in the variables file but unused by the template is not
+  reported.

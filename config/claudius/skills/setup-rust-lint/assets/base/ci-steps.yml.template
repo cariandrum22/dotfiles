@@ -1,0 +1,45 @@
+# Steps for one CI job, after the repository checkout. Every step is
+# check-only. The steps use only `run:`, so there is no action to pin.
+
+# --- Base (always) ---------------------------------------------------------
+
+# Installs the toolchain, components, and targets named in
+# rust-toolchain.toml. Needs rustup 1.28 or newer. Skip this step when the job
+# gets its toolchain from Nix.
+- name: Install the pinned Rust toolchain
+  run: rustup toolchain install
+
+- name: Workspace lint inheritance check
+  run: ./scripts/workspace-lints-check.py
+
+- name: cargo fmt check
+  run: ./scripts/cargo-fmt-check.sh
+
+- name: cargo clippy
+  run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+- name: cargo doc
+  run: cargo doc --workspace --all-features --no-deps --locked
+  env:
+    RUSTDOCFLAGS: -D warnings
+
+# Without --all-targets, so that doc tests run too.
+- name: cargo test
+  run: cargo test --workspace --all-features --locked
+
+# --- Optional components: add only the steps for the selected ones ---------
+
+# Component `deny`. Needs cargo-deny on PATH and network access to the
+# advisory database.
+- name: cargo deny check
+  run: cargo deny --locked check
+
+# Component `no-std`. Needs the bare-metal target installed for the toolchain
+# (default: thumbv7em-none-eabi); list it under `targets` in
+# rust-toolchain.toml.
+- name: no_std build check
+  run: ./scripts/no-std-check.sh
+
+# Component `crate-deps`. Needs Python 3.11 or newer.
+- name: Crate dependency direction check
+  run: ./scripts/crate-deps-check.py

@@ -1,3 +1,0 @@
-cargo-deny-check = mkHookWithStages "cargo-deny-check" "bash -c 'cargo deny check'" [ "pre-push" ];
-no-std-check = mkHookWithStages "no-std-check" "./scripts/no-std-check.sh" [ "pre-push" ];
-crate-deps-check = mkHookWithStages "crate-deps-check" "./scripts/crate-deps-check.py" [ "pre-push" ];

@@ -1,0 +1,17 @@
+- repo: local
+  hooks:
+    - id: workspace-lints-check
+      name: workspace lint inheritance check
+      entry: ./scripts/workspace-lints-check.py
+      language: system
+      pass_filenames: false
+    - id: cargo-fmt-check
+      name: cargo fmt --check
+      entry: ./scripts/cargo-fmt-check.sh
+      language: system
+      pass_filenames: false
+    - id: cargo-clippy-strict
+      name: cargo clippy strict
+      entry: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      language: system
+      pass_filenames: false

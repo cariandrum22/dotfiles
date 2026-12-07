@@ -62,7 +62,6 @@ Preferred hook names:
 - `hclfmt`
 - `tflint`
 - `tofu-validate-no-backend`
-- `tfsec`
 - `trivy-config`
 - `shellcheck`
 - `shfmt`
@@ -84,7 +83,6 @@ The infrastructure baseline should include:
 - `hclfmt`
 - `tflint`
 - `tofu-validate-no-backend`
-- `tfsec`
 - `trivy config`
 
 Provider and module hygiene:
@@ -92,7 +90,7 @@ Provider and module hygiene:
 - Track `.terraform.lock.hcl` for every root module that is validated or applied.
 - Use bounded provider constraints such as `~> 6.30.0` or `>= 6.30.0, < 7.0.0`; avoid bare
   `>=` constraints in mature infrastructure repositories.
-- Keep OpenTofu/Terraform itself exactly pinned through the Nix flake or equivalent toolchain lock.
+- Keep OpenTofu itself exactly pinned through the Nix flake or equivalent toolchain lock.
 - Make validation backend-free and credential-free where possible; providers should not contact
   real cloud APIs during static validation.
 - Prefer root-module layout that lets CI discover and validate every independently applied unit.
@@ -100,8 +98,9 @@ Provider and module hygiene:
 ## CI Policy
 
 - Use `fetch-depth: 0` in lint workflows.
-- Run `tflint --init` inside the project dev shell before `pre-commit` when `tflint` is enabled
-  (for example `nix develop -c tflint --init`).
+- Run `tflint --init` inside the project dev shell before `pre-commit` only when `.tflint.hcl`
+  declares a plugin with a `source` (for example `nix develop -c tflint --init`). Plugins provided
+  through the Nix package need no download.
 - The lint workflow should run the same hook set as the local quality loop. Do not skip
   `tofu-validate-no-backend` for pure IaC repositories unless a concrete external dependency
   remains after attempting backend-free validation. When skipped, document the reason inline next

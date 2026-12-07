@@ -1,12 +1,9 @@
-# Setup Google Workspace IaC
+# `google-workspace` component: Google Workspace and Cloud Identity layout
 
-Define a safe Google Workspace and Cloud Identity infrastructure-as-code model for
-OpenTofu/Terraform repositories.
-
-Use this skill when the user wants to manage Google Workspace domains, Cloud
-Identity, groups, organizational units, admin roles, SAML/OIDC applications, or
-workspace security settings as code. For Google Cloud platform resources, use the
-GCP section of `/setup-iac-structure components=multicloud` instead.
+Define a safe infrastructure-as-code model for Google Workspace and Cloud
+Identity: domains, groups, organizational units, admin roles, SAML/OIDC
+applications, and workspace security settings. Google Cloud platform resources
+belong to the GCP section of the `multicloud` component, not here.
 
 Component `google-workspace` of `/setup-iac-structure`. The Existing Configuration Policy in
 the skill's `instructions.md` applies to every step below.
@@ -20,11 +17,43 @@ the skill's `instructions.md` applies to every step below.
   boundaries unless the repository documents a deliberate reason to combine them.
 - Prefer declarative catalogs for intended ownership and membership, but do not
   silently switch existing directories to authoritative management.
-- Never manage passwords, recovery channels, backup codes, or one-time secrets in
-  Terraform state.
+- Never manage passwords, recovery channels, backup codes, or one-time secrets
+  in state.
 - Keep super-admin and break-glass access small, explicit, and manually
   reviewable.
 - Make OAuth scopes and domain-wide delegation grants minimal and auditable.
+
+## Provider Selection
+
+No single maintained provider covers all of Google Workspace. Choose a provider
+for each object class, and check its status again before you recommend it,
+because this changes:
+
+| Object class | Provider | Status |
+|---|---|---|
+| Groups and group memberships | `hashicorp/google`: `google_cloud_identity_group`, `google_cloud_identity_group_membership` | Maintained. Uses the Cloud Identity API. |
+| Organizational units, users, admin roles, role assignments, group settings, domains | `hashicorp/googleworkspace` | Archived by its publisher. The last release is `0.7.0` (June 2022) and it receives no fixes. |
+
+Rules:
+
+- Use `hashicorp/google` wherever it has the resource.
+- Do not adopt the archived `hashicorp/googleworkspace` provider for a new
+  state without the user's explicit decision. If a repository already uses it,
+  pin it exactly (`version = "0.7.0"`) and record the plan to move off it.
+- A community fork of that provider is a third-party dependency that receives
+  directory admin credentials. Before proposing one, check that it has recent
+  releases, that the releases are signed, and that it is published on the
+  registry the project uses. Show the user what you found and let the user
+  decide. Pin the exact version.
+- When no acceptable provider exists for an object class, keep that class
+  `catalog-only` (see Existing Directory Safety) instead of forcing it into
+  state.
+- Record the provider chosen for each object class, with the date and the
+  reason, in `docs/identity/provider-decision.md`.
+
+Every root module declares its providers in `versions.tf` with bounded
+constraints and commits `.terraform.lock.hcl`, as
+`rules/linter-policy-terraform.md` requires.
 
 ## Target Layout
 
@@ -68,6 +97,14 @@ docs/
 results/
 ```
 
+Create only the directories for object classes that the repository will manage.
+
+The leaf directories are stacks. They follow the Stack File Standard and the
+orchestration mode (`terragrunt` or `plain`) that
+[multicloud.md](multicloud.md) defines, so the metadata file is `customer.hcl`
+with Terragrunt and `customer.yaml` without it. When the `multicloud` component
+is not applied, use `plain` unless the repository already uses Terragrunt.
+
 Use provider-native identifiers in state and metadata:
 
 - `customer_id`
@@ -100,16 +137,16 @@ review.
 Before adopting an existing Google Workspace object:
 
 1. Export or inspect the current object and its owners.
-2. Decide whether the Terraform resource will be authoritative or additive.
+2. Decide whether the resource will be authoritative or additive.
 3. Show the user the proposed import and management mode.
 4. Ask the user before changing membership, admin role bindings, app assignment,
    or security policy.
 
 For groups, explicitly classify each group:
 
-- `authoritative`: Terraform owns the full membership set.
-- `additive`: Terraform manages only selected members or settings.
-- `catalog-only`: Terraform records intent but does not apply membership.
+- `authoritative`: the configuration owns the full membership set.
+- `additive`: the configuration manages only selected members or settings.
+- `catalog-only`: the catalog records intent, and nothing applies membership.
 
 Do not convert a group to authoritative management unless the user approves the
 complete membership source of truth.
@@ -148,7 +185,7 @@ Keep credentials outside the repository:
 
 Provider configuration should read credential material from the environment or
 from sensitive variables supplied by CI. Do not hard-code credentials in
-`provider.tf`.
+`providers.tf`.
 
 ## AWS and External IdP Integration
 
@@ -179,18 +216,22 @@ authorization.
 
 Store only sanitized reproducible command output in `results/`. Store raw
 identity exports outside the repository unless the user explicitly approves a
-repository location. Store agent-only working notes in `.agents/products/` only
-when the repository policy allows it.
+repository location.
 
 ## Validation
 
 For each root module:
 
 1. Run `tofu fmt -check -diff`.
-2. Run `tofu init -backend=false -lockfile=readonly` when provider plugins are
-   locked.
-3. Run `tofu validate`.
-4. Run a plan only with approved credentials and the intended state backend.
+2. Run `tofu init -backend=false -lockfile=readonly`, then `tofu validate`.
+   This needs a committed `.terraform.lock.hcl`. Create it first if it is
+   missing.
+3. Run a plan only with approved credentials and the intended state backend.
+
+Linting and security scanning are not repeated here. Tell the user to run
+`/setup-tofu-project` for those gates, and to list each root module in
+`.tofu-root-modules` so that its `tofu-validate-no-backend` hook covers steps 1
+and 2. If the hooks are already installed, run them instead.
 
 Do not run an apply until the user has reviewed the import and management-mode
 table for existing objects.
@@ -200,6 +241,8 @@ table for existing objects.
 When finished, report:
 
 - state boundaries created or changed
+- the provider chosen for each object class, and any archived or third-party
+  provider in use
 - existing objects imported or left unmanaged
 - authoritative vs additive group-management choices
 - identity/access artifacts committed, sanitized, or kept outside the repository

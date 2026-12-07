@@ -2,13 +2,13 @@
   hooks:
     - id: just-fmt-check
       name: Check justfile formatting
-      entry: just --fmt --check --unstable
+      entry: just meta-check
       language: system
       files: (^|/)justfile$|\.just$
       pass_filenames: false
     - id: just-evaluate
-      name: Validate justfile syntax
-      entry: just --evaluate
+      name: Check that the justfile compiles
+      entry: just meta-evaluate
       language: system
       files: (^|/)justfile$|\.just$
       pass_filenames: false

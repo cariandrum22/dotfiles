@@ -1,0 +1,8 @@
+- repo: local
+  hooks:
+    - id: ruby-lint
+      name: rubocop
+      entry: bundle exec rubocop --format quiet
+      language: system
+      files: '(\.(rb|rake|gemspec|ru)|(^|/)(Gemfile|Rakefile|\.rubocop\.yml))$'
+      pass_filenames: false

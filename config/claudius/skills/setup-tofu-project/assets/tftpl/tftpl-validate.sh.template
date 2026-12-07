@@ -1,43 +1,51 @@
 #!/usr/bin/env bash
+# Render every .tftpl file with templatefile() and discard the output.
+#
+# The console runs in an empty scratch directory. A directory that declares a
+# backend would make the console load, and possibly lock, remote state.
 set -euo pipefail
 
-root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-engine="${TFTPL_ENGINE:-}"
-vars_file="${TFTPL_VARS_FILE:-${root}/tftpl.vars.json}"
-console_dir="${TFTPL_CONSOLE_DIR:-${root}}"
+root="$(git rev-parse --show-toplevel)"
+engine="${TFTPL_ENGINE:-tofu}"
+shared_vars_file="${TFTPL_VARS_FILE:-tftpl.vars.json}"
 
-if [[ "${vars_file}" != /* ]]; then
-  vars_file="${root}/${vars_file}"
-fi
-
-if [[ "${console_dir}" != /* ]]; then
-  console_dir="${root}/${console_dir}"
-fi
-
-if [[ -z "${engine}" ]]; then
-  if command -v tofu >/dev/null 2>&1; then
-    engine="tofu"
-  elif command -v terraform >/dev/null 2>&1; then
-    engine="terraform"
-  else
-    echo "Neither tofu nor terraform is available in PATH." >&2
-    exit 1
-  fi
-fi
-
-if [[ ! -f "${vars_file}" ]]; then
-  echo "Missing variables file: ${vars_file}" >&2
+case "${engine}" in
+tofu | terraform) ;;
+*)
+  echo "tftpl-validate: TFTPL_ENGINE must be tofu or terraform, got: ${engine}" >&2
   exit 1
+  ;;
+esac
+
+if ! command -v "${engine}" >/dev/null 2>&1; then
+  echo "tftpl-validate: ${engine} is not available in PATH." >&2
+  exit 1
+fi
+
+if [[ "${shared_vars_file}" != /* ]]; then
+  shared_vars_file="${root}/${shared_vars_file}"
 fi
 
 files=("$@")
 if [[ ${#files[@]} -eq 0 ]]; then
-  mapfile -t files < <(git -C "${root}" ls-files '*.tftpl')
+  tracked="$(git -C "${root}" ls-files -- '*.tftpl')"
+  if [[ -n "${tracked}" ]]; then
+    mapfile -t files <<<"${tracked}"
+  fi
 fi
 
 if [[ ${#files[@]} -eq 0 ]]; then
-  exit 0
+  echo "tftpl-validate: no tracked .tftpl files, so there is nothing to render." >&2
+  echo "Remove the tftpl-validate hook if this repository has no templates." >&2
+  exit 1
 fi
+
+console_dir="$(mktemp -d)"
+trap 'rm -rf "${console_dir}"' EXIT
+export TF_DATA_DIR="${console_dir}/.terraform"
+export TF_IN_AUTOMATION=true
+export TF_INPUT=0
+export CHECKPOINT_DISABLE=true
 
 hcl_string() {
   local value="$1"
@@ -49,16 +57,29 @@ hcl_string() {
   printf '"%s"' "${value}"
 }
 
+status=0
 for file in "${files[@]}"; do
   if [[ ! -f "${file}" && -f "${root}/${file}" ]]; then
     file="${root}/${file}"
   fi
   if [[ ! -f "${file}" ]]; then
-    echo "Template file not found: ${file}" >&2
-    exit 1
+    echo "tftpl-validate: template file not found: ${file}" >&2
+    status=1
+    continue
   fi
   if [[ "${file}" != /* ]]; then
     file="$(cd "$(dirname "${file}")" && pwd)/$(basename "${file}")"
+  fi
+
+  vars_file="${file}.vars.json"
+  if [[ ! -f "${vars_file}" ]]; then
+    vars_file="${shared_vars_file}"
+  fi
+  if [[ ! -f "${vars_file}" ]]; then
+    echo "tftpl-validate: no variables file for ${file}" >&2
+    echo "Create ${file}.vars.json or ${shared_vars_file}." >&2
+    status=1
+    continue
   fi
 
   file_expr="$(hcl_string "${file}")"
@@ -66,7 +87,9 @@ for file in "${files[@]}"; do
   if ! "${engine}" -chdir="${console_dir}" console >/dev/null <<TFTPL_EOF; then
 templatefile(${file_expr}, jsondecode(file(${vars_expr})))
 TFTPL_EOF
-    echo "tftpl-validate: failed to render ${file}" >&2
-    exit 1
+    echo "tftpl-validate: failed to render ${file} with ${vars_file}" >&2
+    status=1
   fi
 done
+
+exit "${status}"

@@ -1,0 +1,8 @@
+- repo: local
+  hooks:
+    - id: cargo-deny-check
+      name: cargo deny check
+      entry: cargo deny --locked check
+      language: system
+      pass_filenames: false
+      stages: [pre-push]

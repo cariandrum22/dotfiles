@@ -1,44 +1,60 @@
-# Setup Shell Lint
+# `shell` component
 
-Add shellcheck and shfmt hooks to the project's `flake.nix`.
+Add `shellcheck` and a check-only `shfmt` hook to the project's `flake.nix`.
 
 Component `shell` of `/setup-local-quality-loop`. The Existing Configuration Policy in
 the skill's `instructions.md` applies to every step below.
 
 ## Prerequisites
 
-- The project must have `git-hooks.nix` integrated in `flake.nix`. If not, tell the user to run `/setup-local-quality-loop components=git-hooks` first.
+- `git-hooks.nix` is integrated in `flake.nix`. If not, tell the user to run
+  `/setup-local-quality-loop components=git-hooks` first.
 
 ## Steps
 
-### 1. Add shell lint hooks to `flake.nix`
+### 1. Add the hooks
 
-Add the hooks from [hooks.nix.template](../assets/shell/hooks.nix.template) into the `hooks = { ... }` block inside `git-hooks.lib.${system}.run`. Do NOT duplicate hooks that already exist — if a hook already exists, skip it.
+Add the hooks from [hooks.nix.template](../assets/shell/hooks.nix.template)
+to the `hooks = { ... }` block of `git-hooks.lib.${system}.run`. Skip a hook
+that already exists; if its definition differs, report the difference and ask.
 
-Hooks added:
+| Hook | Command | Files |
+|---|---|---|
+| `shellcheck` | `shellcheck` | every file pre-commit identifies as shell, by extension or shebang |
+| `shfmt` | `shfmt -d -i 2` | the same files |
 
-- **shellcheck** — Static analysis for shell scripts (default settings = all checks enabled, strictest mode)
-- **shfmt** — Shell script formatter
+### 2. Keep `shfmt` check-only
 
-### 2. Verify no `.shellcheckrc` exists
+The `shfmt` hook built into git-hooks.nix runs `shfmt -w -l`, which rewrites
+files. The template replaces its `entry` with `shfmt -d`, which prints a diff
+and exits non-zero. Never put `-w` into a hook or a CI step. The developer
+formats with `shfmt -w -i 2 <files>`.
 
-The intended strictness is **all checks enabled** (shellcheck default). Do NOT create a `.shellcheckrc` file. If one already exists, leave it as is but inform the user that the skill assumes all checks are enabled by default.
+If the project already enables `shfmt` with a writing entry, report it and
+ask before replacing the entry.
 
-## Strictness Details
+### 3. Settle the indentation
 
-### shellcheck
+The canonical style is two spaces: `-i 2`. The hook entry is the only place
+that defines it, because `shfmt` ignores EditorConfig files as soon as a
+formatting flag is on the command line.
 
-No configuration file (`.shellcheckrc`) is used. This means:
-- All warning categories are enabled (error, warning, info, style)
-- No rules are disabled
-- This is the strictest possible configuration
+If the existing scripts use another width, ask the user whether to reformat
+them or to change the number in the entry. Do not add further style flags
+unless the user asks. If the project has an `.editorconfig`, keep its
+`[*.sh]` indentation equal to the entry so that editors and
+`editorconfig-checker` agree with the hook.
 
-### shfmt
+### 4. Check `.shellcheckrc`
 
-The hook runs with default settings via git-hooks.nix. For projects that need custom formatting rules (e.g. tab indentation, case indent, space redirects), the user should add an `.editorconfig` with shell-specific settings or wrap shfmt in a custom hook.
+`shellcheck` runs with its defaults: every default check at every severity.
+The optional checks stay off.
+
+Do NOT create a `.shellcheckrc`. If one exists, leave it and list its
+`disable=` lines in the summary, because each one weakens the gate.
 
 ## Important Notes
 
-- Do NOT remove or modify any existing hooks.
-- Do NOT create `.shellcheckrc` — the absence of this file is intentional for maximum strictness.
-- If `shfmt` is explicitly set to `enable = false` in the project, ask the user whether they want to enable it before adding.
+- Do NOT remove or change other hooks.
+- A script without a `.sh` extension and without a shebang is not checked.
+  Report such files when you find them.

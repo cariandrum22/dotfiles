@@ -4,5 +4,5 @@
       name: PandaCSS practice guardrails
       entry: node scripts/check-pandacss-practices.mjs
       language: system
-      files: \.(js|jsx|ts|tsx|css|mdx)$|panda\.config\.|(^|/)package\.json$
       pass_filenames: false
+      always_run: true

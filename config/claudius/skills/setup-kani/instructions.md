@@ -308,7 +308,11 @@ every one must be reflected in the harness's assumptions record.
 - An unreachable check is reported by Kani in the summary and does not fail
   the gate. Many unreachable checks in a harness can mean its assumptions
   exclude more than intended; point them out to the user.
-- Kani recommends declaring `cfg(kani)` under `[lints.rust] unexpected_cfgs` in
-  `Cargo.toml` to avoid warnings. That is a `Cargo.toml` change and follows the
-  existing configuration policy above.
+- Kani recommends declaring `cfg(kani)` under `unexpected_cfgs` in `Cargo.toml`
+  to avoid warnings. Put it in `[workspace.lints.rust]` when the workspace
+  inherits lints (`lints.workspace = true`, as `/setup-rust-lint` sets up): a
+  member cannot add its own entry there, and under a `-D warnings` gate an
+  undeclared `cfg(kani)` is an error. Use `[lints.rust]` only in a package
+  without workspace lints. Either way it is a `Cargo.toml` change and follows
+  the existing configuration policy above.
 - Paths in the manifest and the assumptions directory must not contain spaces.

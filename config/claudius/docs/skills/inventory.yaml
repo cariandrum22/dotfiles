@@ -49,8 +49,11 @@ proposed_primary_skills:
       - This is where current git hook and local lint setup skills should converge.
       - Backend selection should be explicit rather than hard-coded to Nix.
       - It absorbed the git-hooks.nix, shell lint, file hygiene, secrets scan, and
-        commitlint skills as components. Backend selection is still open; the
-        components remain git-hooks.nix based.
+        commitlint skills as components. The backend is decided. This skill is
+        the git-hooks.nix path, and its preflight stops and asks when a
+        repository has no flake or uses another hook manager.
+      - Components own the content of their CI steps; the ci-lint component of
+        setup-nix-flake is the only writer of the lint workflow.
   setup-nix-workspace:
     purpose: >-
       Optional Nix-based workspace bootstrap for teams that want reproducible local
@@ -161,9 +164,8 @@ skills:
     topic: foundation
     role: substrate
     exposure: primary
-    future_action: rename-or-compose-into-setup-nix-workspace
-    successor:
-      - setup-nix-workspace
+    future_action: keep
+    successor: []
     rationale: >-
       Valuable for teams choosing Nix, but optional relative to repository
       governance and collaboration rules. It absorbed the former Nix lint and Nix
@@ -195,7 +197,8 @@ skills:
       Biome, TypeScript type check, typed ESLint monorepo, stylelint, and PandaCSS
       skills as opt-in components. Each component stays individually selectable
       through components=..., and the typed ESLint profile and surface arguments
-      are unchanged.
+      are unchanged. Hooks and CI call package scripts through the detected
+      package manager.
 
   setup-c-lint:
     topic: c-cpp
@@ -245,9 +248,10 @@ skills:
     successor: []
     rationale: >-
       Cargo fmt and strict Clippy checks are a common reusable baseline for Rust
-      projects and polyglot repositories. Opt-in components add cargo-deny, a
-      no_std target build for core crates, and a crate dependency-direction
-      check.
+      projects and polyglot repositories. Lint levels live in [workspace.lints]
+      with a check that every member inherits them, and the toolchain is pinned
+      to an exact release. Opt-in components add cargo-deny, a no_std target
+      build for core crates, and a crate dependency-direction check.
 
   setup-ruby-lint:
     topic: rails-ruby
@@ -256,8 +260,9 @@ skills:
     future_action: keep-standalone-and-compose-into-polyglot-profile
     successor: []
     rationale: >-
-      Generic Ruby RuboCop setup is useful outside Rails projects and should stay
-      separate from Rails-specific RuboCop policy.
+      Generic Ruby RuboCop setup plus the opt-in Sorbet component, shared by
+      Rails and non-Rails projects. Rails-specific RuboCop policy stays in
+      setup-rails-project.
 
   setup-rails-project:
     topic: rails-ruby
@@ -267,7 +272,7 @@ skills:
     successor: []
     rationale: >-
       One user-facing Rails baseline. It replaced setup-rails-api and absorbed the
-      former RuboCop, ERB, i18n, Capybara, Sorbet, security, database safety,
+      former RuboCop, ERB, i18n, Capybara, security, database safety,
       testing, and Rails CI skills as opt-in components. It reports missing shared
       baselines and should later hand them off to the cross-project baseline skills.
 

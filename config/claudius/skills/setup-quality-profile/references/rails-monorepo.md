@@ -93,8 +93,9 @@ hook stable if the command behind it changes.
 
 The backend baseline should include:
 
-- RuboCop with Rails, performance, rake, minitest, and thread-safety plugins
-- Sorbet when the repo uses static typing
+- RuboCop with Rails, performance, rake, and thread-safety plugins, plus the
+  plugins for the test framework in use (Minitest or RSpec)
+- Sorbet when the repo uses static typing (`/setup-ruby-lint components=sorbet`)
 - Brakeman
 - bundler-audit
 - Zeitwerk validation when it is a Rails application

@@ -1,9 +1,14 @@
-# Dynamic Analysis for Rust
+# Dynamic analysis guidance
 
-Guidance on when to add Miri, Loom, property tests, and fuzzing to a Rust
-project. None of these is a hook in this skill. Each one runs code, so it
+The `dynamic-analysis` component of `/setup-rust-lint`. It is guidance on when
+to add Miri, Loom, property tests, and fuzzing to a Rust project, and it
+creates no files. None of these tools is a hook. Each one runs code, so it
 belongs in the test suite, a CI job, or a scheduled job that the project owner
 sizes.
+
+Report to the user which of these tools fit the code, with the file or module
+that motivates each one. Do NOT add dependencies, test files, fuzz targets, or
+CI jobs unless the user asks for a specific tool.
 
 Every tool below reports on the executions it actually ran. A clean run means
 no problem was found in those executions. It is not a proof that the code is

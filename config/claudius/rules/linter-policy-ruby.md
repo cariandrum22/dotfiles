@@ -1,513 +1,203 @@
 ## Linter and Formatter Configuration Policy - Ruby
 
+> This document extends `linter-policy-common.md`. To apply it to a repository, run the
+> `/setup-ruby-lint` skill for a Ruby project, or the `/setup-rails-project` skill for a
+> Rails application; this file states what is required and why.
+
 ### Required Tools
 
-1. **RuboCop** (REQUIRED - Linter/Formatter)
-   - Comprehensive Ruby code analyzer and formatter
-   - Run: `rubocop` or `rubocop -a` (safe auto-correct)
-   - Install: `gem install rubocop` or add to Gemfile
+1. **RuboCop** (REQUIRED - Linter and Format Checker)
+   - One tool for style, layout, lint, and metrics. Do NOT add a second formatter.
+   - Check: `bundle exec rubocop` (exits 1 on an offense, 2 on a configuration error)
+   - Fix, by the developer only: `bundle exec rubocop -a` (safe) or `-A` (all)
+   - Installed through the `Gemfile` and run through Bundler, so that the hook, CI, and
+     the editor use the versions in `Gemfile.lock`
 
-2. **Sorbet** (REQUIRED - Type Checker)
-   - Gradual type system for Ruby
-   - Run: `srb tc`
-   - Install: `gem install sorbet sorbet-runtime`
+2. **RuboCop plugins** (REQUIRED where the surface exists)
 
-3. **Brakeman** (REQUIRED - Security Scanner)
-   - Static analysis security vulnerability scanner
-   - Run: `brakeman`
-   - Install: `gem install brakeman`
+   | Surface | Plugins |
+   |---|---|
+   | every project | `rubocop-performance`, `rubocop-thread_safety` |
+   | `Rakefile` or `.rake` files | `rubocop-rake` |
+   | Minitest | `rubocop-minitest` |
+   | RSpec | `rubocop-rspec` |
+   | Rails | `rubocop-rails`; with RSpec also `rubocop-rspec_rails` |
+   | factory_bot with RSpec | `rubocop-factory_bot` |
+   | Capybara system or feature tests | `rubocop-capybara` |
+   | localized Rails application | `rubocop-i18n` |
+   | Sorbet | `rubocop-sorbet` |
 
-4. **Reek** (RECOMMENDED - Code Smell Detector)
-   - Detects code smells in Ruby
-   - Run: `reek`
-   - Install: `gem install reek`
+   Add a plugin only for a surface the project has. A test-framework plugin for a
+   framework the project does not use checks nothing.
 
-5. **Solargraph** (REQUIRED - Language Server)
-   - Language server for IDE support
-   - Install: `gem install solargraph`
+3. **Brakeman** (REQUIRED for Rails applications - Security Scanner)
+   - Static analysis of the application code
+   - Check: `bundle exec brakeman --no-pager`
+
+4. **bundler-audit** (REQUIRED for projects that commit `Gemfile.lock`)
+   - Known vulnerabilities in the locked gem versions
+   - Check: `bundle exec bundler-audit check --update`
+   - `/setup-rails-project` sets it up for Rails. No skill sets it up for other Ruby
+     projects; add the command to their CI by hand.
+
+5. **Static type checker** (OPTIONAL - one per project)
+   - Ruby has two maintained type systems: Sorbet (inline signatures) and RBS with Steep
+     (separate signature files). This policy does not require either, and does not prefer
+     one where a project already uses the other.
+   - `/setup-ruby-lint components=sorbet` sets up Sorbet. No skill sets up Steep; a
+     project that uses it keeps its own setup.
+   - A project that adopts a type checker MUST gate on it. See [Type Checking](#type-checking).
+
+Not part of this policy: the choice of language server (Ruby LSP, Solargraph) is left
+to the developer, and no hook or CI job depends on one. Code-smell detectors such as
+Reek are not required, and no skill sets them up.
 
 ### RuboCop Configuration
 
-Create `.rubocop.yml`:
+Create `.rubocop.yml` in the project root:
+
 ```yaml
-require:
+plugins:
   - rubocop-performance
-  - rubocop-rspec
-  - rubocop-rails  # If Rails project
-  - rubocop-sorbet
+  - rubocop-thread_safety
+  # plus the plugins for the surfaces the project has
 
 AllCops:
   NewCops: enable
-  TargetRubyVersion: 3.2
+  TargetRubyVersion: 3.4 # the project's Ruby, major.minor
   SuggestExtensions: false
   Exclude:
-    - 'bin/**/*'
-    - 'db/schema.rb'
-    - 'db/migrate/*'
-    - 'vendor/**/*'
-    - 'node_modules/**/*'
+    - "bin/*"
+    - "vendor/**/*"
+    - "node_modules/**/*"
+    - "log/**/*"
+    - "tmp/**/*"
 
-# Layout and Style - Balanced for readability
+# Stricter than the RuboCop default of 120.
 Layout/LineLength:
-  Max: 120
-  AllowedPatterns:
-    - '\A\s*#'  # Allow long comments
+  Max: 100
 
-Layout/MultilineMethodCallIndentation:
-  EnforcedStyle: indented
-
-Style/Documentation:
-  Enabled: true
-  Exclude:
-    - 'spec/**/*'
-    - 'test/**/*'
-    - 'db/migrate/*'
-
-Style/StringLiterals:
-  EnforcedStyle: double_quotes
-  ConsistentQuotesInMultiline: true
-
-Style/FrozenStringLiteralComment:
-  Enabled: true
-  EnforcedStyle: always
-  Exclude:
-    - 'Gemfile'
-    - 'Rakefile'
-
-# Metrics - Balanced for maintainability
-Metrics/MethodLength:
-  Max: 20
-  CountAsOne: ['array', 'hash', 'heredoc']
-
-Metrics/ClassLength:
-  Max: 200
-  CountAsOne: ['array', 'hash', 'heredoc']
-
-Metrics/AbcSize:
-  Max: 20
-
-Metrics/CyclomaticComplexity:
-  Max: 10
-
-Metrics/PerceivedComplexity:
-  Max: 10
-
+# Blocks that are DSL bodies, not methods.
 Metrics/BlockLength:
-  Max: 25
   Exclude:
-    - 'spec/**/*'
-    - 'test/**/*'
-    - '*.gemspec'
-  AllowedMethods:
-    - configure
-    - context
-    - describe
-    - it
-    - let
-    - define
-
-# Security and Safety
-Security:
-  Enabled: true
-
-Lint/UselessAssignment:
-  Enabled: true
-
-# Performance
-Performance:
-  Enabled: true
-
-Performance/CollectionLiteralInLoop:
-  Enabled: true
-
-# Modern Ruby Features
-Style/HashSyntax:
-  EnforcedStyle: ruby19_no_mixed_keys
-  EnforcedShorthandSyntax: always
-
-Style/NumericLiterals:
-  Enabled: true
-  MinDigits: 5
-
-# Functional Programming Encouragement
-Style/CollectionMethods:
-  Enabled: true
-  PreferredMethods:
-    collect: 'map'
-    collect!: 'map!'
-    inject: 'reduce'
-    detect: 'find'
-    select: 'filter'
-
-Style/SymbolProc:
-  Enabled: true
-
-Style/BlockDelimiters:
-  EnforcedStyle: semantic
-  AllowedMethods:
-    - lambda
-    - proc
-    - it
-
-# Sorbet Integration
-Sorbet/FalseSigil:
-  Enabled: true
-
-Sorbet/TrueSigil:
-  Enabled: true
-  RequireSigilOnAllFiles: false  # Gradual adoption
-
-Sorbet/ValidSigil:
-  Enabled: true
-
-Sorbet/EnforceSigilOrder:
-  Enabled: true
-
-# Rails Specific (if applicable)
-Rails:
-  Enabled: false  # Set to true for Rails projects
-
-# RSpec Specific (if applicable)
-RSpec:
-  Enabled: false  # Set to true for RSpec projects
+    - "*.gemspec"
+    - "Rakefile"
+    - "**/*.rake"
+    - "spec/**/*"
 ```
 
-### Sorbet Configuration
+Rules for this file:
 
-Create `sorbet/config`:
-```
---dir
-.
---ignore
-vendor/
---ignore
-spec/
---ignore
-test/
---enable-experimental-requires-ancestor
-```
+- **Start from the defaults.** Every cop keeps its RuboCop default unless the file
+  says otherwise. The `Metrics` defaults (`MethodLength` 10, `AbcSize` 17,
+  `CyclomaticComplexity` 7, `PerceivedComplexity` 8) are the policy. Raise one only
+  per project, with the reason in a comment.
+- **`plugins:`, not `require:`.** Every plugin in the table registers through the plugin
+  system of RuboCop 1.72 and later. Under `require:` it still loads, but RuboCop prints
+  a migration warning on every run.
+- **`NewCops: enable`.** New cops apply as soon as a gem update brings them. Fix the
+  offenses in the change that updates the gem.
+- **No preset that disables departments.** `rubocop-rails-omakase`, which `rails new`
+  generates, disables every cop department and re-enables a short list of layout and
+  style cops. It does not satisfy this policy on its own.
+- **Disable with a reason.** An inline `# rubocop:disable` names the cop and carries a
+  comment that says why. `.rubocop_todo.yml` is a temporary baseline for an existing
+  codebase, not a place for new offenses.
 
-Add to files gradually:
-```ruby
-# typed: false -> typed: true -> typed: strict
+A Rails application adds `rubocop-rails` and `rubocop-rake`, and excludes
+`db/schema.rb`, `storage/**/*`, `config/routes.rb`, and `config/environments/*.rb`
+where the template of `/setup-rails-project` does.
 
-# typed: strict
-# frozen_string_literal: true
+### Check-Only Gates
 
-require "sorbet-runtime"
+Hooks and CI only check. A formatter or an auto-fixer is run by the developer, never by
+a hook or a CI job.
 
-class User
-  extend T::Sig
+| Gate | Command | Fails closed because |
+|---|---|---|
+| Lint | `bundle exec rubocop` on the whole project | a missing plugin gem or an invalid configuration exits 2 |
+| ERB templates (Rails) | `bundle exec erb_lint --config .erb_lint.yml --lint-all` | an explicit `--config` makes a missing file an error; no matching template is an error |
+| Translations (Rails) | `bundle exec i18n-tasks health` | missing, unused, and non-normalized keys fail; finding no keys fails |
+| Security | `bundle exec brakeman --no-pager` | warnings exit 3, parse errors exit 7 |
+| Dependencies | `bundle exec bundler-audit check --update` | `--update` refreshes the advisory database and exits 1 when it cannot |
+| Types (when adopted) | `bundle exec srb tc` | a missing `sorbet/config` is an error |
+| Tests and coverage | `bin/rails test` or `bundle exec rspec` with SimpleCov | coverage below the threshold exits 2 |
 
-  sig { params(name: String, age: Integer).void }
-  def initialize(name, age)
-    @name = name
-    @age = age
-  end
+Do NOT weaken a gate with any of these:
 
-  sig { returns(String) }
-  attr_reader :name
+- `rubocop -a`, `rubocop -A`, `erb_lint --autocorrect`, or `i18n-tasks normalize` in a
+  hook or in CI
+- file names passed to `rubocop` by a hook: RuboCop then ignores `AllCops: Exclude`
+  unless `--force-exclusion` is also given
+- `brakeman --no-exit-on-warn` or `--no-exit-on-error`, or the same keys in
+  `config/brakeman.yml`
+- `bundler-audit check` without `--update`: an existing advisory database is used as it
+  is, however old
+- `erb_lint --allow-no-files`
+- `continue-on-error` or `|| true` on a gate step
 
-  sig { returns(Integer) }
-  attr_reader :age
+### Type Checking
 
-  sig { params(other: User).returns(T::Boolean) }
-  def older_than?(other)
-    age > other.age
-  end
-end
-```
+Static typing is the project's decision. Once a project adopts a checker, these rules
+apply:
 
-### Brakeman Configuration
+- **One checker.** Do not run Sorbet and Steep on the same code.
+- **The check is a gate.** `bundle exec srb tc`, or `bundle exec steep check`, runs in a
+  hook or in CI and blocks on an error.
+- **Files must opt in.** Sorbet reports no type error in a `# typed: false` file, so a
+  project in which every file is `typed: false` passes without being checked. With
+  Sorbet, enable `Sorbet/TrueSigil` from `rubocop-sorbet` so that source files outside
+  the test trees are `# typed: true` or stricter:
 
-Create `.brakeman.yml`:
-```yaml
-:skip_checks:
-  # Only skip with justification
-  # - CheckName
+  ```yaml
+  Sorbet/TrueSigil:
+    Enabled: true
+    Exclude:
+      - "spec/**/*"
+      - "test/**/*"
+  ```
 
-:check_arguments: true
+  Files that cannot reach `typed: true` yet are listed in that `Exclude`, one path
+  each. Do not disable the cop.
+- **Generated signatures are committed and current.** With Sorbet, `sorbet/rbi` is
+  generated by Tapioca and committed; regenerate it in the change that updates a gem or
+  a model.
 
-:safe_methods:
-  # Add project-specific safe methods
+### Rails Additions
 
-:ignore_file: .brakeman.ignore
+`/setup-rails-project` implements these as opt-in components:
 
-:output_formats:
-  - html
-  - json
-  - text
+- **ERB**: `erb_lint` with the `ErbSafety` linter, configured in `.erb_lint.yml`
+- **Translations**: `i18n-tasks`, and `rubocop-i18n` with `I18n/RailsI18n` enabled
+- **Migrations and schema**: `strong_migrations` with `target_version` set to the
+  production database version, and `database_consistency` in CI
+- **Autoloading**: `bin/rails zeitwerk:check` in CI
 
-:confidence_level: 3  # 1=High, 2=Medium, 3=Weak
+### Testing and Coverage
 
-:interactive_ignore: false
-
-:quiet: false
-
-:report_routes: true
-:check_path_traversal: true
-:check_sql_injection: true
-```
-
-### Reek Configuration
-
-Create `.reek.yml`:
-```yaml
-detectors:
-  TooManyStatements:
-    enabled: true
-    max_statements: 10
-    
-  TooManyInstanceVariables:
-    enabled: true
-    max_instance_variables: 5
-    
-  FeatureEnvy:
-    enabled: true
-    
-  DuplicateMethodCall:
-    enabled: true
-    max_calls: 2
-    
-  LongParameterList:
-    enabled: true
-    max_params: 4
-    
-  NestedIterators:
-    enabled: true
-    max_allowed_nesting: 2
-    
-  UnusedParameters:
-    enabled: true
-    
-  UtilityFunction:
-    enabled: true
-    public_methods_only: true
-
-directories:
-  "app/controllers":
-    TooManyInstanceVariables:
-      max_instance_variables: 10  # Controllers may need more
-      
-  "spec":
-    enabled: false  # Don't analyze specs
-
-exclude_paths:
-  - vendor
-  - db/migrate
-```
-
-### Pre-commit Configuration
-
-Create `.pre-commit-config.yaml`:
-```yaml
-repos:
-  - repo: local
-    hooks:
-      - id: rubocop
-        name: RuboCop
-        entry: bundle exec rubocop
-        language: system
-        types: [ruby]
-        require_serial: true
-        
-      - id: sorbet
-        name: Sorbet Type Check
-        entry: bundle exec srb tc
-        language: system
-        types: [ruby]
-        pass_filenames: false
-        
-      - id: brakeman
-        name: Brakeman Security Scan
-        entry: bundle exec brakeman -q --no-pager
-        language: system
-        types: [ruby]
-        pass_filenames: false
-        
-      - id: reek
-        name: Reek Code Smell Check
-        entry: bundle exec reek
-        language: system
-        types: [ruby]
-```
-
-### Functional Programming Patterns
+`code-coverage-policy.md` sets the thresholds. For Ruby the tool is SimpleCov, started
+before any application code is loaded:
 
 ```ruby
-# frozen_string_literal: true
-# typed: strict
-
-require "sorbet-runtime"
-
-module FunctionalPatterns
-  extend T::Sig
-
-  # Prefer immutable transformations
-  sig { params(numbers: T::Array[Integer]).returns(T::Array[Integer]) }
-  def self.double_all(numbers)
-    numbers.map { |n| n * 2 }
-  end
-
-  # Use higher-order functions
-  sig { params(multiplier: Integer).returns(T.proc.params(n: Integer).returns(Integer)) }
-  def self.multiplier(multiplier)
-    ->(n) { n * multiplier }
-  end
-
-  # Leverage Enumerable methods
-  sig { params(users: T::Array[User], min_age: Integer).returns(T::Array[String]) }
-  def self.adult_names(users, min_age: 18)
-    users
-      .filter { |user| user.age >= min_age }
-      .map(&:name)
-      .sort
-  end
-
-  # Use Result pattern for error handling
-  Result = T.type_alias { T.any([T::Hash[Symbol, T.untyped], T::Hash[Symbol, String]]) }
-
-  sig { params(value: String).returns(Result) }
-  def self.parse_integer(value)
-    { ok: Integer(value) }
-  rescue ArgumentError => e
-    { error: e.message }
-  end
-end
-```
-
-### Testing Configuration
-
-For RSpec, create `.rspec`:
-```
---color
---require spec_helper
---format documentation
---order random
-```
-
-Add to `spec/spec_helper.rb`:
-```ruby
-# frozen_string_literal: true
-# typed: false
-
-require "simplecov"
+require 'simplecov'
 SimpleCov.start do
-  add_filter "/spec/"
-  add_filter "/vendor/"
-  minimum_coverage 90
-end
-
-RSpec.configure do |config|
-  config.expect_with :rspec do |expectations|
-    expectations.include_chain_clauses_in_custom_matcher_descriptions = true
-  end
-
-  config.mock_with :rspec do |mocks|
-    mocks.verify_partial_doubles = true
-  end
-
-  config.shared_context_metadata_behavior = :apply_to_host_groups
-  config.filter_run_when_matching :focus
-  config.disable_monkey_patching!
-  config.warnings = true
-  config.order = :random
-  Kernel.srand config.seed
+  enable_coverage :branch
+  minimum_coverage line: 90, branch: 85
 end
 ```
 
-### CI/CD Integration
-
-GitHub Actions example:
-```yaml
-name: Ruby CI
-
-on: [push, pull_request]
-
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        ruby-version: ['3.1', '3.2', '3.3']
-    
-    steps:
-    - uses: actions/checkout@v4
-    
-    - name: Set up Ruby
-      uses: ruby/setup-ruby@v1
-      with:
-        ruby-version: ${{ matrix.ruby-version }}
-        bundler-cache: true
-    
-    - name: Run RuboCop
-      run: bundle exec rubocop
-      
-    - name: Run Sorbet
-      run: bundle exec srb tc
-      
-    - name: Run Brakeman
-      run: bundle exec brakeman -q
-      
-    - name: Run Reek
-      run: bundle exec reek
-      
-    - name: Run tests
-      run: bundle exec rspec
-```
-
-### Editor Integration
-
-**VSCode**:
-```json
-{
-  "[ruby]": {
-    "editor.defaultFormatter": "misogi.ruby-rubocop",
-    "editor.formatOnSave": true,
-    "editor.formatOnType": true,
-    "editor.tabSize": 2
-  },
-  "solargraph.diagnostics": true,
-  "solargraph.formatting": false,
-  "ruby.codeCompletion": "rcodetools",
-  "ruby.intellisense": "rubyLocate",
-  "ruby.useBundler": true,
-  "ruby.useLanguageServer": true,
-  "ruby.lint": {
-    "rubocop": {
-      "useBundler": true
-    }
-  }
-}
-```
-
-### Gemfile Setup
-
-```ruby
-source "https://rubygems.org"
-
-# Runtime dependencies
-gem "sorbet-runtime"
-
-group :development, :test do
-  gem "rubocop", require: false
-  gem "rubocop-performance", require: false
-  gem "rubocop-rspec", require: false
-  gem "rubocop-sorbet", require: false
-  gem "sorbet", require: false
-  gem "brakeman", require: false
-  gem "reek", require: false
-  gem "solargraph", require: false
-  gem "simplecov", require: false
-end
-```
+Use `SimpleCov.start 'rails'` in a Rails application. The test command is the coverage
+gate; do not add a separate coverage job.
 
 ### Best Practices
 
-1. **Gradual Type Adoption**: Start with `typed: false` and gradually increase
-2. **Performance Monitoring**: Use `rubocop-performance` rules
-3. **Security First**: Never skip Brakeman warnings without review
-4. **Code Smells**: Address Reek warnings to improve design
-5. **Documentation**: Use YARD format for public APIs
-6. **Immutability**: Prefer functional transformations over mutations
-7. **Error Handling**: Use Result pattern or exceptions consistently
+1. **Run tools through Bundler**: `bundle exec <tool>`, or the `bin/` wrapper that
+   `rails new` generates, so that every environment uses the locked versions
+2. **Whole-project checks**: the hook and CI run the same command on the same files
+3. **Security findings are reviewed, not skipped**: an entry in `config/brakeman.ignore`
+   carries a `note`, and an ignored advisory carries a reason
+4. **Update gems deliberately**: a RuboCop or plugin update can add cops; treat the new
+   offenses as part of the update
+5. **Immutability**: keep `# frozen_string_literal: true` in every file
+   (`Style/FrozenStringLiteralComment` is enabled by default) and prefer transformations
+   over mutation

@@ -1,40 +1,48 @@
 # Surface Selection
 
-Use this reference to decide whether a monorepo surface should keep typed ESLint
-or can be simplified to Biome.
+Decide per surface whether JS/TS linting belongs to typed ESLint or to Biome.
+A surface has exactly one linter.
 
-## Keep Typed ESLint
+## Use Typed ESLint
 
-Typed ESLint is the better fit when a surface needs one or more of:
+Typed ESLint owns a surface that needs one or more of:
 
-- Vue single-file component linting
-- custom parsers such as `vue-eslint-parser`
-- browser extension runtime boundaries
-- `eslint-plugin-security`
-- `eslint-plugin-functional`
-- narrow path-based overrides by file class
-- GraphQL-aware lint scripts or markdown or docs lint scripts tightly coupled to
-  the package
+- Vue, Svelte, or Astro files. Biome's support for them is experimental.
+- Type-aware lint rules, such as unawaited promises, unsafe `any` flows, or
+  unnecessary conditions. Biome has no stable equivalent.
+- `eslint-plugin-security` on code that handles untrusted input, file system
+  paths, or child processes.
+- `eslint-plugin-functional` for enforced immutability.
+- A custom parser or processor, such as `vue-eslint-parser` or GraphQL
+  document linting.
+- Browser-extension or mixed browser and Node runtime boundaries that need
+  per-directory globals and rules.
 
-These are the common signs that a surface is not just formatting plus basic
-syntax lint.
+An existing ESLint setup is not a criterion by itself. If the surface meets
+none of the points above, report that it can move to Biome and let the user
+decide.
 
-## Prefer Biome
+## Use Biome
 
-Biome is usually enough when the surface is:
+Biome owns a surface that is:
 
-- plain TypeScript or JavaScript
-- not using Vue or another parser-dependent framework
-- not using security or functional lint plugins
-- not relying on many surface-specific override buckets
-- mainly looking for formatting, unused imports, and baseline correctness rules
+- plain TypeScript or JavaScript, with or without JSX
+- not using a parser-dependent framework
+- not relying on type-aware, security, or functional lint plugins
+- mainly looking for formatting, unused code, import order, and baseline
+  correctness rules
 
 ## Mixed Repositories
 
-It is normal for one repository to use both:
+One repository may use both, on different surfaces:
 
-- typed ESLint on `apps/web`
-- typed ESLint on `apps/addon`
-- Biome on simpler shared packages
+- typed ESLint on `apps/web` (Vue)
+- typed ESLint on `apps/addon` (browser extension)
+- Biome on plain shared packages
 
-Do not force uniformity if it reduces useful signal.
+Do not force uniformity when it removes useful checks. Do not run both linters
+on one surface.
+
+The formatter is a separate decision. Biome formats every surface whose files
+it fully supports, including ESLint surfaces written in plain TypeScript. A
+surface with Vue, Svelte, or Astro files is formatted by Prettier.

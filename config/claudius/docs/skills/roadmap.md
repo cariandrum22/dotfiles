@@ -7,7 +7,8 @@ tooling second.
 Status: `setup-repository-baseline` is now the first implemented primary skill.
 The Rails consolidation is done: `setup-rails-project` replaced
 `setup-rails-api` and absorbed the nine single-purpose Rails skills as opt-in
-components. `setup-ruby-lint` stays separate for non-Rails Ruby. The
+components. `setup-ruby-lint` stays separate for non-Rails Ruby and owns the
+Sorbet component for both. The
 Frontend/TypeScript consolidation is done: `setup-typescript-quality` absorbed
 `setup-biome`, `setup-ts-typecheck`, `setup-typed-eslint-monorepo`,
 `setup-stylelint`, and `setup-pandacss` as opt-in components. The IaC/OpenTofu
@@ -70,8 +71,10 @@ entry points.
 Status: done for the building blocks. They are now the `git-hooks`,
 `commitlint`, `file-hygiene`, `shell`, and `secrets` components of
 `setup-local-quality-loop`, each still selectable on its own with
-`components=...`. The backend choice above is still open: the components
-remain `git-hooks.nix` based.
+`components=...`. The backend choice above is decided: this skill is the
+`git-hooks.nix` path. Its preflight stops and asks when a repository has no
+flake or already uses another hook manager; the language skills keep a
+pre-commit path of their own.
 
 ### 4. Optional Nix workspace
 
@@ -90,8 +93,9 @@ but it should not define the repository's policy surface.
 Status: partly done. `setup-nix-flake` absorbed `setup-nix-lint` and
 `setup-nix-ci-lint` as the opt-in components `lint` and `ci-lint`.
 `setup-git-hooks` became the `git-hooks` component of
-`setup-local-quality-loop`. A separate `setup-nix-workspace` skill does not
-exist yet.
+`setup-local-quality-loop`. A separate `setup-nix-workspace` skill is no
+longer planned: `setup-nix-flake` owns the flake, its lint, and the lint
+workflow.
 
 ### 5. Domain baselines stay, but compose shared baselines
 
@@ -152,21 +156,18 @@ Open follow-ups:
    loop, Rust and Lean gates, and GitHub guardrails.
 2. Add a template skill that expands the approved architecture template and
    verifies its file identities, once the revised template is approved.
-3. Fold `suggest-commit` and the `commitlint` component of
-   `setup-local-quality-loop` (formerly `setup-commitlint`) into the repository
-   collaboration layer.
-4. Consolidate the lint skills per ecosystem. Go, PureScript, TLA+,
-   Tamarin, and Kani now have skills. `setup-rust-lint` has opt-in
-   cargo-deny, `no_std` target build, and dependency-direction gates;
-   `setup-lean-lint` has an opt-in proof acceptance gate. Still missing:
-   extraction regeneration and stale-output detection for a Rust-to-Lean
-   route, Apalache, and release provenance checks. The Lean independent
-   validation step (`lake check`, `lake comparator`) is documented from help
-   text only; both need Linux and were not run.
-   `rules/linter-policy-go.md` (golangci-lint v1 config),
-   `rules/linter-policy-purescript.md` (`spago.dhall` build block, psa pipe,
-   censor list), and `rules/linter-policy-rust.md` (cargo-audit required and
-   cargo-deny optional, Clippy flags, mutable action tag) are out of date
-   relative to the skills.
+3. Keep `suggest-commit` as a standalone utility. It is invoked implicitly
+   when writing a commit message, which a manual setup skill cannot do.
+4. The per-ecosystem consolidation and improvement pass is done for Rails and
+   Ruby, TypeScript, OpenTofu, the foundation skills, and Rust; the Go,
+   PureScript, Ruby, Rust, JavaScript/TypeScript, Terraform, Nix, and just
+   rules now agree with their skills. Still missing: extraction regeneration
+   and stale-output detection for a Rust-to-Lean route, Apalache, and release
+   provenance checks. The Lean independent validation step (`lake check`,
+   `lake comparator`) is documented from help text only; both need Linux and
+   were not run. Not yet revisited: the Haskell, Python, C, SQL, Lean lint
+   base, TLA+, and Tamarin skills and their rules, and the unpinned Trivy
+   examples in `rules/ci-policy-github-actions.md` and
+   `rules/ci-policy-gitlab.md`.
 5. Reconcile `rules/architecture-ddd-hexagonal.md` with the architecture
    template's data-contract ports.

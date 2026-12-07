@@ -2,6 +2,12 @@
 extends:
   - stylelint-config-standard-scss
 
+# A stylelint-disable comment must name an enabled rule, still suppress
+# something, and say why (`-- reason`). Each violation is reported as an error.
+reportNeedlessDisables: true
+reportInvalidScopeDisables: true
+reportDescriptionlessDisables: true
+
 plugins:
   - stylelint-order
   - stylelint-declaration-strict-value
@@ -38,7 +44,8 @@ rules:
     - extend
   scss/at-extend-no-missing-placeholder: null
 
-  # Enforce @use over @import (modern SCSS modules)
+  # Sass module hygiene: load partials without the leading underscore and call
+  # built-in functions through their modules (`math.div`, `color.adjust`)
   scss/load-no-partial-leading-underscore: true
   scss/no-global-function-names: true
 

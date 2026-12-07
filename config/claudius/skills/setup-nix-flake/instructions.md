@@ -1,16 +1,17 @@
 # Setup Nix Flake
 
-Create a minimal `flake.nix` with an empty devShell and a `.envrc` for direnv integration. This skill produces the foundation that all other Nix-based skills (`/setup-local-quality-loop components=git-hooks`, `/setup-nix-flake components=lint`, etc.) build upon.
+Create a minimal `flake.nix` with an empty dev shell and a `.envrc` for
+direnv. Every other Nix-based skill builds on this skeleton.
 
-It also carries the Nix-specific gates as opt-in components: `lint` and
-`ci-lint`. This skill replaces `/setup-nix-lint` and `/setup-nix-ci-lint`. Each
-component keeps its former procedure, hook ids, and generated file names, so
-repositories set up by the former skills stay compatible.
+Two opt-in components add the Nix-specific gates on top of it:
 
-**The argument `$ARGUMENTS` is a short project description** used in the flake's `description` field (e.g. `Development environment for my-api`). If no argument is given, infer from the current directory name and format as `Development environment for <dir-name>`.
+| Component | Sets up | Procedure |
+|---|---|---|
+| `lint` | Check-only Nix hooks (`nixfmt`, `statix`, `deadnix`) and the `formatter` output for `nix fmt` | [lint.md](references/lint.md) |
+| `ci-lint` | The `CI - Lint` GitHub Actions workflow (`.github/workflows/lint.yml`), which runs the hooks of `flake.nix` in the project dev shell | [ci-lint.md](references/ci-lint.md) |
 
-`$ARGUMENTS` may also carry `components=...`; see Arguments below. The project
-description is `$ARGUMENTS` without the `components=...` token.
+Templates live in `assets/<component>/`. The skeleton templates stay in
+`assets/`.
 
 ## Existing Configuration Policy
 
@@ -38,52 +39,29 @@ allowed replacement.
 Otherwise, if multiple existing files are affected, batch them in one plan and
 wait for approval before editing any of them.
 
-## Prerequisites
-
-- `nix` must be installed with flakes enabled (`experimental-features = nix-command flakes`). If not available, tell the user to install Nix first. Do NOT proceed without it.
-- `direnv` should be installed. If not available, warn the user but proceed with `flake.nix` creation only.
-- The `lint` component adds hooks to `flake.nix`. `git-hooks.nix` must be
-  integrated in `flake.nix`. If it is not, tell the user to run
-  `/setup-local-quality-loop components=git-hooks` first.
-- The `ci-lint` component reads the hook configuration in the project's
-  `flake.nix`. In a component-only run, if `flake.nix` does not exist, tell the
-  user to run `/setup-nix-flake` without `components=...` first.
-- Each reference lists the full prerequisites of its component. Check them
-  before applying that component.
-
-## Components
-
-| Component | Sets up | Procedure |
-|---|---|---|
-| `lint` | Nix lint hooks (nixfmt, statix, deadnix) and the `formatter` output for `nix fmt` | [lint.md](references/lint.md) |
-| `ci-lint` | `.github/workflows/lint.yml`, a GitHub Actions lint workflow generated from the `flake.nix` hook configuration with Determinate Systems Nix actions, minimal permissions, and local/CI hook parity | [ci-lint.md](references/ci-lint.md) |
-
-Templates live in `assets/<component>/`. The flake skeleton templates stay in
-`assets/`.
-
 ## Arguments
 
 `$ARGUMENTS` is optional and may provide:
 
 - `components=...`: a comma-separated list of the component names above.
-- a short project description for the flake's `description` field.
+- a short project description for the flake's `description` field, such as
+  `Development environment for my-api`. Without one, use
+  `Development environment for <directory name>`.
 
 Example: `/setup-nix-flake components=lint,ci-lint`
 
 Everything other than the `components=...` token is the project description,
-never a component list. It keeps the meaning it had before the components were
-added. The components take no arguments.
+never a component list. The components take no arguments.
 
-`components=...` also selects the kind of run:
+`components=...` selects the kind of run:
 
-- Without `components=...`: flake skeleton run. Run Steps 1 to 6 below and
-  apply no component. This is what `/setup-nix-flake` always did.
-- With `components=...`: component-only run. Skip Steps 1 to 6 and apply only
-  the listed components in Step 7. This is what `/setup-nix-lint` and
-  `/setup-nix-ci-lint` did on their own.
+- Without `components=...`: skeleton run. Run Steps 1 to 6 and apply no
+  component.
+- With `components=...`: component-only run. Skip Steps 1 to 6 and apply the
+  listed components in Step 7.
 
 If a project description is given in a component-only run, report that the
-flake skeleton steps are not part of that run and ask.
+skeleton steps are not part of that run and ask.
 
 ## Component Selection
 
@@ -92,66 +70,97 @@ Every component is opt-in. Read `$ARGUMENTS`.
 If the user passed `components=...`, use that comma-separated list. Accept only
 the names in the table above. If a name is unknown, report it and ask.
 
-Otherwise apply no component. Do NOT apply all components blindly: the flake
+Otherwise apply no component. Do NOT apply all components blindly: the
 skeleton is intentionally minimal. Set up only the components the user names
-through `components=...`, and list the others as next steps under Downstream
-Skills.
+through `components=...`, and list the others under Downstream Skills.
+
+## Prerequisites
+
+| Run | Needs |
+|---|---|
+| Skeleton | `nix` with `nix-command` and `flakes` enabled. Without it, create the files and report that Steps 5 and 6 were not run. `direnv` is optional; without it, warn and continue. |
+| `lint` | git-hooks.nix integrated in `flake.nix`. If it is not, tell the user to run `/setup-local-quality-loop components=git-hooks` first. |
+| `ci-lint` | A `flake.nix` with a hook configuration. It only reads `flake.nix` and writes YAML, so it needs no local `nix`. If `flake.nix` is missing, tell the user to run `/setup-nix-flake` without `components=...` first. |
 
 ## Steps
 
-### 1. Check for existing flake
+### 1. Check for an existing flake
 
-If `flake.nix` already exists in the project root, do NOT overwrite it. Skip to Step 3.
+If `flake.nix` already exists in the project root, do NOT overwrite it. Skip
+to Step 3.
 
 ### 2. Create `flake.nix`
 
-Create `flake.nix` in the project root from [flake.nix.template](assets/flake.nix.template). Replace `__PROJECT_DESCRIPTION__` with the description from `$ARGUMENTS`.
+Create `flake.nix` from [flake.nix.template](assets/flake.nix.template).
+Replace `__PROJECT_DESCRIPTION__` with the description.
 
-The template provides:
+The skeleton has:
 
-- **`nixpkgs`** input pinned to `nixos-unstable`
-- **`flake-utils`** input for multi-system support
-- **`devShells.default`** with empty `packages` and `shellHook`
-- A `let` block where downstream skills (e.g. `/setup-local-quality-loop components=git-hooks`) can add bindings
+- the `nixpkgs` input on the `nixpkgs-unstable` branch. `flake.lock` pins the
+  revision. Use a release branch such as `nixos-<YY.MM>` instead only when
+  the user asks for it.
+- the `flake-utils` input and `flake-utils.lib.eachSystem` over an explicit
+  system list: `x86_64-linux`, `aarch64-linux`, `aarch64-darwin`.
+- a per-system `let` block where downstream skills add bindings.
+- `devShells.default` with empty `packages` and an empty `shellHook`.
 
-Do NOT add any of the following to the template:
+The skeleton has no other output and no language-specific input, package,
+overlay, `nixConfig`, or binary cache setting. Components and downstream
+skills add what they own: `lint` adds `formatter`, and
+`/setup-local-quality-loop components=git-hooks` may add `checks`.
 
-- Language-specific inputs (rust-overlay, poetry2nix, etc.)
-- Language-specific packages in `packages`
-- `nixConfig` or binary cache settings
-- Additional outputs (`packages`, `apps`, `formatter`, `checks`)
-
-These belong in downstream skills or project-specific customization.
+Do not use `eachDefaultSystem`. Its list contains `x86_64-darwin`, which
+current nixpkgs and git-hooks.nix no longer support, so a flake that uses it
+fails to evaluate for that system. Remove a system from the list when the
+project does not need it.
 
 ### 3. Create `.envrc`
 
-If `.envrc` already exists in the project root, verify it contains `use flake`.
-If it does, skip this step. If it does not, inspect the current content, explain
-the proposed `use flake` addition, and ask the user before appending it.
+If `.envrc` does not exist, create it from
+[envrc.template](assets/envrc.template).
 
-If `.envrc` does not exist, create it from [envrc.template](assets/envrc.template).
+If it exists and contains `use flake`, skip this step. If it does not,
+inspect the current content, explain the proposed `use flake` addition, and
+ask the user before appending it.
 
-Do NOT run `direnv allow` — the user must do this explicitly as a security decision.
+Do NOT run `direnv allow`. Allowing an `.envrc` is the user's security
+decision.
 
-### 4. Ensure `.envrc.local` is git-ignored
+### 4. Update `.gitignore`
 
-If `.gitignore` exists, check whether it contains `.envrc.local`. If not,
-inspect the current content, explain the proposed ignore entry, and ask the user
-before appending it.
+`.envrc.local` (machine-specific overrides such as tokens and paths) and
+`.direnv/` (the direnv cache) MUST NOT be tracked.
 
-If `.gitignore` does not exist, create it with `.envrc.local` as the sole entry.
+If `.gitignore` does not exist, create it with these two entries. If it
+exists and lacks one, explain the proposed entry and ask the user before
+appending it.
 
-`.envrc.local` is for machine-specific overrides (tokens, paths) and MUST NOT be tracked.
+If `.gitignore` lists `flake.lock`, warn the user: `flake.lock` MUST be
+committed. Do not edit that entry yourself.
 
-### 5. Ensure `flake.lock` is tracked
+### 5. Create `flake.lock`
 
-If `.gitignore` contains `flake.lock`, warn the user: `flake.lock` MUST be committed for reproducibility. Do NOT modify `.gitignore` automatically — inform the user and let them decide.
+A flake only sees files that git tracks. Tell the user to `git add flake.nix`
+(do not stage files yourself), then run:
 
-If `flake.lock` does not exist yet, tell the user to run `nix flake lock` to generate it.
+```shell
+nix flake lock
+```
+
+This downloads the inputs. `flake.lock` is the pin of every input and must be
+committed. If the command cannot run, report that the lock file is missing.
 
 ### 6. Validate
 
-If `flake.nix` was created or already existed, run `nix flake check` mentally to verify the structure is sound. Do NOT actually run it unless the user asks — it can trigger downloads.
+Evaluate the dev shell without building it:
+
+```shell
+nix eval --raw .#devShells.<system>.default.drvPath
+```
+
+Use the system of the current machine. The command must print a `.drv` path.
+If it cannot run, report the skeleton as not validated.
+Never report a check as passed that did not run.
 
 ### 7. Apply the selected components
 
@@ -163,24 +172,30 @@ procedure.
 
 - `lint`: read [lint.md](references/lint.md).
 - `ci-lint`: read [ci-lint.md](references/ci-lint.md). `ci-lint` must run last
-  because it reads the final hook configuration to generate CI.
+  because it reads the final hook configuration.
 
 Summarize which components were applied and which were skipped.
 
 ## Downstream Skills
 
-After this skill completes, the following skills and components can be applied in order:
+After the skeleton, apply in this order:
 
-1. `/setup-local-quality-loop components=git-hooks` — adds `git-hooks.nix` input and devShell wiring
-2. `/setup-nix-flake components=lint` — adds Nix lint hooks
-3. Language-specific lint skills — add packages and hooks
-4. `/setup-nix-flake components=ci-lint` — generates CI from final hook configuration
+1. `/setup-local-quality-loop components=git-hooks`: the git-hooks.nix input
+   and dev shell wiring
+2. `/setup-nix-flake components=lint`: Nix lint hooks
+3. Language-specific lint skills: packages and hooks
+4. `/setup-nix-flake components=ci-lint`: the lint workflow, generated from
+   the final hook configuration
 
 ## Important Notes
 
-- This skill creates the **minimal viable flake**. It is intentionally empty. Do NOT populate `packages` with tools — that is the responsibility of downstream skills and the user.
-- The `flake-utils.lib.eachDefaultSystem` pattern is required. Do NOT use `eachSystem` with a custom system list or raw per-system outputs. Downstream skills (especially `/setup-local-quality-loop components=git-hooks`) expect this pattern.
-- Do NOT add `flake-compat` or `default.nix` / `shell.nix` shims. This skill targets flake-native workflows only.
-- Do NOT add overlays. If a downstream skill needs overlays (e.g. rust-overlay), that skill is responsible for adding them.
-- The `.envrc` uses `return 1` (not `exit 1`) because direnv sources the file — `exit` would kill the user's shell.
-- This skill is idempotent. Running it on a project that already has `flake.nix` and `.envrc` will only verify and fill gaps without modifying existing content.
+- The skeleton is intentionally empty. Do NOT populate `packages`; downstream
+  skills and the user do that.
+- Downstream skills rely on one shape: a per-system function with `system`
+  and `pkgs` in its `let` block that returns the outputs of that system.
+  Keep it when changing the system list.
+- Do NOT add `flake-compat`, `default.nix`, or `shell.nix` shims.
+- The `.envrc` uses `return 1`, not `exit 1`: direnv sources the file, and
+  `exit` would end the user's shell.
+- The skeleton run is idempotent. On a project that already has `flake.nix`
+  and `.envrc` it only verifies and fills gaps.

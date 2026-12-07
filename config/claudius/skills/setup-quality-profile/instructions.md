@@ -96,6 +96,9 @@ naming surface for the core `CI - Lint` workflow.
 
 Run `/setup-rails-project`.
 
+If the application uses Sorbet, run `/setup-ruby-lint components=sorbet` first so
+that the `ci` component of `/setup-rails-project` picks up the type-check step.
+
 Then run `/setup-typescript-quality components=eslint` for the frontend and package surfaces that need
 more than Biome, passing `profile=rails-monorepo`.
 
@@ -143,8 +146,8 @@ Apply the matching skills only for real surfaces:
   surfaces; otherwise use `/setup-typescript-quality components=typecheck`, optionally
   adding the `biome` component
 
-If the Ruby surface also uses Sorbet, layer
-`/setup-rails-project components=sorbet` after `/setup-ruby-lint`.
+If the Ruby surface also uses Sorbet, run
+`/setup-ruby-lint components=rubocop,sorbet` instead of plain `/setup-ruby-lint`.
 
 If the repository actually contains a Rails API plus additional app surfaces
 under one root, stop and switch to `rails-monorepo` instead of partially

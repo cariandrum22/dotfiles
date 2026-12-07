@@ -1,25 +1,49 @@
-# Setup PandaCSS
+# PandaCSS (`pandacss` component)
 
-Set up or harden PandaCSS for a React/TypeScript frontend, especially a React Router 7 + Vite app.
+Set up or harden PandaCSS for a React/TypeScript frontend, especially a React
+Router 7 + Vite app, and add the check-only `pandacss-practices` gate.
 
-This skill is based on practices proven useful in a React Router 7 admin-console refactor:
+The component enforces these practices:
 
-- Generate `styled-system/` as a build-time artifact, not hand-written code.
-- Use semantic tokens, recipes, slot recipes, and `styled-system/jsx` for reusable UI.
-- Keep route-level `css()` usage static, token-backed, and local to page layout.
-- Use explicit CSS cascade layers and React Router-compatible stylesheet loading.
-- Add check-only enforcement for inline styles, raw colors, and missing Panda config basics.
+- `styled-system/` is generated output, never hand-written code.
+- Values come from tokens: `strictTokens: true` turns a raw value into a type
+  error.
+- Reusable visuals live in recipes, slot recipes, and `styled-system/jsx`
+  components; route-level `css()` stays static and local to page layout.
+- CSS cascade layers are explicit, and the stylesheet is loaded the way the
+  router mode expects.
+- No inline styles, raw colors, or stray CSS variables in application code.
 
 Component `pandacss` of `/setup-typescript-quality`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+the skill's `instructions.md` applies to every step below. Package-manager
+detection, hook wiring, and CI follow [gates.md](gates.md).
 
 ## Prerequisites
 
-- The project must have a `package.json`.
-- The project should be React, React Router, Vite, Storybook, or another JS/TS frontend that can run PandaCSS.
-- `node` must be available where hooks run.
-- If the project uses Nix Flakes and git-hooks.nix, ensure `/setup-local-quality-loop components=git-hooks` has already been applied.
-- If the project needs JS/TS linting or type checking, compose this component with `/setup-typescript-quality components=biome,typecheck` ([biome.md](biome.md), [typecheck.md](typecheck.md)).
+- The surface has a `package.json` and is a React, React Router, Vite, or
+  Storybook frontend.
+- The surface has the `typecheck` gate ([typecheck.md](typecheck.md)).
+  `strictTokens` violations are TypeScript errors; `panda` itself exits 0 on
+  them. Without a type check nothing reports them.
+- `node` is available where hooks run. For Nix Flake projects, verify
+  `pkgs.nodejs` is listed in `devShells.default.packages` or an equivalent
+  dev-shell package list, and add it if it is missing. The practice checker
+  runs with `node scripts/check-pandacss-practices.mjs`, so the hook must not
+  depend on an unpinned host Node installation.
+
+## Version facts
+
+Checked against Panda 2.6 (`@pandacss/dev`, `@pandacss/vite`):
+
+- Presets are explicit. A config without `presets` has no tokens and no
+  utilities, so `strictTokens` has nothing to enforce.
+- Vite projects integrate through the `@pandacss/vite` plugin (Vite 6 or
+  newer). It generates `styled-system/` and injects the CSS.
+- `panda init` installs the preset packages. Do NOT run it; write the config
+  by hand so that package installation stays with the user.
+- A project on Panda 1.x integrates through the PostCSS plugin. Keep that
+  integration. Upgrading the major version is a separate change; report it
+  and ask.
 
 ## Steps
 
@@ -33,37 +57,23 @@ Detect the frontend shape before editing:
 | `react-router.config.*`, `@react-router/dev`, route modules with `links` exports | React Router Framework mode | Expose CSS through route/root `links` using Vite `?url` imports |
 | Storybook config under `.storybook/` | Component catalog | Include Storybook stories in Panda extraction when stories call Panda APIs |
 
-Do not convert routing mode as part of this skill. Only adapt PandaCSS to the app mode that already exists.
+Do not convert the routing mode. Only adapt PandaCSS to the mode that exists.
 
-### 2. Install PandaCSS dependencies
+### 2. Check the dependencies
 
-Check `package.json`.
-
-Required dev dependency:
+Required dev dependencies:
 
 - `@pandacss/dev`
+- `@pandacss/preset-base` and `@pandacss/preset-panda`
+- `@pandacss/vite` for a Vite-based surface
 
-Optional dependencies, only if the project already uses or wants them:
+Optional, only if the project already uses or wants them:
+`@park-ui/panda-preset`, `@ark-ui/react`.
 
-- `@park-ui/panda-preset`
-- `@ark-ui/react`
+Tell the user to add the missing ones with the command for the detected
+package manager from [gates.md](gates.md). Do NOT run it yourself.
 
-Add package-manager commands using the project's existing manager. Do not switch package managers.
-
-Examples:
-
-```bash
-pnpm add -D @pandacss/dev
-pnpm add @ark-ui/react
-pnpm add -D @park-ui/panda-preset
-```
-
-For Nix Flake projects, verify `pkgs.nodejs` is listed in `devShells.default.packages` or an
-equivalent dev-shell package list. If it is missing, add it before wiring the `pandacss-practices`
-hook. The practice checker runs with `node scripts/check-pandacss-practices.mjs`, so the hook must
-not depend on an unpinned host Node installation.
-
-### 3. Add or normalize Panda config
+### 3. Add or normalize the Panda config
 
 If `panda.config.ts` does not exist, create it from the baseline below.
 
@@ -81,9 +91,10 @@ import { defineConfig } from '@pandacss/dev';
 const isStorybook = process.env['STORYBOOK'] === 'true';
 
 export default defineConfig({
+  presets: ['@pandacss/preset-base', '@pandacss/preset-panda'],
   strictTokens: true,
   preflight: true,
-  include: ['./src/**/*.{ts,tsx}'].concat(isStorybook ? './.storybook/**/*.{ts,tsx}' : []),
+  include: ['./src/**/*.{ts,tsx}', ...(isStorybook ? ['./.storybook/**/*.{ts,tsx}'] : [])],
   exclude: [],
   outdir: 'styled-system',
   jsxFramework: 'react',
@@ -94,11 +105,20 @@ Adjust rather than blindly overwrite:
 
 - Keep `strictTokens: true` unless the migration is explicitly staged and the user accepts temporary looseness.
 - Set `preflight` deliberately. Prefer `true` for new Panda-first apps; preserve an existing reset only when changing it would be a larger visual migration.
-- Keep `include` aligned with every route, component, and Storybook file that calls Panda APIs.
+- Keep `include` aligned with every route, component, and Storybook file that calls Panda APIs. A React Router Framework mode app keeps its sources under `app/`, not `src/`.
 - Use `conditions` for theme/data-state selectors that repeat across components.
 - Keep `globalCss` minimal: `html`, `body`, `#root`, color mode, font smoothing, and unavoidable browser defaults only.
 - Add `staticCss` for recipe variants that are chosen at runtime and cannot be seen by Panda extraction.
-- Keep generated output in one place, normally `styled-system/`, and configure TypeScript/Vite aliases for it.
+- Keep generated output in one place, normally `styled-system/`.
+
+For a Vite-based surface, add the plugin to `vite.config.*` before the React
+plugin. If the file exists, report the delta and ask first:
+
+```ts
+import pandacss from '@pandacss/vite';
+
+// plugins: [pandacss(), react()]
+```
 
 ### 4. Add CSS entry and cascade layers
 
@@ -106,7 +126,7 @@ Use exactly one root stylesheet for Panda layers.
 
 For Vite SPA/Data mode:
 
-1. If the root CSS file does not exist, create one such as `src/App.css`.
+1. If the root CSS file does not exist, create one such as `src/index.css`.
 2. If the root CSS file already exists, inspect it, report the proposed Panda
    layer addition, and ask the user before changing it.
 3. Import it once from the app entry. If the app entry already exists, inspect
@@ -114,10 +134,11 @@ For Vite SPA/Data mode:
 4. Keep Panda layer order explicit:
 
 ```css
-@layer reset, third-party, base, tokens, recipes, utilities;
+@layer reset, base, tokens, recipes, utilities;
 ```
 
-Include third-party layers only when needed. Panda's own relative order must remain:
+Add a third-party layer only when needed, between `reset` and `base`. Panda's
+own relative order must remain:
 
 ```text
 reset -> base -> tokens -> recipes -> utilities
@@ -129,23 +150,25 @@ For React Router Framework mode:
 2. Return them from `links` in the root or route module.
 
 ```tsx
-import appStylesHref from './App.css?url';
+import appStylesHref from './app.css?url';
 
 export const links = () => [{ rel: 'stylesheet', href: appStylesHref }];
 ```
 
 Do not inject stylesheets imperatively in React components or loaders.
 
-### 5. Add generated-system aliases
+### 5. Make the generated system importable
 
-Update TypeScript and Vite aliases when missing.
+Add `styled-system` to the `include` of `tsconfig.json`, so that the type
+checker and the editor see the generated files. Importing by relative path
+(`../styled-system/css`) needs nothing else.
 
-`tsconfig.json`:
+If the project imports by bare path (`styled-system/css`), add a `paths` entry
+and a matching Vite alias. Preserve existing aliases and path configuration.
 
 ```json
 {
   "compilerOptions": {
-    "baseUrl": ".",
     "paths": {
       "styled-system/*": ["./styled-system/*"]
     }
@@ -154,17 +177,8 @@ Update TypeScript and Vite aliases when missing.
 }
 ```
 
-`vite.config.ts`:
-
-```ts
-resolve: {
-  alias: {
-    'styled-system': resolve(rootDir, 'styled-system'),
-  },
-},
-```
-
-Preserve existing aliases and path configuration.
+Do not add `baseUrl`. It is deprecated in TypeScript 6.0 and removed in 7.0;
+`paths` entries are resolved relative to the `tsconfig.json`.
 
 ### 6. Add scripts
 
@@ -173,15 +187,22 @@ Add scripts without overwriting existing names:
 ```json
 {
   "scripts": {
+    "prepare": "panda codegen",
     "panda:codegen": "panda codegen",
-    "panda:codegen:watch": "panda codegen --watch",
     "panda:practices": "node scripts/check-pandacss-practices.mjs"
   }
 }
 ```
 
-If `styled-system/` is ignored, CI and local setup must run `panda:codegen` before type checking,
-tests, Storybook, and production builds.
+Decide how `styled-system/` is kept, and report the decision:
+
+- Ignored (recommended): add `styled-system/` to `.gitignore`. The `prepare`
+  script regenerates it after every install, so the `typecheck` gate, tests,
+  and builds find it locally and in CI. If a `prepare` script already exists,
+  ask before chaining `panda codegen` into it. A step that type-checks without
+  a preceding install must run `<pm-run> panda:codegen` first.
+- Committed: omit `prepare`, and have CI run `panda codegen --check`, which
+  fails when the committed output is missing or stale.
 
 ### 7. Add practice enforcement
 
@@ -191,7 +212,8 @@ Copy [panda-practices-check.mjs.template](../assets/pandacss/panda-practices-che
 scripts/check-pandacss-practices.mjs
 ```
 
-Then add either hook template when the project uses that backend:
+Then wire the hook as described in [gates.md](gates.md) section 3. The hook
+calls `node` directly because the checker has no dependencies:
 
 - Nix git-hooks.nix: [hooks.nix.template](../assets/pandacss/hooks.nix.template)
 - Pre-commit local hooks: [pre-commit-hooks.yaml.template](../assets/pandacss/pre-commit-hooks.yaml.template)
@@ -201,7 +223,10 @@ The check is intentionally narrow and check-only. It fails on:
 - Missing `panda.config.*`
 - Missing `strictTokens: true`
 - Missing `jsxFramework: 'react'`
-- Missing `panda:codegen`
+- Missing explicit `include` globs
+- Missing `panda:codegen` script or `@pandacss/dev` dependency
+- No source file found under the source roots, or a root named in
+  `PANDACSS_CHECK_ROOTS` that does not exist
 - Inline `style=` in JSX/TSX
 - Raw hex/RGB/HSL colors outside token/theme files
 - `var(--...)` references outside token/theme/global style files or explicitly allowlisted runtime-var files
@@ -217,6 +242,10 @@ The checker accepts comma-separated env overrides for narrow project differences
 - `PANDACSS_CHECK_TOKEN_PATHS`
 - `PANDACSS_CHECK_RUNTIME_VAR_PATHS`
 - `PANDACSS_CHECK_IGNORE_PATHS`
+
+The default source roots are `src`, `.storybook`, `app`, `routes`, and
+`components`. If the surface keeps its sources elsewhere, set
+`PANDACSS_CHECK_ROOTS` in the `panda:practices` script and in the hook entry.
 
 ### 8. Use Panda idioms in code changes
 
@@ -234,25 +263,23 @@ Apply these implementation rules during migration:
 
 ### 9. Validate
 
-Run the strongest available local loop:
+Run these in order with the detected package manager:
 
-```bash
-pnpm panda:codegen
-pnpm panda:practices
-pnpm typecheck
-pnpm test:run
-pnpm build
-pnpm build-storybook
-```
-
-If the project uses a different package manager, translate the commands without changing script names.
+1. `<pm-run> panda:codegen`
+2. `node_modules/.bin/panda doctor`. Its summary must show a non-zero number
+   of token categories and utilities; zero means the presets are missing.
+3. `<pm-run> panda:practices`, with the gate proof in [gates.md](gates.md)
+   section 5.
+4. `<pm-run> typecheck`. For the gate proof, put a raw value such as
+   `color: '#ff0000'` in a `css()` call and confirm that the type check fails.
+5. The project's own test, build, and Storybook build scripts, if
+   `package.json` defines them. Read the script names from `package.json`; do
+   not assume names.
 
 For UI migrations, also inspect Storybook or run visual regression tests when available.
 
 ## Important Notes
 
-- Do not commit `styled-system/` when the project intentionally ignores generated output. Document and enforce codegen
-  instead.
 - Do not rely on Panda extraction for runtime-constructed token names, class names, or variant values. Use recipe variants,
   data attributes, CSS variables, or `staticCss`.
 - Do not add large global CSS files to compensate for missing recipes. Global CSS is the exception path.

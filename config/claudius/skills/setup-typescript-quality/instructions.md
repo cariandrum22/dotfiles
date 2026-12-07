@@ -1,11 +1,14 @@
 # Setup TypeScript Quality
 
-Set up the quality stack for a JavaScript or TypeScript frontend from opt-in
-components: typed ESLint, TypeScript type checking, Biome, stylelint, and
-PandaCSS. This skill replaces `/setup-biome`, `/setup-ts-typecheck`,
-`/setup-typed-eslint-monorepo`, `/setup-stylelint`, and `/setup-pandacss`. Each
-component keeps its former procedure, hook ids, script names, and generated
-file names, so repositories set up by the former skills stay compatible.
+Set up check-only quality gates for a JavaScript or TypeScript frontend from
+opt-in components: TypeScript type checking, typed ESLint, Biome, stylelint,
+and PandaCSS. The policy these components implement is
+`rules/linter-policy-javascript-typescript.md`.
+
+This skill replaces `/setup-biome`, `/setup-ts-typecheck`,
+`/setup-typed-eslint-monorepo`, `/setup-stylelint`, and `/setup-pandacss`.
+Hook ids, script names, and generated file names are the same as in those
+skills.
 
 ## Existing Configuration Policy
 
@@ -35,29 +38,33 @@ wait for approval before editing any of them.
 
 ## Prerequisites
 
-- The project has a `package.json`. In a monorepo, apply each component to the
-  surface it was selected for.
-- The `typecheck` component needs a `tsconfig.json` and `tsc` in the
-  environment. Do NOT generate `tsconfig.json`.
-- The `biome`, `typecheck`, and `pandacss` components add hooks. For Nix Flake
-  projects, `git-hooks.nix` must be integrated in `flake.nix`. If not, tell the
-  user to run `/setup-local-quality-loop components=git-hooks` first. For non-Nix projects, `pre-commit` must
-  be installed, or the user must handle hook integration manually.
-- The `pandacss` component needs `node` where hooks run.
-- Each reference lists the full prerequisites of its component. Check them
-  before applying that component.
-- Do NOT run package installation commands automatically. Tell the user which
-  commands to run. Do not switch package managers.
+- The surface has a `package.json`. A surface is one directory with its own
+  `package.json`: the repository root, or an app or package in a monorepo.
+  Every component is applied per surface.
+- The package manager is detected, not chosen. Do NOT run package installation
+  commands and do NOT switch package managers; tell the user which commands to
+  run. [gates.md](references/gates.md) defines the detection.
+- Hooks need a hook backend. For Nix Flake projects, `git-hooks.nix` must be
+  integrated in `flake.nix`; if it is not, tell the user to run
+  `/setup-local-quality-loop components=git-hooks` first.
+- Do NOT generate `tsconfig.json`. The `typecheck` component verifies an
+  existing one.
+- Each reference lists the further prerequisites of its component.
 
 ## Components
 
 | Component | Sets up | Procedure |
 |---|---|---|
-| `eslint` | Typed ESLint for monorepo app or package surfaces that need more than Biome, such as Vue apps, browser add-ons, GraphQL-aware packages, and surfaces that require security or functional lint plugins | [eslint.md](references/eslint.md) |
-| `typecheck` | `tsc --noEmit` type checking hook (`tsc-noEmit`) and `typecheck` script | [typecheck.md](references/typecheck.md) |
-| `biome` | Biome linting and formatting for JavaScript/TypeScript/JSX/TSX with strict rules, `biome.json`, and the `biome-ci` hook | [biome.md](references/biome.md) |
-| `stylelint` | stylelint for CSS/SCSS with a strict `.stylelintrc.yml` | [stylelint.md](references/stylelint.md) |
+| `typecheck` | The `typecheck` script (`tsc --noEmit`, or `tsc -b --noEmit` with project references), the `tsc-noEmit` hook, and the strict `tsconfig.json` baseline check | [typecheck.md](references/typecheck.md) |
+| `eslint` | Typed ESLint (flat config, `typescript-eslint` strict type-checked presets) for surfaces that need what Biome cannot do | [eslint.md](references/eslint.md) |
+| `biome` | Biome as linter and formatter with a strict `biome.json`, the `lint` script (`biome ci`), and the `biome-ci` hook | [biome.md](references/biome.md) |
+| `stylelint` | stylelint for CSS/SCSS with a strict `.stylelintrc.yml`, the `lint:css` script, and the `stylelint` hook | [stylelint.md](references/stylelint.md) |
 | `pandacss` | PandaCSS setup or hardening for React, React Router 7, Vite, and Storybook projects, with the `pandacss-practices` check | [pandacss.md](references/pandacss.md) |
+
+Every component follows the shared conventions in
+[gates.md](references/gates.md): package-manager detection, package scripts as
+the gates, hook wiring, CI, and the proof that a gate can fail. Read it before
+applying the first component.
 
 Templates live in `assets/<component>/`. The `eslint` component has no
 templates; its supporting references live in `references/eslint/`.
@@ -74,8 +81,7 @@ templates; its supporting references live in `references/eslint/`.
 
 Example: `/setup-typescript-quality components=eslint profile=polyglot-oss apps/web,packages/graphql-types`
 
-`profile=...` and the surface list keep the meaning they had in
-`/setup-typed-eslint-monorepo`. Pass them to the `eslint` component unchanged;
+Pass `profile=...` and the surface list to the `eslint` component unchanged;
 [eslint.md](references/eslint.md) defines how to read them and what to infer
 when they are omitted. A bare comma-separated list is always a surface list,
 never a component list. The other components take no arguments.
@@ -87,109 +93,89 @@ selected, report it and ask.
 
 ### 1. Select the components
 
-Every component is opt-in. Read `$ARGUMENTS`.
+Every component is opt-in. There is no default set.
 
 If the user passed `components=...`, use that comma-separated list. Accept only
 the names in the table above. If a name is unknown, report it and ask.
 
-Otherwise inspect the repository, tell the user which components look
-applicable and why, and ask which ones to set up. Set up only the components
-the user confirms. Do NOT apply all components blindly. No component is
-proposed without evidence from the repository or the request.
+Otherwise inspect each surface, tell the user which components the table below
+proposes and on what evidence, and ask which ones to set up.
+Set up only the components the user confirms.
+Do NOT apply all components blindly. Propose a component only when its
+evidence is present.
 
-- `eslint`: propose for surfaces that need one or more of Vue single-file
-  component support, browser extension or mixed browser and Node runtime
-  linting, GraphQL-aware lint scripts, `eslint-plugin-security`,
-  `eslint-plugin-functional`, or narrow file-pattern overrides. The full
-  criteria are in
-  [eslint/surface-selection.md](references/eslint/surface-selection.md).
-- `typecheck`: propose when the project has a `tsconfig.json`.
-- `biome`: propose for plain JavaScript or TypeScript surfaces that do not need
-  the `eslint` criteria above.
-- `stylelint`: propose when the project has CSS/SCSS stylesheets (the lint
-  scripts target `app/assets/stylesheets`) or already has a Stylelint config
-  (`.stylelintrc*` or `stylelint.config.*`).
-- `pandacss`: propose when the project already has `panda.config.*` or depends
-  on `@pandacss/dev`, or when the user asked to add PandaCSS to a React, React
-  Router, Vite, or Storybook frontend.
+| Component | Propose when |
+|---|---|
+| `typecheck` | The surface has a `tsconfig.json`. |
+| `eslint` | The surface needs at least one thing Biome cannot do: Vue, Svelte, or Astro files; type-aware lint rules; `eslint-plugin-security` or `eslint-plugin-functional`; GraphQL-aware linting. Full criteria: [eslint/surface-selection.md](references/eslint/surface-selection.md). |
+| `biome` | The surface has JavaScript or TypeScript sources and does not meet the `eslint` criteria. |
+| `stylelint` | The surface has hand-written `.css` or `.scss` files and needs property order, design-token, specificity, or SCSS rules; or it already has a stylelint config (`.stylelintrc*`, `stylelint.config.*`). |
+| `pandacss` | The surface has `panda.config.*` or depends on `@pandacss/dev`; or the user asked to add PandaCSS. |
 
 If the user explicitly requested applying all changes without confirmation, do
-not wait for the confirmation. Apply the components proposed by the rules
-above.
+not wait for the confirmation. Apply the components that the table proposes.
 
-### 2. Check overlaps and conflicts
+### 2. Assign one owner per responsibility
 
-Report these before editing, and ask when the selection is ambiguous:
+Decide this per surface before editing, report it, and ask when the evidence is
+ambiguous. Each responsibility has exactly one owner.
 
-- `biome` and `eslint` on the same surface: Biome replaces both ESLint and
-  Prettier, so do not set up both for one surface. Choose per surface. It is
-  normal for one repository to use typed ESLint on some surfaces and Biome on
-  simpler shared packages; do not force uniformity. Keep ESLint-managed
-  surfaces separate from plain Biome-managed surfaces in hooks and CI when they
-  have different dependency or framework needs.
-- `biome` with an existing ESLint or Prettier setup: the `biome` procedure
-  lists the conflicting tools and warns the user. Do NOT remove anything
-  automatically.
-- `biome` on Vue, Svelte, or Astro: Biome's support for these frameworks is
-  experimental. Warn the user and suggest framework-specific lint plugins as
-  supplements if needed. Vue surfaces match the `eslint` criteria.
-- `biome` and `typecheck` are complementary: `biome` covers syntax rules,
-  style, and formatting without type information; `typecheck` covers full type
-  system validation. Neither replaces the other.
-- `typecheck` and `eslint`: both use a `typecheck` script. Do NOT replace an
-  existing stronger or more specific typecheck command. On Vue surfaces prefer
-  `vue-tsc`; do not use plain `tsc` where a custom type checker such as
-  `vue-tsc` or `astro check` is in use.
-- `biome` and `eslint` both use the `lint` and `format:check` script names.
-  Do NOT overwrite existing scripts with the same names.
-- `pandacss` composes with `biome` and `typecheck` when the project needs JS/TS
-  linting or type checking. If `styled-system/` is ignored, `panda:codegen`
-  must run before type checking.
+| Responsibility | Owner |
+|---|---|
+| Types | `typecheck`. Neither linter replaces it. |
+| JS/TS lint | `biome` or `eslint`, never both; do not set up both for one surface. A repository may use ESLint on some surfaces and Biome on others. |
+| Formatting | Biome, on every surface where Biome fully supports the files. Prettier only on surfaces with Vue, Svelte, or Astro files, or where the project already uses Prettier and keeps it. ESLint never formats. |
+| CSS/SCSS lint | `stylelint` when it is selected; then turn off Biome's CSS linter (`css.linter.enabled: false`). Otherwise Biome's CSS linter. |
+| CSS/SCSS formatting | The surface's formatter (Biome or Prettier). stylelint never formats. |
+| Unused code | The linter. Do not also enable `noUnusedLocals` or `noUnusedParameters` in `tsconfig.json`. |
+| Design tokens in PandaCSS code | `typecheck` (through `strictTokens`) plus the `pandacss-practices` check. |
+
+Conflicts to report:
+
+- An existing tool that loses its responsibility under this table (for
+  example ESLint or Prettier on a surface that moves to Biome). List it and
+  the files that configure it. Do NOT remove anything automatically.
+- An existing script named `lint`, `format:check`, `typecheck`, or `lint:css`
+  that does something different from the gate. Do NOT overwrite it.
+- `pandacss` selected without a `typecheck` gate on the same surface:
+  `strictTokens` violations are type errors, so nothing would report them.
 
 ### 3. Apply the selected components in order
 
-Apply the selected components in the order below. For each one, read its
-reference file and follow that procedure. Skip the sections for components that
-were not selected. If a component's prerequisites are already satisfied (e.g.
-packages or config already exist), skip the redundant parts but still verify
-correctness.
+Apply the selected components in this fixed order, whatever order the user
+listed them in. For each one, read its reference file and follow that
+procedure. Skip parts that are already satisfied, but still verify them.
 
-#### 3.1 `eslint`
+1. `typecheck`: [typecheck.md](references/typecheck.md)
+2. `eslint`: [eslint.md](references/eslint.md)
+3. `biome`: [biome.md](references/biome.md)
+4. `stylelint`: [stylelint.md](references/stylelint.md)
+5. `pandacss`: [pandacss.md](references/pandacss.md)
 
-Read [eslint.md](references/eslint.md). Set up or normalize typed ESLint for
-the surfaces that need more than Biome, using `profile=...` and the surface
-list from `$ARGUMENTS` when given.
+Why this order: `typecheck` runs first because it owns the `typecheck` script
+and the TypeScript version that typed ESLint and PandaCSS depend on. `eslint`
+runs before `biome` because an ESLint surface may still use Biome as its
+formatter. `stylelint` runs after `biome` because it turns off Biome's CSS
+linter. `pandacss` must run last because its validation runs code generation
+and then the `typecheck` script.
 
-#### 3.2 `typecheck`
+### 4. Prove each gate and report
 
-Read [typecheck.md](references/typecheck.md). Add the `tsc --noEmit` hook and
-the `typecheck` script.
+For every gate that was added, do the two checks in
+[gates.md](references/gates.md) section 5: the gate reports the real source
+files, and it fails on a deliberate violation.
 
-#### 3.3 `biome`
-
-Read [biome.md](references/biome.md). Add Biome with a strict `biome.json`, the
-`package.json` scripts, and the `biome-ci` hook.
-
-#### 3.4 `stylelint`
-
-Read [stylelint.md](references/stylelint.md). Add stylelint with
-`.stylelintrc.yml` and the `lint:css` scripts.
-
-#### 3.5 `pandacss`
-
-Read [pandacss.md](references/pandacss.md). Set up or harden PandaCSS and add
-the `pandacss-practices` check.
-
-## After Completion
-
-Summarize which components were set up on which surfaces, which were skipped,
-and which overlaps or conflicts from step 2 remain for the user to resolve.
-Remind the user to run the package installation commands that the applied
-components listed.
+Then summarize: the components set up on each surface, the owner table from
+step 2, the gates and hooks added, the result of the gate proof, anything
+skipped, conflicts left for the user, and the package installation commands
+the user still has to run.
 
 ## Important Notes
 
-- Each step is idempotent — if packages, scripts, hooks, or config already exist, they are skipped, not duplicated.
-- The execution order matters: `eslint` runs first because it decides which surfaces keep typed ESLint and which should use Biome instead. `typecheck` and `biome` then cover the simpler surfaces. `pandacss` must run last because its validation uses the `typecheck` script.
-- Hooks stay check-only. Do NOT use `biome check --write` in pre-commit hooks.
-- This skill focuses on JavaScript, TypeScript, and stylesheet tooling. For Nix infrastructure (git-hooks, nix lint, shell lint, secrets scan, commitlint, etc.), use the corresponding `/setup-*` skills separately.
+- Hooks and CI stay check-only. Fixers are developer commands.
+- Every step is idempotent: existing packages, scripts, hooks, and config are
+  verified, not duplicated.
+- This skill covers JavaScript, TypeScript, and stylesheet tooling. Hook
+  infrastructure, CI workflow structure, and other languages belong to
+  `/setup-local-quality-loop`, `/setup-github-guardrails`, and the other
+  `/setup-*` skills.

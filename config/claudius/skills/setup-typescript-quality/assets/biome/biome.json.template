@@ -31,25 +31,22 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "correctness": {
-        "recommended": true,
         "noUndeclaredVariables": "error",
         "noUnusedImports": "error",
         "noUnusedVariables": "error",
-        "noUnusedFunctionParameters": "warn",
+        "noUnusedFunctionParameters": "error",
         "useHookAtTopLevel": "error"
       },
       "suspicious": {
-        "recommended": true,
-        "noConsole": "warn",
+        "noConsole": "error",
         "noEmptyBlockStatements": "error",
-        "noExplicitAny": "warn",
+        "noExplicitAny": "error",
         "useAwait": "error"
       },
       "style": {
-        "recommended": true,
-        "noNonNullAssertion": "warn",
+        "noNonNullAssertion": "error",
         "useBlockStatements": "error",
         "useCollapsedElseIf": "error",
         "useArrayLiterals": "error",
@@ -61,7 +58,7 @@
         "useExportType": "error",
         "useImportType": "error",
         "useNamingConvention": {
-          "level": "warn",
+          "level": "error",
           "options": {
             "strictCase": true,
             "conventions": [
@@ -79,22 +76,17 @@
         "useTemplate": "error"
       },
       "complexity": {
-        "recommended": true,
         "noExcessiveCognitiveComplexity": {
           "level": "error",
           "options": { "maxAllowedComplexity": 15 }
         },
-        "noForEach": "warn",
+        "noForEach": "error",
         "useFlatMap": "error",
         "useSimplifiedLogicExpression": "error"
       },
       "performance": {
-        "recommended": true,
-        "noBarrelFile": "warn",
-        "noReExportAll": "warn"
-      },
-      "security": {
-        "recommended": true
+        "noBarrelFile": "error",
+        "noReExportAll": "error"
       }
     }
   },

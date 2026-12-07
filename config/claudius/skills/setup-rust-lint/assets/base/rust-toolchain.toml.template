@@ -1,0 +1,7 @@
+# Pins the toolchain for developers and CI. Use an exact release, not a
+# floating channel such as "stable": each release adds Clippy lints, and the
+# gate turns every warning into an error.
+[toolchain]
+channel = "{{RUST_VERSION}}"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

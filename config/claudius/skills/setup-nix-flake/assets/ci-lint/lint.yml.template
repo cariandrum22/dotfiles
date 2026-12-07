@@ -4,34 +4,38 @@ on:
   pull_request:
   push:
     branches:
-      - "**"
+      - __DEFAULT_BRANCH__
+
+permissions:
+  contents: read
 
 jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 30
     steps:
-      - name: Checkout
-        # v4 resolved on 2026-05-20. Re-resolve before intentionally upgrading.
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Install Nix
-        # v3 resolved on 2026-05-20. Re-resolve before intentionally upgrading.
-        uses: DeterminateSystems/determinate-nix-action@bafaa638b9d5ec0e7e3ac1a7fc80453ef1fd265f
+        uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
 
-      - name: Magic Nix Cache
-        # v13 resolved on 2026-05-20. Re-resolve before intentionally upgrading.
-        uses: DeterminateSystems/magic-nix-cache-action@565684385bcd71bad329742eefe8d12f2e765b39
+      - name: Cache Nix store
+        uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
 
-      # Hook-specific initialization steps go here (see step 3)
-
-      # Project-specific dependency installation steps go here (see step 5)
+      # Hook preparation steps go here (ci-lint step 3)
 
       - name: Run pre-commit hooks
-        run: nix develop -c pre-commit run --all-files --show-diff-on-failure
+        run: |
+          nix develop -c bash -euo pipefail -c '
+            if [ ! -L .pre-commit-config.yaml ]; then
+              echo "::error::The dev shell did not generate .pre-commit-config.yaml." >&2
+              exit 1
+            fi
+            pre-commit run --all-files --show-diff-on-failure
+          '
 
-      # Commitlint CI steps go here if applicable (see step 6)
+      # Commit message and secret scan steps go here (ci-lint step 4)

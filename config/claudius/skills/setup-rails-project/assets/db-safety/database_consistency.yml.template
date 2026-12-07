@@ -1,0 +1,13 @@
+DatabaseConsistencyCheckers:
+  All:
+    enabled: true
+
+# Models owned by Rails itself report false positives.
+ActionText::RichText:
+  enabled: false
+ActiveStorage::Attachment:
+  enabled: false
+ActiveStorage::Blob:
+  enabled: false
+ActiveStorage::VariantRecord:
+  enabled: false

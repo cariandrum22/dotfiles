@@ -2,7 +2,7 @@
   hooks:
     - id: tsc-noEmit
       name: TypeScript type check
-      entry: tsc --noEmit
+      entry: __PM_RUN__ typecheck
       language: system
-      files: \.tsx?$
       pass_filenames: false
+      always_run: true

@@ -1,0 +1,1 @@
+no-std-check = mkHookWithStages "no-std-check" "./scripts/no-std-check.sh" [ "pre-push" ];

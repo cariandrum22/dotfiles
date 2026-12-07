@@ -1,12 +1,12 @@
 # Setup OpenTofu Project
 
-Set up a complete linting, formatting, security scanning, CI, and commit message enforcement stack for an OpenTofu IaC project. This skill orchestrates the following individual skills in order.
+Set up the quality gates of an OpenTofu infrastructure repository: formatting,
+linting, validation, security scanning, secret detection, commit message
+enforcement, and CI. A full run applies the shared setup skills in order
+together with the OpenTofu gates. The OpenTofu gates are opt-in components
+(`lint`, `tftpl`, `security`) that can also be applied on their own.
 
-It also carries the OpenTofu-specific gates as opt-in components: `lint`,
-`tftpl`, and `security`. This skill replaces `/setup-tofu-lint`,
-`/setup-tftpl-lint`, and `/setup-iac-security`. Each component keeps its former
-procedure, hook ids, script names, and generated file names, so repositories
-set up by the former skills stay compatible.
+The policy these gates implement is `rules/linter-policy-terraform.md`.
 
 ## Existing Configuration Policy
 
@@ -36,14 +36,14 @@ wait for approval before editing any of them.
 
 ## Prerequisites
 
-- A full project setup expects a Nix flake project. Step 1 adds the
-  `git-hooks.nix` infrastructure that every later step depends on.
-- The `lint` and `security` components add hooks to `flake.nix`.
-  `git-hooks.nix` must be integrated in `flake.nix`. In a component-only run,
-  if it is not, tell the user to run `/setup-local-quality-loop components=git-hooks` first.
-- The `tftpl` component needs `tofu` or `terraform` in the environment and a
-  variables JSON file for template rendering. It supports both Nix
-  `git-hooks.nix` and pre-commit local hooks.
+- The project is a Nix flake project. If `flake.nix` does not exist, stop and
+  tell the user to run `/setup-nix-flake` first. Do NOT create `flake.nix` here.
+- The `lint` and `security` components add hooks to `flake.nix`, so
+  `git-hooks.nix` must be integrated there. A full run does that in step 1. In
+  a component-only run, if it is missing, stop and tell the user to run
+  `/setup-local-quality-loop components=git-hooks` first.
+- The `tftpl` component also works without Nix, through a pre-commit local
+  hook.
 - Each reference lists the full prerequisites of its component. Check them
   before applying that component.
 
@@ -51,46 +51,49 @@ wait for approval before editing any of them.
 
 | Component | Sets up | Procedure |
 |---|---|---|
-| `lint` | OpenTofu code quality hooks (tofu fmt, hclfmt, tflint, backend-free tofu validate) with `.tofu-root-modules`, provider locks, and bounded provider constraints | [lint.md](references/lint.md) |
-| `tftpl` | `templatefile()` rendering check for `.tftpl` files with the `tftpl-validate` hook, `scripts/tftpl-validate.sh`, and `tftpl.vars.json` | [tftpl.md](references/tftpl.md) |
-| `security` | IaC security scanning hooks (tfsec, trivy) | [security.md](references/security.md) |
+| `lint` | Check-only hooks `tofu-format`, `hclfmt`, `tflint`, and `tofu-validate-no-backend`, with `.tflint.hcl`, `.tofu-root-modules`, and committed provider locks | [lint.md](references/lint.md) |
+| `tftpl` | `templatefile()` rendering check for `.tftpl` files: the `tftpl-validate` hook, `scripts/tftpl-validate.sh`, and `tftpl.vars.json` | [tftpl.md](references/tftpl.md) |
+| `security` | The `trivy-config` hook, which blocks on HIGH and CRITICAL misconfigurations, with reasoned ignores in `.trivyignore.yaml` | [security.md](references/security.md) |
 
 Templates live in `assets/<component>/`.
 
 ## Arguments
 
-**The argument `$ARGUMENTS` is optional** and may provide:
+`$ARGUMENTS` is optional and may provide:
 
 - `components=...`: a comma-separated list of the component names above.
 - a comma-separated list of allowed commitlint scopes, such as
-  `ci,deps,docs,envs,modules,nix,scripts,security,tooling`. If no scope list is
-  given, run `/setup-local-quality-loop components=commitlint` without explicit scopes so it can infer the
-  repository taxonomy.
-- `engine=...`, `vars_file=...`, `console_dir=...`: `key=value` pairs for the
-  `tftpl` component.
+  `ci,deps,docs,envs,modules,nix,scripts,security,tooling`.
+- `vars_file=<path>`: the shared variables file of the `tftpl` component.
+  [tftpl.md](references/tftpl.md) defines it.
 
-Example: `/setup-tofu-project components=tftpl engine=tofu vars_file=tftpl.vars.json`
+Examples:
+
+- `/setup-tofu-project`
+- `/setup-tofu-project ci,deps,docs,modules,nix,security`
+- `/setup-tofu-project components=tftpl vars_file=tftpl.vars.json`
 
 A bare comma-separated list is always a commitlint scope list, never a
-component list. It keeps the meaning it had before the components were added.
+component list.
 
-The `key=value` pairs keep the meaning they had in `/setup-tftpl-lint`. Pass
-them to the `tftpl` component unchanged; [tftpl.md](references/tftpl.md)
-defines how to read them and the defaults when they are omitted. The `lint` and
-`security` components take no arguments.
+### Run mode
 
-`components=...` also selects the kind of run:
+`components=...` decides the kind of run. This is the only place that rule is
+defined:
 
-- Without `components=...`: full project setup. Run every step of the
-  Execution Order below. This is what `/setup-tofu-project` always did.
-- With `components=...`: component-only run. Apply only the listed components
-  and skip the steps that run other skills. This is what `/setup-tofu-lint`,
-  `/setup-tftpl-lint`, and `/setup-iac-security` did on their own.
+- **Full project setup** (no `components=...`): run every step of the
+  Execution Order. The components are chosen as described in Component
+  Selection.
+- **Component-only run** (`components=...` given): apply only the listed
+  components, steps 6 to 8, and none of the steps that run other skills.
 
-If a commitlint scope list is given in a component-only run, report that
-`/setup-local-quality-loop components=commitlint` is not part of that run and ask. If `engine=...`,
-`vars_file=...`, or `console_dir=...` is given and the `tftpl` component is not
-selected, report it and ask.
+So `/setup-tofu-project components=lint,security` adds only those two sets of
+hooks, while `/setup-tofu-project` with `lint` and `security` confirmed also
+sets up the shared hooks, commitlint, CI, and guardrails.
+
+In a component-only run, a commitlint scope list has no effect. Report it and
+ask. In either mode, if `vars_file=...` is given and `tftpl` is not selected,
+report it and ask.
 
 ## Component Selection
 
@@ -103,8 +106,8 @@ Otherwise inspect the repository, tell the user which components look
 applicable and why, and ask which ones to set up. Set up only the components
 the user confirms. Do NOT apply all components blindly.
 
-- `lint`, `security`: propose these by default. They are the OpenTofu gates
-  that `/setup-tofu-project` applied before the components were added.
+- `lint`, `security`: propose these by default. They are the core OpenTofu
+  gates.
 - `tftpl`: propose when the repository has `.tftpl` files, or already has
   `scripts/tftpl-validate.sh` or a `tftpl-validate` hook.
 
@@ -114,75 +117,74 @@ above.
 
 ## Execution Order
 
-Apply each skill or component in the following order. For each skill step, follow the instructions defined in that skill. For each component step, read its reference file and follow that procedure. If a step's prerequisites are already satisfied (e.g. hooks already exist), skip the redundant parts but still verify correctness.
+For a skill step, follow that skill's instructions. For a component step, read
+its reference file and follow that procedure. If a step's result already
+exists, do not duplicate it, but still check that it is correct.
 
-In a component-only run, apply only steps 6 to 8, and only for the listed
-components. In a full project setup, skip the component steps that were not
-selected.
+| Step | Run | Adds |
+|---|---|---|
+| 1 | `/setup-local-quality-loop components=git-hooks` | `git-hooks.nix` input, `pre-commit-check`, and dev shell wiring in `flake.nix` |
+| 2 | `/setup-nix-flake components=lint` | Nix lint hooks and the `nix fmt` formatter output |
+| 3 | `/setup-local-quality-loop components=shell` | Shell script lint hooks |
+| 4 | `/setup-local-quality-loop components=file-hygiene` | File hygiene hooks |
+| 5 | `/setup-local-quality-loop components=secrets` | Secret detection hooks |
+| 6 | `lint` component, [lint.md](references/lint.md) | OpenTofu format, lint, and validate hooks |
+| 7 | `tftpl` component, [tftpl.md](references/tftpl.md) | Template rendering check, with `vars_file` from `$ARGUMENTS` when given |
+| 8 | `security` component, [security.md](references/security.md) | Misconfiguration scanning hook |
+| 9 | `/setup-local-quality-loop components=commitlint` | Commit message rules and git hooks; its CI steps are written by step 10 |
+| 10 | `/setup-nix-flake components=ci-lint` | `.github/workflows/lint.yml`, generated from the hook configuration |
+| 11 | `/setup-github-guardrails tofu-infra` | Workflow names, permissions, required checks, and Action pinning for the OpenTofu infrastructure profile |
 
-### Step 1: `/setup-local-quality-loop components=git-hooks`
-Add `git-hooks.nix` infrastructure to `flake.nix` (input, helpers, devShell wiring).
+Skip steps 6 to 8 for components that were not selected.
 
-### Step 2: `/setup-nix-flake components=lint`
-Add Nix lint hooks (nixfmt, statix, deadnix) and `nix fmt` formatter output.
+In step 9, pass the commitlint scope list from `$ARGUMENTS` only when one was
+given. Otherwise run the step without explicit scopes so that it infers them
+from the repository layout.
 
-### Step 3: `/setup-local-quality-loop components=shell`
-Add shell script linting (shellcheck, shfmt).
+The order matters:
 
-### Step 4: `/setup-local-quality-loop components=file-hygiene`
-Add file quality checks (editorconfig, whitespace, large files, data format validation, markdownlint, typos).
-
-### Step 5: `/setup-local-quality-loop components=secrets`
-Add secret detection (gitleaks, ripsecrets, detect-aws-credentials, detect-private-keys).
-
-### Step 6: `lint` component
-Read [lint.md](references/lint.md).
-Add OpenTofu code quality hooks (tofu fmt, hclfmt, tflint, tofu validate).
-
-### Step 7: `tftpl` component
-Read [tftpl.md](references/tftpl.md).
-Add the `tftpl-validate` hook, `scripts/tftpl-validate.sh`, and `tftpl.vars.json`, using the `key=value` pairs from `$ARGUMENTS` when given.
-
-### Step 8: `security` component
-Read [security.md](references/security.md).
-Add IaC security scanning (tfsec, trivy).
-
-### Step 9: `/setup-local-quality-loop components=commitlint`
-Add commitlint with Conventional Commits rules, git hooks, and CI enforcement.
-Pass the commitlint scope list from `$ARGUMENTS` through only when explicit scopes were provided; otherwise let
-`/setup-local-quality-loop components=commitlint` infer and optimize scopes from the repository layout.
-
-### Step 10: `/setup-nix-flake components=ci-lint`
-Generate `.github/workflows/lint.yml` from the flake.nix hook configuration using Determinate Systems actions.
-
-### Step 11: `/setup-github-guardrails tofu-infra`
-Normalize workflow names, job names, permissions, required-check recommendations, and Action pinning
-against the OpenTofu infrastructure profile.
+- Step 1 must run first. Every later step adds to what it creates.
+- The `lint`, `tftpl`, and `security` components must run before `/setup-nix-flake components=ci-lint`,
+  because step 10 reads the final hook configuration to generate CI.
+- Step 11 must run after the workflows exist.
 
 ## After Completion
 
-Summarize what was set up, including which components were applied and which were skipped, and list any required config files the user needs to create:
-- `.editorconfig`
+Say which steps and components were applied and which were skipped.
 
-Only list files that do not already exist in the project root.
+List the required config files that are still missing. Each gate below fails
+until its file exists:
+
+- `.editorconfig` (file hygiene, full project setup only)
+- `.tflint.hcl` (`lint`)
+- `.tofu-root-modules`, and a committed `.terraform.lock.hcl` in every root
+  module it lists (`lint`)
+- the shared variables file, `tftpl.vars.json` by default (`tftpl`)
+
+List only files that do not exist, and only for the steps and components that
+were applied.
 
 Also mention these optional override files if they do not exist and the project would benefit from custom rules:
 - `.markdownlint.json` — markdownlint uses defaults when this is missing
 - `.typos.toml` — typos uses defaults when this is missing
 
-Also summarize any remaining reproducibility gaps:
-- root modules missing `.terraform.lock.hcl`
-- provider constraints with no upper bound
+After a full project setup, also summarize any remaining reproducibility gaps:
+
+- root modules without `required_version` or with provider constraints that
+  have no upper bound
+- root modules that are not listed in `.tofu-root-modules`
+- Trivy findings that were ignored, with their statements
 - lint workflows that skip local hooks in CI
 - GitHub Actions left on mutable tag references
 - deploy/apply workflows that bypass the required lint gate
 
 ## Important Notes
 
-- Each step is idempotent — if hooks or config already exist, they are skipped, not duplicated.
-- The execution order matters: `/setup-local-quality-loop components=git-hooks` must run first as all other skills depend on it.
-- `/setup-nix-flake components=ci-lint` must run after all hooks are in place because it reads the final hook configuration to generate CI.
-- `/setup-github-guardrails` must run after workflows exist so it can normalize the hosted enforcement surface.
-- The `lint`, `tftpl`, and `security` components must run before `/setup-nix-flake components=ci-lint` for the same reason: each one adds hooks.
-- After a component-only run, list only what the applied components need. The config-file and reproducibility lists above belong to a full project setup.
-- This skill is designed for OpenTofu IaC projects. For application projects with different language tooling, use the individual skills selectively instead.
+- Every step is idempotent. Existing hooks and config are checked, not
+  duplicated.
+- Every hook this skill adds is check-only. Formatters and fixers are run by
+  the developer, never by a hook or a CI job.
+- No step runs `tofu plan` or `tofu apply`, and none needs cloud credentials.
+- For the repository layout (stacks, modules, state boundaries), use
+  `/setup-iac-structure`. List each executable stack it creates in
+  `.tofu-root-modules`.

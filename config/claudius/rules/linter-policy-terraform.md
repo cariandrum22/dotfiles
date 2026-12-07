@@ -1,71 +1,121 @@
 ## Linter and Formatter Configuration Policy - Terraform
 
+> This document extends `linter-policy-common.md`. It covers the Terraform language as run
+> by **OpenTofu**, which is the default CLI, and by Terraform (see "Terraform" at the end).
+> The file keeps its name because the language, the file extensions, and most tools are
+> shared. To apply it to a repository, run the `/setup-tofu-project` skill; this file states
+> what is required and why. For the repository layout, see `/setup-iac-structure`.
+
 ### Required Tools
 
-1. **terraform fmt** (REQUIRED - Formatter)
-   - Official Terraform formatter
-   - Run: `terraform fmt -recursive .`
-   - Check: `terraform fmt -check -recursive .`
-   - Built into Terraform CLI
+1. **tofu fmt** (REQUIRED - Formatter)
+   - Check: `tofu fmt -check -diff -recursive .` (exits 3 when a file is not formatted)
+   - Fix, by the developer only: `tofu fmt -recursive .`
+   - Accepts `.tf`, `.tofu`, `.tfvars`, `.tftest.hcl`, and `.tofutest.hcl` files, and
+     rejects any other extension
 
-2. **tflint** (REQUIRED - Linter)
-   - Extensible Terraform linter
-   - Run: `tflint --recursive`
-   - Install: `brew install tflint` or download from GitHub
+2. **hclfmt** (REQUIRED when the repository has other `.hcl` files)
+   - Formats HCL that `tofu fmt` does not accept, such as Terragrunt files and
+     `.tflint.hcl`
+   - Check: run `hclfmt -check <file>` and compare its output with the file. Without
+     `-check`, `hclfmt` exits 0 on a file it cannot parse.
+   - Fix, by the developer only: `hclfmt -w <file>`
 
-3. **tfsec** (REQUIRED - Security Scanner)
-   - Static analysis security scanner
-   - Run: `tfsec .`
-   - Install: `brew install tfsec` or `go install github.com/aquasecurity/tfsec/cmd/tfsec@latest`
+3. **tflint** (REQUIRED - Linter)
+   - Check: `tflint --config "$PWD/.tflint.hcl" --recursive`
+   - One `.tflint.hcl` at the repository root. `--recursive` otherwise reads a separate
+     config in each directory.
+   - File arguments are not supported (`tflint main.tf` is an error). A wrapper that lints
+     one file with `--chdir` and `--filter` checks only that file.
+   - `tflint` does not read `.tofu` files. Keep configuration in `.tf` files, so that every
+     file is linted.
 
-4. **checkov** (REQUIRED - Policy Scanner)
-   - Comprehensive security and compliance scanner
-   - Run: `checkov -d .`
-   - Install: `pip install checkov`
+4. **tofu validate** (REQUIRED - Validation)
+   - Check, for each root module:
+     `tofu init -backend=false -lockfile=readonly && tofu validate`
+   - `-backend=false` keeps validation away from remote state and credentials.
+     `-lockfile=readonly` fails when the lock file does not match the configuration,
+     instead of rewriting it.
+   - `tofu validate` succeeds on an empty directory and fails without `init` when a
+     provider is required. Validate an explicit list of root modules
+     (`.tofu-root-modules`) and reject a listed directory that has no configuration.
 
-5. **terraform-docs** (REQUIRED - Documentation)
-   - Generates documentation from modules
-   - Run: `terraform-docs markdown . > README.md`
-   - Install: `brew install terraform-docs`
+5. **Trivy** (REQUIRED - Security Scanner)
+   - Check: `trivy config --misconfig-scanners terraform --severity HIGH,CRITICAL
+     --exit-code 1 .`
+   - Trivy is the only scanner. Do NOT add `tfsec`: its maintainers direct users to
+     Trivy, which contains the same engine, so both tools report the same findings. Do NOT
+     add Checkov by default: it duplicates most findings and brings a second ignore
+     mechanism. Add it only for a compliance requirement that Trivy does not cover.
+
+6. **templatefile() rendering check** (REQUIRED when the repository has `.tftpl` files)
+   - Render each template with `templatefile()` in `tofu console`, in an empty directory,
+     and discard the output.
+
+Secret detection is required by the common policy and is not repeated here.
+
+### Check-only Gates
+
+Hooks and CI jobs only check. They never run `tofu fmt` without `-check`, `hclfmt -w`,
+`tflint --fix`, or an `init` that may rewrite `.terraform.lock.hcl`. They never run
+`tofu plan` or `tofu apply`, and they need no cloud credentials.
+
+A gate that exits zero must have checked something. Each of these must fail:
+
+- no `.tflint.hcl`, or a plugin that `.tflint.hcl` declares but that is not installed
+- no root-module list, an empty list, or a listed root with no configuration or no
+  `.terraform.lock.hcl`
+- no tracked `.tf` file for the linter or the scanner (both exit 0 on an empty tree)
+- a `.tofu` file that the linter would skip
+- an HCL file that does not parse
+
+### Version Pinning
+
+- **Tools**: `opentofu`, `tflint`, `hclfmt`, and `trivy` come from the project's Nix flake,
+  so `flake.lock` pins them for the hook, CI, and the developer. Do not install them
+  another way.
+- **Language version**: every root module sets `required_version` with an upper bound.
+- **Providers**: every provider is declared in `required_providers` with a bounded
+  constraint (`~>` or an explicit upper bound). A bare `>=` is not allowed.
+- **Lock file**: every root module commits `.terraform.lock.hcl`, with hashes for each
+  platform that runs it (`tofu providers lock -platform=linux_amd64
+  -platform=darwin_arm64`). A provider upgrade is a reviewed change to that file, made with
+  `tofu init -upgrade`.
+- **Modules**: a registry module sets `version`. A Git module pins a tag or a commit.
+
+```hcl
+terraform {
+  required_version = ">= 1.8.0, < 2.0.0"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 6.0"
+    }
+  }
+}
+```
+
+The numbers above are an example. Use the versions the project runs.
 
 ### TFLint Configuration
 
-Create `.tflint.hcl`:
-```hcl
-config {
-  format = "compact"
-  plugin_dir = "~/.tflint.d/plugins"
+`.tflint.hcl` at the repository root:
 
-  # Force explicit variable declarations
-  force = false
-  disabled_by_default = false
+```hcl
+tflint {
+  required_version = ">= 0.50"
 }
 
-# Required plugins
+config {
+  call_module_type = "local"
+}
+
 plugin "terraform" {
   enabled = true
-  preset  = "all"
+  preset  = "recommended"
 }
 
-plugin "aws" {
-  enabled = true
-  version = "0.27.0"
-  source  = "github.com/terraform-linters/tflint-ruleset-aws"
-}
-
-plugin "azurerm" {
-  enabled = true
-  version = "0.25.0"
-  source  = "github.com/terraform-linters/tflint-ruleset-azurerm"
-}
-
-plugin "google" {
-  enabled = true
-  version = "0.26.0"
-  source  = "github.com/terraform-linters/tflint-ruleset-google"
-}
-
-# Core rules
 rule "terraform_comment_syntax" {
   enabled = true
 }
@@ -78,362 +128,94 @@ rule "terraform_documented_variables" {
   enabled = true
 }
 
-rule "terraform_module_pinned_source" {
-  enabled = true
-}
-
 rule "terraform_naming_convention" {
   enabled = true
-  format = "snake_case"
+  format  = "snake_case"
 }
 
-rule "terraform_required_providers" {
-  enabled = true
-}
-
-rule "terraform_required_version" {
-  enabled = true
-}
-
-rule "terraform_standard_module_structure" {
-  enabled = true
-}
-
-rule "terraform_typed_variables" {
-  enabled = true
-}
-
-rule "terraform_unused_declarations" {
-  enabled = true
-}
-
-rule "terraform_workspace_remote" {
+rule "terraform_unused_required_providers" {
   enabled = true
 }
 ```
 
-### TFSec Configuration
+- The `recommended` preset includes `terraform_required_version`,
+  `terraform_required_providers`, `terraform_typed_variables`,
+  `terraform_unused_declarations`, `terraform_module_pinned_source`, and
+  `terraform_module_version`, which enforce the pinning rules above.
+- `terraform_standard_module_structure` is not enabled. It requires `main.tf`,
+  `variables.tf`, and `outputs.tf` in every module, which a stack split into domain files
+  does not have.
+- Add the ruleset of each cloud provider the repository uses. Prefer a ruleset packaged
+  by Nix (`pkgs.tflint.withPlugins`), declared as `plugin "aws" { enabled = true }` with
+  no `version` or `source`. For a ruleset that Nix does not package, declare an exact
+  `version` and `source` and run `tflint --init` before the linter, locally and in CI.
+- Disable a rule only with a comment that gives the reason.
 
-Create `.tfsec/config.yml`:
-```yaml
-minimum_severity: LOW
-severity_overrides:
-  aws-s3-enable-bucket-encryption: HIGH
-  aws-s3-enable-bucket-logging: MEDIUM
-  aws-s3-enable-versioning: HIGH
-  
-exclude:
-  - aws-s3-enable-public-access-block  # Only if explicitly needed
+### Security Scanning Policy
 
-custom_check_dir: .tfsec/custom_checks/
-```
+- HIGH and CRITICAL findings block. MEDIUM and LOW findings do not block; review them from
+  time to time with `trivy config --misconfig-scanners terraform --severity MEDIUM,LOW .`
+- The scan uses the checks embedded in the pinned Trivy binary (`--skip-check-update` with
+  an empty cache), so the result does not depend on the network or on the day it runs.
+  New checks arrive with a flake update.
+- The policy is set on the command line of the hook. A `trivy.yaml` in the repository is
+  not read (`--config ""`), so it cannot lower the severity or the exit code.
+- Every ignore is an entry in `.trivyignore.yaml` with a `statement` that gives the
+  reason. Limit it with `paths`, and set `expired_at` when it waits for a fix:
 
-Create custom security check `.tfsec/custom_checks/no-hardcoded-secrets.yaml`:
-```yaml
-checks:
-  - code: CUS001
-    description: Check for hardcoded secrets in variables
-    impact: Hardcoded secrets pose a security risk
-    resolution: Use environment variables or secret management services
-    requiredTypes:
-      - resource
-      - data
-      - variable
-    severity: CRITICAL
-    matchSpec:
-      name: NoHardcodedSecrets
-      action: contains
-      predicateMatchSpec:
-        - name: secret
-          action: isPresent
-        - name: password
-          action: isPresent
-        - name: api_key
-          action: isPresent
-        - name: access_key
-          action: isPresent
-        - name: private_key
-          action: isPresent
-```
+  ```yaml
+  misconfigurations:
+    - id: AWS-0107
+      paths:
+        - "stacks/aws/accounts/root/network/prod/global/bastion/security.tf"
+      statement: Ingress is restricted to the office range by the upstream firewall.
+      expired_at: 2027-06-30
+  ```
 
-### Checkov Configuration
+- A plain `.trivyignore` file and inline `trivy:ignore` or `tfsec:ignore` comments are
+  not allowed. Neither can be checked for a reason.
 
-Create `.checkov.yaml`:
-```yaml
-# Strict security configuration
-branch: main
-download-external-modules: true
-evaluate-variables: true
-framework:
-  - terraform
-  - terraform_plan
-  - secrets
+### Code Conventions
 
-# Ensure all checks are enabled
-compact: true
-output: cli
-quiet: false
-
-# Fail on any finding
-soft-fail: false
-hard-fail-on: 
-  - CKV_AWS_*
-  - CKV_AZURE_*
-  - CKV_GCP_*
-  - CKV_SECRET_*
-
-# Skip specific checks only with justification
-skip-check:
-  # Example: - CKV_AWS_18  # S3 bucket logging (only if justified)
-```
-
-### Pre-commit Configuration
-
-Create `.pre-commit-config.yaml`:
-```yaml
-repos:
-  - repo: https://github.com/antonbabenko/pre-commit-terraform
-    rev: v1.83.5
-    hooks:
-      - id: terraform_fmt
-      - id: terraform_docs
-        args:
-          - --hook-config=--path-to-file=README.md
-          - --hook-config=--add-to-existing-file=true
-      - id: terraform_tflint
-        args:
-          - --args=--config=__GIT_WORKING_DIR__/.tflint.hcl
-      - id: terraform_tfsec
-        args:
-          - --args=--config-file=__GIT_WORKING_DIR__/.tfsec/config.yml
-      - id: terraform_validate
-      - id: terraform_checkov
-        args:
-          - --args=--config-file=__GIT_WORKING_DIR__/.checkov.yaml
-
-  - repo: https://github.com/Yelp/detect-secrets
-    rev: v1.4.0
-    hooks:
-      - id: detect-secrets
-        args: ['--baseline', '.secrets.baseline']
-```
-
-### Module Structure Requirements
-
-```
-terraform-module/
-├── .tflint.hcl
-├── .tfsec/
-│   └── config.yml
-├── .checkov.yaml
-├── .pre-commit-config.yaml
-├── .gitignore
-├── README.md           # Auto-generated with terraform-docs
-├── main.tf            # Main resource definitions
-├── variables.tf       # All variable declarations
-├── outputs.tf         # All output declarations
-├── versions.tf        # Provider requirements and Terraform version
-├── data.tf            # Data source queries (if any)
-├── locals.tf          # Local value definitions (if any)
-└── examples/          # Usage examples
-    └── complete/
-        ├── main.tf
-        ├── variables.tf
-        └── outputs.tf
-```
-
-### Best Practices Enforcement
-
-1. **Variable Standards**:
-   ```hcl
-   variable "instance_type" {
-     description = "EC2 instance type"
-     type        = string
-     default     = "t3.micro"
-     
-     validation {
-       condition     = contains(["t3.micro", "t3.small", "t3.medium"], var.instance_type)
-       error_message = "Instance type must be t3.micro, t3.small, or t3.medium."
-     }
-   }
-   
-   variable "environment" {
-     description = "Environment name"
-     type        = string
-     
-     validation {
-       condition     = contains(["dev", "staging", "prod"], var.environment)
-       error_message = "Environment must be dev, staging, or prod."
-     }
-   }
-   ```
-
-2. **Resource Tagging**:
-   ```hcl
-   locals {
-     common_tags = {
-       Environment = var.environment
-       ManagedBy   = "terraform"
-       Project     = var.project_name
-       Owner       = var.team_email
-       CostCenter  = var.cost_center
-     }
-   }
-   
-   resource "aws_instance" "example" {
-     # ... other configuration ...
-     tags = merge(local.common_tags, {
-       Name = "${var.project_name}-${var.environment}-instance"
-     })
-   }
-   ```
-
-3. **Sensitive Data Handling**:
-   ```hcl
-   # variables.tf
-   variable "database_password" {
-     description = "RDS master password"
-     type        = string
-     sensitive   = true  # Mark as sensitive
-   }
-   
-   # Never use default values for secrets
-   # Never output sensitive values
-   output "database_endpoint" {
-     description = "RDS endpoint"
-     value       = aws_db_instance.main.endpoint
-     # Do NOT output passwords or keys
-   }
-   ```
-
-4. **State Management**:
-   ```hcl
-   # backend.tf
-   terraform {
-     backend "s3" {
-       bucket         = "terraform-state-bucket"
-       key            = "project/environment/terraform.tfstate"
-       region         = "us-east-1"
-       encrypt        = true  # Always encrypt state
-       dynamodb_table = "terraform-state-lock"
-       
-       # Enable versioning on the S3 bucket
-       # Enable MFA delete protection
-     }
-   }
-   ```
+1. **Variables and outputs**: every `variable` has a `type` and a `description`, and every
+   `output` has a `description`. Add a `validation` block where the set of valid values is
+   known.
+2. **Naming**: `snake_case` for every identifier.
+3. **Secrets**: never give a secret a default value, never commit a `.tfvars` file that
+   holds one, and mark secret variables and outputs `sensitive = true`. A sensitive value
+   is still stored in state, so prefer a reference to a secret manager.
+4. **State**: use a remote backend with encryption at rest, versioning, and locking. Keep
+   the backend configuration in the root module, never in a reusable module.
+5. **Root modules and modules**: a reusable module declares `required_providers` but
+   configures no provider and no backend.
 
 ### CI/CD Integration
 
-GitHub Actions example:
-```yaml
-name: Terraform Security Scan
+CI runs the same hooks as the developer, in the same Nix dev shell:
 
-on:
-  pull_request:
-    paths:
-      - '**.tf'
-      - '**.tfvars'
-
-jobs:
-  terraform-security:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        
-      - name: Terraform Format Check
-        run: terraform fmt -check -recursive
-        
-      - name: TFLint
-        uses: terraform-linters/setup-tflint@v4
-        with:
-          tflint_version: latest
-      - run: |
-          tflint --init
-          tflint --recursive
-          
-      - name: TFSec
-        uses: aquasecurity/tfsec-action@v1.0.0
-        with:
-          soft_fail: false
-          
-      - name: Checkov
-        uses: bridgecrewio/checkov-action@master
-        with:
-          directory: .
-          framework: terraform
-          output_format: cli
-          soft_fail: false
-          
-      - name: Detect Secrets
-        uses: trufflesecurity/trufflehog@main
-        with:
-          path: ./
+```bash
+nix develop -c pre-commit run --all-files
 ```
 
-### Security-Specific Rules
+Do not add a separate CI action for each tool. A second installation path has its own
+versions and its own configuration, and the results drift apart. When `.tflint.hcl`
+declares a plugin with a `source`, run `nix develop -c tflint --init` before the hooks.
+`/setup-nix-flake components=ci-lint` generates this workflow.
 
-1. **Encryption Requirements**:
-   - All S3 buckets must have encryption enabled
-   - All RDS instances must have encryption at rest
-   - All EBS volumes must be encrypted
-   - All data in transit must use TLS 1.2+
+`tofu init` downloads providers, so the validation hook needs network access and cannot
+run in a build sandbox that has none.
 
-2. **Access Control**:
-   - No public S3 buckets without explicit approval
-   - No security groups with 0.0.0.0/0 ingress
-   - IAM policies must follow least privilege
-   - MFA must be required for privileged actions
+### Terraform
 
-3. **Secret Management**:
-   - Use AWS Secrets Manager or HashiCorp Vault
-   - Never commit secrets to version control
-   - Use environment variables for sensitive data
-   - Rotate secrets regularly
+For a repository that runs Terraform instead of OpenTofu:
 
-4. **Compliance Checks**:
-   - Enable AWS Config rules
-   - Use AWS CloudTrail for audit logging
-   - Implement resource tagging strategy
-   - Enable GuardDuty for threat detection
-
-### Editor Integration
-
-**VSCode**:
-```json
-{
-  "[terraform]": {
-    "editor.defaultFormatter": "hashicorp.terraform",
-    "editor.formatOnSave": true,
-    "editor.codeActionsOnSave": {
-      "source.formatAll.terraform": true
-    }
-  },
-  "terraform.languageServer": {
-    "external": true,
-    "pathToBinary": "terraform-ls",
-    "args": ["serve"]
-  }
-}
-```
-
-**Neovim**: Use terraform-ls with nvim-lspconfig
-
-### Terraform Version Constraints
-
-Always specify version constraints:
-```hcl
-terraform {
-  required_version = ">= 1.5.0, < 2.0.0"
-  
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 5.0"
-    }
-  }
-}
-```
+- Replace `tofu` with `terraform` in the commands above. `fmt -check -diff`,
+  `init -backend=false -lockfile=readonly`, `validate`, and `providers lock -platform=...`
+  take the same flags.
+- Terraform does not load `.tofu` and `.tofutest.hcl` files, and `terraform fmt` rejects
+  them.
+- `tflint`, `hclfmt`, and Trivy apply unchanged.
+- `/setup-tofu-project` generates hooks that call `pkgs.opentofu`. Change the package in
+  those hooks. `pkgs.terraform` has an unfree license in nixpkgs, so the flake must allow
+  it explicitly.
+- Use one CLI for a root module, in the hooks, in CI, and for plan and apply.

@@ -13,51 +13,58 @@ jobs:
   scan_ruby:
     name: Ruby Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout code
-        # actions/checkout v4 resolved on 2026-05-21.
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Ruby
-        # ruby/setup-ruby v1 branch resolved on 2026-05-21.
-        uses: ruby/setup-ruby@afeafc3d1ab54a631816aba4c914a0081c12ff2f
+        uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
         with:
           ruby-version: __RUBY_VERSION__
           bundler-cache: true
 
-      # Security and consistency steps go here (see step 4)
+      # __SCAN_STEPS__
 
   lint:
     name: Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+
     steps:
       - name: Checkout code
-        # actions/checkout v4 resolved on 2026-05-21.
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Ruby
-        # ruby/setup-ruby v1 branch resolved on 2026-05-21.
-        uses: ruby/setup-ruby@afeafc3d1ab54a631816aba4c914a0081c12ff2f
+        uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
         with:
           ruby-version: __RUBY_VERSION__
           bundler-cache: true
 
-      # Lint and type check steps go here (see step 4)
+      # __LINT_STEPS__
 
   test:
     name: Test
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # __TEST_SERVICES__
+
     steps:
       - name: Checkout code
-        # actions/checkout v4 resolved on 2026-05-21.
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Ruby
-        # ruby/setup-ruby v1 branch resolved on 2026-05-21.
-        uses: ruby/setup-ruby@afeafc3d1ab54a631816aba4c914a0081c12ff2f
+        uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
         with:
           ruby-version: __RUBY_VERSION__
           bundler-cache: true
 
-      # Test setup and test command go here (see step 4)
+      # __TEST_STEPS__

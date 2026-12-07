@@ -1,0 +1,8 @@
+- repo: local
+  hooks:
+    - id: stylelint
+      name: Stylelint stylesheet check
+      entry: __PM_RUN__ lint:css
+      language: system
+      pass_filenames: false
+      always_run: true

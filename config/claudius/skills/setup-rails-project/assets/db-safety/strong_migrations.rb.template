@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
-# Mark existing migrations as safe so only new migrations are checked.
-# Update this value after running `bin/rails db:migrate` for the first time.
-StrongMigrations.start_after = 0
+# Migrations up to this version are treated as already applied and are not
+# checked. Only newer migrations are checked.
+StrongMigrations.start_after = __START_AFTER__
 
-# Set the PostgreSQL version for migration safety checks.
-StrongMigrations.target_postgresql_version = __PG_VERSION__
+# The version of the production database, so that the checks match production
+# even when development runs a newer server.
+StrongMigrations.target_version = __DB_VERSION__

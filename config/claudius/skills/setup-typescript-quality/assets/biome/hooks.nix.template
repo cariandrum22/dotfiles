@@ -1,1 +1,1 @@
-biome-ci = mkHook "biome-ci" "biome ci --no-errors-on-unmatched";
+biome-ci = mkHook "biome-ci" "__PM_RUN__ lint";

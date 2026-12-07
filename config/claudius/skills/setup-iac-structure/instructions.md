@@ -1,16 +1,14 @@
 # Setup IaC Structure
 
-Lay out or migrate the structure of an infrastructure-as-code repository for
-OpenTofu/Terraform: directory layout, state boundaries, ownership metadata,
-catalogs, and the migration path. The structure comes from opt-in components:
-`multicloud` for AWS, Azure, and GCP infrastructure, and `google-workspace` for
-Google Workspace and Cloud Identity. This skill replaces
-`/setup-multicloud-iac-structure` and `/setup-google-workspace-iac`. Each
-component keeps its former procedure, target layout, metadata file names, and
-safety rules, so repositories laid out by the former skills stay compatible.
+Lay out or migrate the structure of an OpenTofu infrastructure repository:
+directory layout, state boundaries, ownership metadata, catalogs, and the
+migration path. The structure comes from opt-in components: `multicloud` for
+AWS, Azure, and GCP infrastructure, and `google-workspace` for Google Workspace
+and Cloud Identity.
 
-This skill focuses on repository architecture, not linting or CI. For quality
-gates, use `/setup-tofu-project` after the structure is in place.
+The scope is repository architecture. Formatting, linting, validation, and
+security scanning belong to `/setup-tofu-project`, which runs after the
+structure is in place. The layout works the same for Terraform.
 
 ## Existing Configuration Policy
 
@@ -40,11 +38,13 @@ wait for approval before editing any of them.
 
 ## Prerequisites
 
-- The repository holds, or is about to hold, OpenTofu/Terraform (and for
-  `multicloud`, optionally Terragrunt) infrastructure code.
+- The repository holds, or is about to hold, OpenTofu infrastructure code.
+  Terragrunt is optional. [multicloud.md](references/multicloud.md) defines the
+  two orchestration modes, and both components follow the mode the repository
+  uses.
 - Neither component needs cloud or directory credentials to create the layout.
   Plans, imports, and state moves need credentials that the user has approved.
-  Do NOT run an apply from this skill.
+  Do NOT run an apply.
 - Each reference lists the full rules of its component. Read it before applying
   that component.
 
@@ -52,8 +52,8 @@ wait for approval before editing any of them.
 
 | Component | Sets up | Procedure |
 |---|---|---|
-| `multicloud` | Corporate multi-cloud, multi-region layout for AWS, Azure, and GCP OpenTofu/Terragrunt repositories: `stacks/<cloud>/` state boundaries, global/regional splits, provider ownership paths, metadata files, deployment catalog, and reusable module placement | [multicloud.md](references/multicloud.md) |
-| `google-workspace` | Google Workspace and Cloud Identity layout under `stacks/google-workspace/`: state boundaries, credential policy, identity data policy, group-management modes, and AWS federation separation | [google-workspace.md](references/google-workspace.md) |
+| `multicloud` | Multi-cloud, multi-region layout for AWS, Azure, and GCP: `stacks/<cloud>/` state boundaries, global/regional splits, orchestration mode (plain OpenTofu or Terragrunt), metadata files, deployment catalog, and reusable module placement | [multicloud.md](references/multicloud.md) |
+| `google-workspace` | Google Workspace and Cloud Identity layout under `stacks/google-workspace/`: provider selection, state boundaries, credential policy, identity data policy, group-management modes, and AWS federation separation | [google-workspace.md](references/google-workspace.md) |
 
 Neither component has templates. The layouts are defined in the references.
 
@@ -71,10 +71,8 @@ Neither component has templates. The layouts are defined in the references.
 
 Example: `/setup-iac-structure components=multicloud new aws,gcp`
 
-`new|migrate`, the target clouds and regions, and the domain or customer keep
-the meaning they had in `/setup-multicloud-iac-structure` and
-`/setup-google-workspace-iac`. Pass them to the selected component unchanged.
-A bare comma-separated list is never a component list.
+A bare comma-separated list is never a component list. It is the target clouds
+of the `multicloud` component.
 
 If `new` or `migrate` is omitted, infer it from the repository: use `migrate`
 when stack roots, backend configuration, or managed objects already exist, and
@@ -99,7 +97,7 @@ proposed without evidence from the repository or the request.
 
 - `multicloud`: propose when the user asked for a directory standard,
   state-boundary model, or migration path for AWS, Azure, or GCP
-  infrastructure, or the repository already holds stacks, Terragrunt
+  infrastructure, or the repository already holds stacks, backend
   configuration, or provider configuration for those clouds.
 - `google-workspace`: propose when the user asked to manage Google Workspace
   domains, Cloud Identity, groups, organizational units, admin roles,
@@ -135,10 +133,15 @@ using `new|migrate` and the domain or customer from `$ARGUMENTS` when given.
 Give the Completion Summary that each applied component's reference defines.
 Also say which components were applied and which were skipped.
 
+Then tell the user the next step: run `/setup-tofu-project` for the quality
+gates, and list every executable stack in `.tofu-root-modules`. Its validation
+hook checks only the stacks in that file.
+
 ## Important Notes
 
 - Both components share the top-level `stacks/`, `modules/`, `catalog/`,
-  `docs/`, and `results/` directories. `multicloud` runs first so that
+  `docs/`, and `results/` directories, the Stack File Standard, and the
+  orchestration mode. `multicloud` runs first so that
   `stacks/google-workspace/` is added beside the `stacks/<cloud>/` directories
   it created. Do not let one component move or rename paths that the other
   owns.

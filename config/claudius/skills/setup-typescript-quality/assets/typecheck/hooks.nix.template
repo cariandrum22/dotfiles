@@ -1,1 +1,1 @@
-tsc-noEmit = mkHook "tsc-noEmit" "bash -c 'tsc --noEmit'";
+tsc-noEmit = mkHook "tsc-noEmit" "__PM_RUN__ typecheck";

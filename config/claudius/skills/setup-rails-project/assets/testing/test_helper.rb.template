@@ -3,7 +3,7 @@
 require 'simplecov'
 SimpleCov.start 'rails' do
   enable_coverage :branch
-  minimum_coverage line: 90, branch: 80
+  minimum_coverage line: 90, branch: 85
 end
 
 ENV['RAILS_ENV'] ||= 'test'
@@ -15,6 +15,6 @@ module ActiveSupport
     # Run tests in parallel with specified workers
     parallelize(workers: :number_of_processors)
 
-    # Add more helper methods to be used by all tests in this function...
+    # Add more helper methods to be used by all tests here...
   end
 end

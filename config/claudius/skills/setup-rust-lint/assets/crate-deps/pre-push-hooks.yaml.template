@@ -1,0 +1,8 @@
+- repo: local
+  hooks:
+    - id: crate-deps-check
+      name: crate dependency direction check
+      entry: ./scripts/crate-deps-check.py
+      language: system
+      pass_filenames: false
+      stages: [pre-push]

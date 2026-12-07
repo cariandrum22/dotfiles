@@ -1,38 +1,69 @@
-tfsec = {
-  enable = true;
-  name = "tfsec";
-  package = pkgs.tfsec;
-  entry = pkgs.lib.concatStringsSep " " [
-    "${pkgs.tfsec}/bin/tfsec"
-    "--no-color"
-    "--force-all-dirs"
-    "--exclude-path"
-    ".direnv"
-    "--exclude-path"
-    ".terraform"
-    "."
-  ];
-  language = "system";
-  pass_filenames = false;
-};
-trivy = {
+trivy-config = {
   enable = true;
   name = "trivy-config";
   package = pkgs.trivy;
-  entry = pkgs.lib.concatStringsSep " " [
-    "${pkgs.trivy}/bin/trivy"
-    "config"
-    "--quiet"
-    "--exit-code"
-    "1"
-    "--severity"
-    "CRITICAL,HIGH,MEDIUM,LOW"
-    "--skip-dirs"
-    ".direnv"
-    "--skip-dirs"
-    ".terraform"
-    "."
-  ];
-  language = "system";
+  entry =
+    let
+      trivy-config = pkgs.writeScriptBin "trivy-config" ''
+        #!/usr/bin/env bash
+        set -euo pipefail
+        iac_files="$(${pkgs.git}/bin/git ls-files -- '*.tf' '*.tofu' '*.tf.json' '*.tofu.json')"
+        if [ -z "$iac_files" ]; then
+          echo "trivy-config: no tracked OpenTofu files, so there is nothing to scan." >&2
+          echo "Remove the trivy-config hook if this repository holds no OpenTofu code." >&2
+          exit 1
+        fi
+        if [ -e .trivyignore ]; then
+          echo "trivy-config: .trivyignore cannot record a reason for each entry." >&2
+          echo "Move its entries to .trivyignore.yaml and give each one a statement." >&2
+          exit 1
+        fi
+        inline_ignores="$(
+          ${pkgs.git}/bin/git grep -nE '(trivy|tfsec):ignore' -- '*.tf' '*.tofu' || true
+        )"
+        if [ -n "$inline_ignores" ]; then
+          echo "trivy-config: inline ignore comments are not allowed:" >&2
+          echo "$inline_ignores" >&2
+          echo "Record the ignore in .trivyignore.yaml with paths and a statement." >&2
+          exit 1
+        fi
+        ignore_file=""
+        if [ -f .trivyignore.yaml ]; then
+          ignore_file=".trivyignore.yaml"
+          unexplained="$(
+            ${pkgs.yq-go}/bin/yq -r \
+              '.. | select(tag == "!!map" and has("id")) | select((.statement // "" | trim) == "") | .id' \
+              "$ignore_file"
+          )"
+          if [ -n "$unexplained" ]; then
+            echo "trivy-config: .trivyignore.yaml entries without a statement:" >&2
+            echo "$unexplained" >&2
+            exit 1
+          fi
+        fi
+        cache_dir="$(mktemp -d)"
+        trap 'rm -rf "$cache_dir"' EXIT
+        # An empty cache with --skip-check-update makes Trivy use the checks
+        # embedded in the pinned binary, so the result needs no network and
+        # changes only when flake.lock changes.
+        ${pkgs.trivy}/bin/trivy config \
+          --quiet \
+          --config "" \
+          --cache-dir "$cache_dir" \
+          --skip-check-update \
+          --skip-version-check \
+          --misconfig-scanners terraform \
+          --severity HIGH,CRITICAL \
+          --exit-code 1 \
+          --ignorefile "$ignore_file" \
+          --skip-dirs .direnv \
+          --skip-dirs .terraform \
+          .
+      '';
+    in
+    "${trivy-config}/bin/trivy-config";
+  files = "\\.(tf|tofu|tfvars)$|\\.(tf|tofu)\\.json$|(^|/)\\.trivyignore(\\.yaml)?$";
+  excludes = [ "(^|/)\\.terraform/" ];
   pass_filenames = false;
+  require_serial = true;
 };

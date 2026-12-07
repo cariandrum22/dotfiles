@@ -1,11 +1,13 @@
 version: 1
 name: setup-ruby-lint
 description: >-
-  Set up generic RuboCop checks for a Ruby project with check-only hooks. Use
-  when adding Ruby formatting and lint gates outside Rails-specific setups.
+  Set up Ruby quality gates from opt-in components: RuboCop with check-only
+  hooks, and Sorbet type checking with Tapioca and rubocop-sorbet. Use when
+  adding Ruby lint or type-check gates to any Ruby project, including the
+  Sorbet setup of a Rails application.
 targets:
   claude-code:
     invocation: manual
-    argument-hint: '[ruby_version, e.g. "3.3"]'
+    argument-hint: '[components=rubocop,sorbet]'
   codex:
     allow-implicit-invocation: false

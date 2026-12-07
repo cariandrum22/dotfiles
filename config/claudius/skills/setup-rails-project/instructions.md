@@ -1,11 +1,11 @@
 # Setup Rails Project
 
-Set up the quality stack for a Rails project from opt-in components: RuboCop,
-ERB lint, i18n lint, Capybara lint, Sorbet, security scanning, database safety,
-test coverage, and a Rails CI workflow. This skill replaces `/setup-rails-api`
-and the former single-purpose Rails skills. Each component keeps its former
-procedure, generated file names, and CI step names, so repositories set up by
-the former skills stay compatible.
+Set up the quality gates of a Rails application from opt-in components:
+RuboCop, ERB lint, i18n lint, Capybara lint, security scanning, database
+safety, test coverage, and the Rails CI workflow.
+
+`linter-policy-ruby.md` states what is required and why. The components below
+implement that policy for Rails.
 
 ## Existing Configuration Policy
 
@@ -35,39 +35,39 @@ wait for approval before editing any of them.
 
 ## Prerequisites
 
-- The project has a `Gemfile`. Every component except `sorbet` also expects a
-  Rails application (`rails` in the `Gemfile`, `config/application.rb`). In a
-  monorepo, run every step from the Rails root.
-- `components=sorbet` may also be applied to a non-Rails Ruby project. RuboCop
-  set up by `/setup-ruby-lint` satisfies its RuboCop requirement.
-- The `i18n`, `capybara`, and `sorbet` components need RuboCop. Select the
-  `rubocop` component in the same run unless `.rubocop.yml` already exists.
-- Do NOT run `bundle install`, `tapioca`, or any other installation command
-  automatically. Tell the user which commands to run.
+- A Rails application: `rails` in the `Gemfile` and `config/application.rb`.
+  Run every step from the Rails root. In a monorepo that is the application
+  directory, not the repository root.
+- For a Ruby project that is not a Rails application, use `/setup-ruby-lint`.
+- Do NOT run `bundle install` or any other installation command. Tell the user
+  which commands to run.
 
 ## Components
 
 | Component | Sets up | Procedure |
 |---|---|---|
-| `rubocop` | RuboCop with rubocop-rails, rubocop-performance, rubocop-rake, rubocop-minitest, rubocop-thread_safety, and a strict `.rubocop.yml` | [rubocop.md](references/rubocop.md) |
-| `erb` | erb_lint, better_html, and htmlbeautifier for ERB templates | [erb.md](references/erb.md) |
+| `rubocop` | RuboCop with the Rails plugin set, `.rubocop.yml`, and the `ruby-lint` hook | [rubocop.md](references/rubocop.md) |
+| `erb` | erb_lint with the ERB safety linter and `.erb_lint.yml` | [erb.md](references/erb.md) |
 | `i18n` | i18n-tasks and rubocop-i18n | [i18n.md](references/i18n.md) |
-| `capybara` | rubocop-capybara for system tests | [capybara.md](references/capybara.md) |
-| `sorbet` | Sorbet type checking with Tapioca and rubocop-sorbet | [sorbet.md](references/sorbet.md) |
+| `capybara` | rubocop-capybara for system and feature tests | [capybara.md](references/capybara.md) |
 | `security` | Brakeman and bundler-audit | [security.md](references/security.md) |
 | `db-safety` | strong_migrations and database_consistency | [db-safety.md](references/db-safety.md) |
-| `testing` | SimpleCov with branch coverage tracking | [testing.md](references/testing.md) |
-| `ci` | `.github/workflows/ci.yml` generated from the `Gemfile` | [ci.md](references/ci.md) |
+| `testing` | SimpleCov with line and branch coverage thresholds | [testing.md](references/testing.md) |
+| `ci` | `.github/workflows/ci.yml` with one step per installed tool | [ci.md](references/ci.md) |
 
 Templates live in `assets/<component>/`.
+
+Type checking is not a component here. `/setup-ruby-lint components=sorbet`
+owns Sorbet for Rails and non-Rails projects alike. The `ci` component adds the
+Sorbet steps when the `Gemfile` contains `sorbet`.
 
 ## Steps
 
 ### 1. Check the shared baselines
 
-This skill sets up Rails-specific gates only. Inspect the repository and note
-which shared baselines are missing. Do NOT run these skills from here; list the
-missing ones in the completion summary.
+The components set up Rails-specific gates only. Inspect the repository and
+note which shared baselines are missing. Do NOT run these skills from here;
+list the missing ones in the completion summary.
 
 - Repository baseline (`CONTRIBUTING.md`, `SECURITY.md`, `CODEOWNERS`, PR and
   issue templates): `/setup-repository-baseline`
@@ -84,14 +84,16 @@ applies the shared baselines itself.
 Every component is opt-in. Read `$ARGUMENTS`.
 
 If the user passed `components=...`, use that comma-separated list. Accept only
-the names in the table above. If a name is unknown, report it and ask.
+the names in the table above. If a name is unknown, report it and ask. If the
+name is `sorbet`, do not guess: tell the user to run
+`/setup-ruby-lint components=sorbet` and continue with the other names.
 
 Otherwise inspect the repository, tell the user which components look
 applicable and why, and ask which ones to set up. Set up only the components
 the user confirms. Do NOT apply all components blindly.
 
-- `rubocop`, `sorbet`, `security`, `db-safety`, `testing`, `ci`: propose these
-  by default. They are the baseline that `/setup-rails-api` applied.
+- `rubocop`, `security`, `db-safety`, `testing`, `ci`: propose these by
+  default. Propose `db-safety` only when the application uses Active Record.
 - `erb`: propose when the project has ERB templates (for example under
   `app/views`) or already depends on `erb_lint`.
 - `i18n`: propose when `config/locales` holds more than the generated
@@ -99,91 +101,38 @@ the user confirms. Do NOT apply all components blindly.
 - `capybara`: propose when the `Gemfile` contains `capybara`, or the project
   has `test/system`, `spec/system`, or `spec/features`.
 
+When the project already uses Sorbet (`sorbet` in the `Gemfile` or a
+`sorbet/` directory), also suggest `/setup-ruby-lint components=sorbet`. Do not
+suggest it otherwise; the policy leaves static typing to the project.
+
 If the user explicitly requested applying all changes without confirmation, do
 not wait for the confirmation. Apply the components proposed by the rules
 above.
 
-If a selected component needs RuboCop and neither the `rubocop` component is
-selected nor `.rubocop.yml` exists, report it and ask whether to add `rubocop`.
+The `erb`, `i18n`, and `capybara` components need a RuboCop configuration. If
+one of them is selected and neither the `rubocop` component is selected nor
+`.rubocop.yml` exists, report it and ask whether to add `rubocop`.
 
 ### 3. Apply the selected components in order
 
-Apply the selected components in the order below. For each one, read its
-reference file and follow that procedure. Skip the sections for components that
-were not selected. If a component's prerequisites are already satisfied (e.g.
-gems already exist), skip the redundant parts but still verify correctness.
+Apply the selected components in the order of the table. For each one, read its
+reference file and follow that procedure. Skip the components that were not
+selected. When a gem or a setting is already present, do not add it again, but
+still check that it matches the procedure.
 
-#### 3.1 `rubocop`
+Two ordering rules are not negotiable:
 
-Read [rubocop.md](references/rubocop.md). Add RuboCop with rubocop-rails,
-rubocop-performance, rubocop-rake, rubocop-minitest, rubocop-thread_safety, and
-strict `.rubocop.yml`.
-
-#### 3.2 `erb`
-
-Read [erb.md](references/erb.md). Add erb_lint, better_html, and htmlbeautifier
-with `.erb-lint.yml` and `config/initializers/better_html.rb`.
-
-#### 3.3 `i18n`
-
-Read [i18n.md](references/i18n.md). Add i18n-tasks and rubocop-i18n with
-`config/i18n-tasks.yml`.
-
-#### 3.4 `capybara`
-
-Read [capybara.md](references/capybara.md). Add rubocop-capybara and the strict
-Capybara rules.
-
-#### 3.5 `sorbet`
-
-Read [sorbet.md](references/sorbet.md). Add Sorbet type checking with Tapioca
-and rubocop-sorbet.
-
-#### 3.6 `security`
-
-Read [security.md](references/security.md). Add Brakeman and bundler-audit for
-security scanning.
-
-#### 3.7 `db-safety`
-
-Read [db-safety.md](references/db-safety.md). Add strong_migrations and
-database_consistency for database safety.
-
-#### 3.8 `testing`
-
-Read [testing.md](references/testing.md). Add SimpleCov with branch coverage
-tracking.
-
-#### 3.9 `ci`
-
-Read [ci.md](references/ci.md). Generate `.github/workflows/ci.yml` from the
-Gemfile.
-
-The `erb` and `i18n` procedures each have an "Add to CI" step that applies only
-when `.github/workflows/ci.yml` exists. When `ci` is selected in the same run,
-apply those two steps after this component has created or updated the workflow.
+- `rubocop` runs before `erb`, `i18n`, and `capybara`, because they extend
+  `.rubocop.yml`.
+- `ci` must run last. It owns every step of the workflow and decides the steps
+  from the `Gemfile` and the configuration files that the other components
+  wrote. No other component edits the workflow. After adding a component
+  later, run `components=ci` again.
 
 ## After Completion
 
 Summarize which components were set up, which were skipped, and which shared
-baselines from step 1 are missing. Remind the user to run:
-
-```bash
-bundle install
-```
-
-If the `sorbet` component was set up, also remind the user to run:
-
-```bash
-bundle exec tapioca init
-bundle exec tapioca gems
-bundle exec tapioca dsl
-```
-
-## Important Notes
-
-- Each step is idempotent — if gems or config already exist, they are skipped, not duplicated.
-- The execution order matters: `rubocop` must run before `i18n`, `capybara`, and `sorbet` (rubocop-i18n, rubocop-capybara, and rubocop-sorbet require RuboCop). `ci` must run last because it reads the Gemfile to determine which CI steps to generate.
-- This skill focuses on Rails-specific tooling. For Nix infrastructure (git-hooks, nix lint, shell lint, secrets scan, commitlint, etc.), use the corresponding `/setup-*` skills separately.
-- For the pre-commit `ruby-lint` hook in `flake.nix`, the user should configure it manually since it depends on the monorepo structure and Nix LD paths.
-- For a Ruby project that is not a Rails application, use `/setup-ruby-lint` instead of the `rubocop` component.
+baselines from step 1 are missing. Tell the user to run `bundle install`, then
+the validation command at the end of each applied reference. Report a
+validation command that was not run as not run; do not report the gate as
+passing.

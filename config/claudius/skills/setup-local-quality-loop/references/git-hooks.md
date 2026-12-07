@@ -1,20 +1,46 @@
-# Setup git-hooks.nix
+# `git-hooks` component
 
-Integrate [cachix/git-hooks.nix](https://github.com/cachix/git-hooks.nix) into
-the project's `flake.nix`.
+Wire [cachix/git-hooks.nix](https://github.com/cachix/git-hooks.nix) into the
+root `flake.nix`: the input, the hook helpers, the `pre-commit-check` binding,
+and the dev shell.
 
 Component `git-hooks` of `/setup-local-quality-loop`. The Existing Configuration Policy in
 the skill's `instructions.md` applies to every step below.
 
+## What git-hooks.nix provides
+
+- `git-hooks.lib.${system}.run { src; hooks; }` builds the hook set for one
+  system. Its result carries `shellHook` and `enabledPackages`.
+- `lib` exists only for `x86_64-linux`, `aarch64-linux`, and `aarch64-darwin`.
+  A flake that evaluates another system fails on `git-hooks.lib.${system}`.
+- The default hook runner is `prek`, shipped with a `pre-commit` command, so
+  `pre-commit run ...` works in the dev shell. Set `package = pkgs.pre-commit;`
+  in the `run` call only if the project needs upstream pre-commit.
+- `shellHook` links the generated `.pre-commit-config.yaml` into the working
+  tree, puts the runner on `PATH`, and installs a git hook for every stage
+  that an enabled hook uses.
+- `enabledPackages` is the list of `package` values of the enabled hooks. A
+  tool that a hook only names in its `entry` string is not in it.
+- Stage names are `pre-commit`, `commit-msg`, and `pre-push` (among others).
+  The short forms `commit` and `push` are deprecated.
+- A custom hook is an attribute set with `enable` and `entry`. `language`
+  defaults to the value the runner expects; do not set it.
+
 ## Steps
 
-1. Read the existing `flake.nix` in the project root.
+1. Read `flake.nix`. Find the per-system function (the `system:` lambda of
+   `flake-utils.lib.eachSystem`, or the project's own equivalent) and its
+   `let` block. Confirm that the system list contains only systems that
+   git-hooks.nix supports. If it uses `eachDefaultSystem` or lists another
+   system, report it and ask before narrowing the list.
 
 2. **Add the `git-hooks` input** (if not already present):
 
    ```nix
-   git-hooks.url = "github:cachix/git-hooks.nix";
-   git-hooks.inputs.nixpkgs.follows = "nixpkgs";
+   git-hooks = {
+     url = "github:cachix/git-hooks.nix";
+     inputs.nixpkgs.follows = "nixpkgs";
+   };
    ```
 
    If the project uses the old name `pre-commit-hooks` (i.e.
@@ -23,22 +49,27 @@ the skill's `instructions.md` applies to every step below.
    before changing it. When approved, update all references consistently in the
    same change.
 
-3. **Add `git-hooks` to the outputs function parameters** (if not already
-   present).
+3. **Add `git-hooks` to the parameters of the `outputs` function** (if not
+   already present).
 
-4. **Add hook helper functions** in the `let` block (if not already present):
+4. **Add the hook helpers** to the per-system `let` block (if not already
+   present):
 
    ```nix
    mkHook = name: entry: {
      enable = true;
      inherit name entry;
-     language = "system";
      pass_filenames = false;
    };
    mkHookWithStages =
      name: entry: stages:
      (mkHook name entry) // { inherit stages; };
    ```
+
+   `mkHook name entry` declares a hook that runs `entry` once on the
+   `pre-commit` stage without file arguments. `mkHookWithStages` does the
+   same for the listed stages. Extend a result with `// { ... }` for options
+   such as `package`, `files`, or `always_run`.
 
 5. **Add the `pre-commit-check` binding** (if not already present):
 
@@ -52,22 +83,43 @@ the skill's `instructions.md` applies to every step below.
    ```
 
 6. **Wire it into `devShells.default`**:
-   - Add `pre-commit-check.enabledPackages` to `packages`.
-   - Add `${pre-commit-check.shellHook}` (or `inherit (pre-commit-check)
-     shellHook;`) to `shellHook`.
+   - Append `pre-commit-check.enabledPackages` to `packages`
+     (`packages = [ ... ] ++ pre-commit-check.enabledPackages;`).
+   - Put `${pre-commit-check.shellHook}` into the `shellHook` string.
 
-7. **Optionally expose as a check**:
+7. **Ignore the generated config.** Add `/.pre-commit-config.yaml` to
+   `.gitignore`. The file is a link into the Nix store and must not be
+   committed. If git tracks it today, that is the Preflight case of an
+   existing hook manager.
+
+8. **Pin the revision.** `flake.lock` is the pin. Run `nix flake lock`, check
+   that `flake.lock` has a `git-hooks` node, and tell the user to commit it.
+   Later upgrades are explicit: `nix flake update git-hooks`.
+
+9. **Expose the check only when it can run in the sandbox.**
+   `nix flake check` runs the hooks without network access and without the
+   `.git` directory, so hooks that call `git` or download data fail there.
+   Add this only for a hook set that needs neither:
 
    ```nix
    checks.pre-commit-check = pre-commit-check;
    ```
 
+   Inside the per-system function this becomes
+   `checks.<system>.pre-commit-check`. The CI gate does not depend on it; it
+   runs `nix develop -c pre-commit run --all-files`.
+
+10. **Verify.** Run `nix develop -c pre-commit run --all-files` and check
+    that every enabled hook appears in the output. If the command cannot be
+    run, say so; do not describe the wiring as verified.
+
 ## Important Notes
 
-- Do NOT remove any existing hooks already defined in `flake.nix`.
-- Preserve the existing `devShells.default` structure; only add the necessary
+- Do NOT remove hooks that `flake.nix` already defines.
+- Keep the structure of the existing `devShells.default`; add only the
   wiring.
-- If `flake-utils` is used, keep the existing `eachSystem` /
-  `eachDefaultSystem` pattern.
-- Run `nix flake check` mentally to verify the structure is valid, but do not
-  actually run it unless asked.
+- `deadnix` reports a helper that no hook uses. If a run ends with an unused
+  helper, remove that helper and say so. This step restores it when a hook
+  needs it.
+- New files are invisible to the flake until git tracks them. Tell the user
+  which files to add; do not stage them.

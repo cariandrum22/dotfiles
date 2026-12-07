@@ -17,12 +17,14 @@ ROOT = Path(__file__).resolve().parents[1]
 RAILS_PROJECT = "config/claudius/skills/setup-rails-project"
 RAILS_PROJECT_COMPONENTS = {
     "rubocop": ["rubocop.yml.template"],
-    "erb": ["erb-lint.yml.template", "better_html.rb.template"],
+    "erb": ["erb_lint.yml.template"],
     "i18n": ["i18n-tasks.yml.template"],
     "capybara": [],
-    "sorbet": [],
     "security": [],
-    "db-safety": ["strong_migrations.rb.template"],
+    "db-safety": [
+        "strong_migrations.rb.template",
+        "database_consistency.yml.template",
+    ],
     "testing": ["test_helper.rb.template"],
     "ci": ["ci.yml.template"],
 }
@@ -38,16 +40,29 @@ REPLACED_RAILS_SKILLS = [
     "setup-rails-testing",
     "setup-rails-ci",
 ]
+RUBY_LINT = "config/claudius/skills/setup-ruby-lint"
+RUBY_LINT_COMPONENTS = {
+    "rubocop": [
+        "rubocop.yml.template",
+        "hooks.nix.template",
+        "pre-commit-hooks.yaml.template",
+    ],
+    "sorbet": ["hooks.nix.template", "pre-commit-hooks.yaml.template"],
+}
 TS_QUALITY = "config/claudius/skills/setup-typescript-quality"
 TS_QUALITY_COMPONENTS = {
-    "eslint": [],
     "typecheck": ["hooks.nix.template", "pre-commit-hooks.yaml.template"],
+    "eslint": [],
     "biome": [
         "biome.json.template",
         "hooks.nix.template",
         "pre-commit-hooks.yaml.template",
     ],
-    "stylelint": ["stylelintrc.yml.template"],
+    "stylelint": [
+        "stylelintrc.yml.template",
+        "hooks.nix.template",
+        "pre-commit-hooks.yaml.template",
+    ],
     "pandacss": [
         "panda-practices-check.mjs.template",
         "hooks.nix.template",
@@ -64,7 +79,7 @@ REPLACED_TS_QUALITY_SKILLS = [
 ]
 TOFU_PROJECT = "config/claudius/skills/setup-tofu-project"
 TOFU_PROJECT_COMPONENTS = {
-    "lint": ["hooks.nix.template"],
+    "lint": ["hooks.nix.template", "tflint.hcl.template"],
     "tftpl": [
         "hooks.nix.template",
         "pre-commit-hooks.yaml.template",
@@ -91,9 +106,10 @@ LOCAL_LOOP = "config/claudius/skills/setup-local-quality-loop"
 LOCAL_LOOP_COMPONENTS: dict[str, list[str]] = {
     "git-hooks": [],
     "shell": ["hooks.nix.template"],
-    "file-hygiene": ["hooks.nix.template"],
-    "secrets": ["hooks.nix.template"],
+    "file-hygiene": ["hooks.nix.template", "editorconfig.template"],
+    "secrets": ["hooks.nix.template", "ci-steps.yml.template"],
     "commitlint": [
+        "hooks.nix.template",
         "commitlint.config.cjs.template",
         "commitlint-pre-push.sh.template",
         "ci-steps.yml.template",
@@ -117,7 +133,11 @@ REPLACED_NIX_FLAKE_SKILLS = [
 ]
 JUST = "config/claudius/skills/setup-just"
 JUST_COMPONENTS = {
-    "lint": ["hooks.nix.template", "pre-commit-hooks.yaml.template"],
+    "lint": [
+        "hooks.nix.template",
+        "pre-commit-hooks.yaml.template",
+        "recipes.just.template",
+    ],
 }
 REPLACED_JUST_SKILLS = [
     "setup-just-lint",
@@ -191,8 +211,18 @@ def check_ci_skill(errors: list[str]) -> None:
     check_not_contains(errors, ci_template, "id-token: write")
     check_not_contains(errors, ci_template, "SKIP:")
     check_not_regex(errors, ci_template, r"uses:\s+[^@\s]+@v\d+")
+    check_contains(errors, ci_template, "name: CI - Lint")
+    check_contains(errors, ci_template, "      - __DEFAULT_BRANCH__")
+    check_not_contains(errors, ci_template, '- "**"')
+    check_contains(errors, ci_template, "timeout-minutes:")
+    check_contains(errors, ci_template, "if [ ! -L .pre-commit-config.yaml ]; then")
+    check_max_line_length(errors, ci_template, 120)
 
     ci_instructions = f"{NIX_FLAKE}/references/ci-lint.md"
+    check_contains(errors, ci_instructions, "only writer of the lint workflow")
+    check_contains(errors, ci_instructions, "`assets/secrets/ci-steps.yml.template`")
+    check_contains(errors, ci_instructions, "`CI - Lint`")
+    check_contains(errors, ci_instructions, "Do not write a SHA from memory.")
     check_contains(errors, ci_instructions, "`tflint` | `nix develop -c tflint --init`")
     check_contains(errors, ci_instructions, "Do not skip hooks in CI by default.")
     check_contains(errors, ci_instructions, "`pre-commit-check.enabledPackages`")
@@ -234,6 +264,50 @@ def check_tofu_skill(errors: list[str]) -> None:
         "find . \\\n            -name '.terraform.lock.hcl'",
     )
     check_not_regex(errors, tofu_hook, r"init -backend=false(?! -lockfile=readonly)")
+    check_contains(
+        errors,
+        tofu_hook,
+        'files = "\\\\.(tf|tofu|tfvars)$|\\\\.(tftest|tofutest)\\\\.hcl$";',
+    )
+    check_contains(errors, tofu_hook, "has no configuration files")
+    check_contains(errors, tofu_hook, 'hclfmt -check "$file"')
+    check_contains(errors, tofu_hook, "missing .tflint.hcl")
+    check_contains(errors, tofu_hook, "does not read .tofu files")
+    check_contains(errors, tofu_hook, "no tracked .tf files")
+    check_contains(errors, tofu_hook, '--config "$config" --recursive')
+    check_not_contains(errors, tofu_hook, "tflint.enable = true")
+    check_not_contains(errors, tofu_hook, "skipping")
+    tflint_config = f"{TOFU_PROJECT}/assets/lint/tflint.hcl.template"
+    check_contains(errors, tflint_config, 'preset  = "recommended"')
+    check_not_contains(errors, tflint_config, "terraform_standard_module_structure")
+
+    trivy_hook = f"{TOFU_PROJECT}/assets/security/hooks.nix.template"
+    check_contains(errors, trivy_hook, "trivy-config = {")
+    check_contains(errors, trivy_hook, "--severity HIGH,CRITICAL")
+    check_contains(errors, trivy_hook, "--exit-code 1")
+    check_contains(errors, trivy_hook, "--skip-check-update")
+    check_contains(errors, trivy_hook, '--config ""')
+    check_contains(errors, trivy_hook, "--misconfig-scanners terraform")
+    check_contains(errors, trivy_hook, "no tracked OpenTofu files")
+    check_contains(errors, trivy_hook, "entries without a statement")
+    check_contains(errors, trivy_hook, "inline ignore comments are not allowed")
+    check_contains(errors, trivy_hook, "pass_filenames = false")
+    check_not_contains(errors, trivy_hook, "tfsec = {")
+    check_not_contains(errors, trivy_hook, "pkgs.tfsec")
+    check_not_contains(errors, trivy_hook, "MEDIUM")
+    security = f"{TOFU_PROJECT}/references/security.md"
+    check_contains(errors, security, "`statement` is required")
+    check_contains(errors, security, "Trivy is the only scanner")
+
+    tofu_rule = "config/claudius/rules/linter-policy-terraform.md"
+    check_contains(errors, tofu_rule, "`/setup-tofu-project`")
+    check_contains(errors, tofu_rule, "-backend=false -lockfile=readonly")
+    check_contains(errors, tofu_rule, "--severity HIGH,CRITICAL")
+    check_contains(errors, tofu_rule, 'preset  = "recommended"')
+    check_contains(errors, tofu_rule, "Trivy is the only scanner")
+    check_not_contains(errors, tofu_rule, "terraform_tfsec")
+    check_not_contains(errors, tofu_rule, "pre-commit-terraform")
+    check_not_regex(errors, tofu_rule, r"uses: \S+@(?![0-9a-f]{40}\b)")
 
     formatter = f"{NIX_FLAKE}/assets/lint/formatter.nix.template"
     check_contains(errors, formatter, 'git ls-files -- "$@"')
@@ -244,6 +318,39 @@ def check_commitlint_skill(errors: list[str]) -> None:
     template = f"{LOCAL_LOOP}/assets/commitlint/ci-steps.yml.template"
     instructions = f"{LOCAL_LOOP}/references/commitlint.md"
     pre_push = f"{LOCAL_LOOP}/assets/commitlint/commitlint-pre-push.sh.template"
+    hooks = f"{LOCAL_LOOP}/assets/commitlint/hooks.nix.template"
+    config = f"{LOCAL_LOOP}/assets/commitlint/commitlint.config.cjs.template"
+
+    # Every commitlint call names the config, so a missing or parent-directory
+    # config cannot change the result.
+    errors.extend(
+        f"{template}: commitlint call without --config: {line.strip()}"
+        for line in read(template).splitlines()
+        if "commitlint " in line and "--config commitlint.config.cjs" not in line
+    )
+    # commitlint exits 0 on an empty range and on an empty message file.
+    check_contains(
+        errors,
+        template,
+        'git rev-list --count "${base_sha}..${PUSH_SHA}"',
+    )
+    check_contains(errors, template, 'git rev-list --count "${base_sha}..HEAD"')
+    check_contains(errors, template, 'if [ -z "${PR_TITLE//[[:space:]]/}" ]; then')
+    check_max_line_length(errors, template, 120)
+    check_contains(errors, hooks, "--config commitlint.config.cjs --edit")
+    check_contains(errors, hooks, "package = pkgs.commitlint;")
+    check_contains(errors, hooks, "pass_filenames = true;")
+    check_contains(errors, hooks, "always_run = true;")
+    check_not_contains(errors, hooks, "bash -c 'commitlint")
+    check_not_contains(errors, config, '[1, "always"]')
+    # pre-commit and prek pass the pushed range in the environment, not on stdin.
+    check_contains(errors, pre_push, "PRE_COMMIT_FROM_REF")
+    check_contains(errors, pre_push, "PRE_COMMIT_TO_REF")
+    check_contains(errors, pre_push, 'git rev-list --count "${from_sha}..${to_sha}"')
+    check_contains(errors, pre_push, '--config "$config"')
+    check_not_contains(errors, pre_push, "while read")
+    check_contains(errors, instructions, "does not create or edit workflows")
+    check_contains(errors, instructions, "The list must not be empty.")
 
     check_contains(errors, template, "BEFORE_SHA: ${{ github.event.before }}")
     check_contains(
@@ -283,7 +390,11 @@ def check_commitlint_skill(errors: list[str]) -> None:
     check_contains(errors, instructions, "report the proposed scope/rule delta")
     check_contains(errors, instructions, "ask the user before changing it")
     check_contains(errors, instructions, "approved, clearly missing baseline rules")
-    check_contains(errors, pre_push, 'remote_name="${1:-origin}"')
+    check_contains(
+        errors,
+        pre_push,
+        'remote_name="${PRE_COMMIT_REMOTE_NAME:-origin}"',
+    )
     check_contains(errors, pre_push, '"refs/remotes/${remote_name}/HEAD"')
     check_contains(errors, pre_push, '"refs/remotes/${remote_name}/main"')
     check_contains(errors, pre_push, '"refs/remotes/${remote_name}/master"')
@@ -311,8 +422,19 @@ def check_tftpl_lint_skill(errors: list[str]) -> None:
         script,
         'templatefile("${file}", jsondecode(file("${vars_file}")))',
     )
-    check_contains(errors, instructions, "discard rendered template stdout")
+    check_contains(errors, script, 'console_dir="$(mktemp -d)"')
+    check_contains(errors, script, 'vars_file="${file}.vars.json"')
+    check_contains(errors, script, "no tracked .tftpl files")
+    check_contains(errors, script, 'exit "${status}"')
+    check_not_contains(errors, script, "TFTPL_CONSOLE_DIR")
+    check_not_contains(errors, script, "exit 0")
+    nix_hook = f"{TOFU_PROJECT}/assets/tftpl/hooks.nix.template"
+    check_contains(errors, nix_hook, "pass_filenames = false")
+    check_not_contains(errors, nix_hook, "mkHook")
+    check_contains(errors, instructions, "discards the rendered output")
     check_contains(errors, instructions, "Do NOT print")
+    check_contains(errors, instructions, "empty temporary directory")
+    check_not_contains(errors, instructions, "console_dir")
 
 
 def check_biome_skill(errors: list[str]) -> None:
@@ -418,7 +540,14 @@ def check_just_skill(errors: list[str]) -> None:
     check_not_contains(errors, template, "set positional-arguments := true")
     check_not_contains(errors, template, "set export := true")
     check_not_contains(errors, template, "{{project_name}}")
-    check_contains(errors, instructions, "just --fmt --check --unstable")
+    # `just --fmt` is stable since just 1.50.0; `--evaluate` runs backticks.
+    check_contains(errors, instructions, "just --fmt --check")
+    check_contains(errors, instructions, "just --summary")
+    check_contains(errors, instructions, "`just` 1.50.0 or later")
+    check_not_contains(errors, instructions, "--fmt --check --unstable")
+    check_not_contains(errors, instructions, "--fmt --unstable")
+    check_not_contains(errors, instructions, "just --evaluate")
+    check_not_contains(errors, instructions, "This skill replaces")
 
 
 def check_profile_policy(errors: list[str]) -> None:
@@ -505,7 +634,12 @@ def check_pandacss_skill(errors: list[str]) -> None:
     check_contains(errors, checker, "pandacss-allow-runtime-var")
     check_contains(errors, nix_hook, "pandacss-practices")
     check_contains(errors, precommit_hook, "pandacss-practices")
-    check_contains(errors, precommit_hook, "package\\.json")
+    check_contains(errors, precommit_hook, "always_run: true")
+    check_contains(errors, checker, "no source files found under")
+    check_contains(errors, instructions, "@pandacss/preset-base")
+    check_contains(errors, instructions, "@pandacss/vite")
+    check_contains(errors, instructions, "panda codegen --check")
+    check_not_contains(errors, instructions, '"baseUrl"')
 
 
 def check_file_hygiene_skill(errors: list[str]) -> None:
@@ -518,37 +652,29 @@ def check_file_hygiene_skill(errors: list[str]) -> None:
     check_contains(errors, hooks, "grep -Iq")
     check_contains(errors, hooks, "last_byte=")
     check_contains(errors, hooks, "[[:blank:]]$")
-    check_contains(errors, hooks, "builtins.pathExists ./.editorconfig")
     check_contains(errors, hooks, 'args = [ "--fix=no" ];')
-    check_not_contains(errors, hooks, "editorconfig-checker.enable = true")
+    # Configuration is found by the tools, not by eval-time path checks that
+    # silently disable a hook when a file is missing or untracked.
+    check_not_contains(errors, hooks, "builtins.pathExists")
+    check_contains(errors, hooks, "editorconfig-checker.enable = true;")
+    check_contains(errors, hooks, "markdownlint.enable = true;")
+    check_contains(errors, hooks, "settings.force-exclude = true;")
+    # The custom hooks fail outside a work tree instead of scanning nothing.
+    check_contains(errors, hooks, "git rev-parse --is-inside-work-tree")
+    # Without --enforce-all the hook checks nothing in `--all-files` CI runs.
+    check_contains(errors, hooks, '"--enforce-all"')
+    check_contains(errors, hooks, '"--maxkb=__MAX_KB__"')
+    check_not_contains(errors, hooks, "check-vcs-permalinks")
+    check_not_contains(errors, hooks, 'language = "system"')
     check_not_contains(errors, hooks, "end-of-file-fixer.enable = true")
     check_not_contains(errors, hooks, "trim-trailing-whitespace.enable = true")
     check_not_contains(errors, hooks, "mixed-line-endings.enable = true")
-    check_contains(errors, hooks, "builtins.pathExists ./.markdownlint.json")
-    check_contains(
-        errors,
-        hooks,
-        "builtins.fromJSON (builtins.readFile ./.markdownlint.json)",
-    )
-    check_not_contains(
-        errors,
-        hooks,
-        (
-            "settings.configuration = builtins.fromJSON "
-            "(builtins.readFile ./.markdownlint.json);"
-        ),
-    )
-    check_contains(errors, hooks, "builtins.pathExists ./.typos.toml")
-    check_contains(errors, hooks, '{ configPath = ".typos.toml"; }')
-    check_contains(errors, hooks, "{ config = { }; }")
-    check_not_contains(errors, hooks, 'settings.configPath = ".typos.toml";')
+    check_not_contains(errors, hooks, "builtins.readFile")
+    check_not_contains(errors, hooks, "configPath")
     check_contains(errors, instructions, "defaults are used when missing")
-    check_contains(
-        errors,
-        instructions,
-        "editorconfig-checker is disabled when missing",
-    )
-    check_contains(errors, instructions, "configPath` only when the file exists")
+    check_contains(errors, instructions, "passes without checking anything")
+    check_contains(errors, instructions, "`.markdownlint-cli2.*`")
+    check_contains(errors, instructions, "`--enforce-all`")
     check_contains(errors, instructions, "tracked non-empty text files")
     check_contains(errors, instructions, "Keep file hygiene hooks check-only")
     check_contains(errors, instructions, "explicitly accepts auto-fix behavior")
@@ -566,6 +692,16 @@ def check_rubocop_skill(errors: list[str]) -> None:
         check_contains(errors, instructions, "mise.toml")
         check_contains(errors, instructions, "Gemfile")
         check_contains(errors, instructions, "Do not leave the `__RUBY_VERSION__`")
+    check_contains(errors, template, "plugins:")
+    check_not_contains(errors, template, "require:")
+    check_contains(errors, template, "  # __OPTIONAL_PLUGINS__")
+    check_not_contains(errors, template, "rubocop-minitest")
+    check_contains(errors, instructions, "the full\n`  # __OPTIONAL_PLUGINS__` line")
+    check_contains(errors, instructions, "Do not leave `__OPTIONAL_PLUGINS__`")
+    for plugin in ["rubocop-minitest", "rubocop-rspec_rails", "rubocop-factory_bot"]:
+        check_contains(errors, instructions, f"`{plugin}`")
+    check_contains(errors, instructions, "rubocop-rails-omakase")
+    check_contains(errors, instructions, "### 5. Add the `ruby-lint` hook")
     check_contains(errors, instructions, "If `.rubocop.yml` already exists")
     check_contains(errors, instructions, "ask the user before changing")
     check_contains(errors, instructions, "Do NOT duplicate plugin")
@@ -602,6 +738,29 @@ def check_rails_ci_skill(errors: list[str]) -> None:
     check_contains(errors, instructions, "Do not replace the workflow")
     check_contains(errors, instructions, "wholesale")
     check_contains(errors, instructions, "merge/update it in place")
+    check_contains(errors, template, "persist-credentials: false")
+    check_contains(errors, template, "timeout-minutes:")
+    for placeholder in ["SCAN_STEPS", "LINT_STEPS", "TEST_SERVICES", "TEST_STEPS"]:
+        check_contains(errors, template, f"# __{placeholder}__")
+        check_contains(errors, instructions, f"`# __{placeholder}__`")
+    check_contains(errors, instructions, "This component owns every step")
+    check_contains(errors, instructions, "Do NOT duplicate a step")
+    for command in [
+        "bundle exec bundler-audit check --update",
+        "bundle exec erb_lint --config .erb_lint.yml --lint-all",
+        "bundle exec i18n-tasks health",
+        "bundle exec srb tc",
+        "bundle exec database_consistency",
+        "bin/rails db:test:prepare",
+        "bin/rails test:all",
+    ]:
+        check_contains(errors, instructions, f"`{command}`")
+    check_not_regex(errors, instructions, r"image: postgres:\d")
+    check_contains(errors, instructions, "never `latest`")
+    for reference in ["erb", "i18n", "security", "db-safety", "testing"]:
+        path = f"{RAILS_PROJECT}/references/{reference}.md"
+        check_contains(errors, path, "owned by the `ci` component")
+        check_not_contains(errors, path, "Add to CI")
 
 
 def check_component_skill(
@@ -673,10 +832,90 @@ def check_rails_project_skill(errors: list[str]) -> None:
     check_contains(errors, instructions, "/setup-repository-baseline")
     check_contains(errors, instructions, "/setup-local-quality-loop")
     check_contains(errors, instructions, "/setup-github-guardrails")
+    check_contains(errors, instructions, "`/setup-ruby-lint components=sorbet`")
+    check_contains(errors, instructions, "If the\nname is `sorbet`")
+    check_contains(errors, instructions, "No other component edits the workflow")
+    check_not_contains(errors, instructions, "`ruby-lint` hook in `flake.nix`")
+    check_not_contains(errors, instructions, "This skill")
+    if (ROOT / RAILS_PROJECT / "references/sorbet.md").exists():
+        errors.append(f"{RAILS_PROJECT}/references/sorbet.md: owned by {RUBY_LINT}")
 
 
 def check_replaced_rails_skills(errors: list[str]) -> None:
     check_replaced_skills(errors, RAILS_PROJECT, REPLACED_RAILS_SKILLS)
+
+
+def check_typescript_quality_gates(errors: list[str]) -> None:
+    gates = f"{TS_QUALITY}/references/gates.md"
+    typecheck = f"{TS_QUALITY}/references/typecheck.md"
+    rule = "config/claudius/rules/linter-policy-javascript-typescript.md"
+
+    check_contains(errors, f"{TS_QUALITY}/instructions.md", "(references/gates.md)")
+    for needle in [
+        "package-lock.json",
+        "pnpm-lock.yaml",
+        "yarn.lock",
+        "bun.lock",
+        "`packageManager` field",
+        "`__PM_RUN__`",
+        "Fail closed",
+        "always_run: true",
+    ]:
+        check_contains(errors, gates, needle)
+
+    hard_coded_manager = re.compile(
+        r"\b(?:npm|pnpm|yarn|bun) (?:run|add|install|exec|ci)\b|\bnpx\b",
+    )
+    for component in TS_QUALITY_COMPONENTS:
+        reference = f"{TS_QUALITY}/references/{component}.md"
+        check_contains(errors, reference, "(gates.md)")
+        match = hard_coded_manager.search(read(reference))
+        if match:
+            errors.append(
+                f"{reference}: hard-codes a package manager: {match.group(0)}",
+            )
+
+    for needle in ["tsc -b --noEmit", "`noCheck`", "--listFilesOnly", "TS5112"]:
+        check_contains(errors, typecheck, needle)
+    check_contains(errors, f"{TS_QUALITY}/references/biome.md", "--error-on-warnings")
+    check_contains(errors, f"{TS_QUALITY}/references/eslint.md", "--max-warnings 0")
+    check_contains(errors, f"{TS_QUALITY}/references/eslint.md", "projectService: true")
+
+    check_contains(errors, rule, "`/setup-typescript-quality` skill")
+    check_contains(errors, rule, "tsc -b --noEmit")
+    check_contains(errors, rule, '"preset": "recommended"')
+    check_uses_are_sha_pinned(errors, rule)
+    for stale in ["--apply", ".eslintrc.js", "husky + lint-staged", "next lint"]:
+        check_not_contains(errors, rule, stale)
+
+
+def check_typescript_quality_templates(errors: list[str]) -> None:
+    biome_template = f"{TS_QUALITY}/assets/biome/biome.json.template"
+
+    check_contains(errors, biome_template, '"preset": "recommended"')
+    check_not_contains(errors, biome_template, '"recommended":')
+    check_not_contains(errors, biome_template, '"warn"')
+    for component, script in [
+        ("typecheck", "typecheck"),
+        ("biome", "lint"),
+        ("stylelint", "lint:css"),
+    ]:
+        for name in ["hooks.nix.template", "pre-commit-hooks.yaml.template"]:
+            hook = f"{TS_QUALITY}/assets/{component}/{name}"
+            check_contains(errors, hook, f"__PM_RUN__ {script}")
+    for hook_path in sorted((ROOT / TS_QUALITY / "assets").glob("*/*hooks*")):
+        hook = str(hook_path.relative_to(ROOT))
+        for forbidden in [
+            "--write",
+            "--fix",
+            "--no-errors-on-unmatched",
+            "--allow-empty-input",
+            "files:",
+        ]:
+            check_not_contains(errors, hook, forbidden)
+        if hook.endswith(".yaml.template"):
+            check_contains(errors, hook, "pass_filenames: false")
+            check_contains(errors, hook, "always_run: true")
 
 
 def check_typescript_quality_skill(errors: list[str]) -> None:
@@ -687,15 +926,22 @@ def check_typescript_quality_skill(errors: list[str]) -> None:
     check_component_skill(errors, TS_QUALITY, TS_QUALITY_COMPONENTS)
     check_contains(errors, skill, "allow-implicit-invocation: false")
     check_contains(errors, instructions, "`pandacss` must run last")
-    check_contains(errors, instructions, "`eslint` runs first")
-    check_contains(errors, instructions, "### 2. Check overlaps and conflicts")
+    check_contains(errors, instructions, "`typecheck` runs first")
+    check_contains(
+        errors,
+        instructions,
+        "### 2. Assign one owner per responsibility",
+    )
     check_contains(errors, instructions, "do not set up both for one surface")
+    check_contains(errors, instructions, "`css.linter.enabled: false`")
     check_contains(errors, instructions, "Do NOT remove anything")
     check_contains(
         errors,
         instructions,
         "`/setup-local-quality-loop components=git-hooks`",
     )
+    check_typescript_quality_gates(errors)
+    check_typescript_quality_templates(errors)
     for name in TS_QUALITY_ESLINT_REFERENCES:
         check_contains(errors, eslint, f"(eslint/{name})")
         if not (ROOT / TS_QUALITY / "references/eslint" / name).is_file():
@@ -725,6 +971,9 @@ def check_rails_testing_skill(errors: list[str]) -> None:
     check_contains(errors, instructions, "do not add a duplicate block")
     check_contains(errors, instructions, "If `.gitignore` exists")
     check_contains(errors, instructions, "ask the user before appending")
+    template = f"{RAILS_PROJECT}/assets/testing/test_helper.rb.template"
+    for path in [instructions, template, "config/claudius/rules/linter-policy-ruby.md"]:
+        check_contains(errors, path, "minimum_coverage line: 90, branch: 85")
     check_not_contains(
         errors,
         instructions,
@@ -770,25 +1019,24 @@ def check_i18n_lint_skill(errors: list[str]) -> None:
         "Do not append duplicate rule blocks",
     )
     check_contains(errors, instructions, "If `config/i18n-tasks.yml` already exists")
-    check_contains(errors, instructions, "If `.github/workflows/ci.yml` exists")
     check_contains(errors, instructions, "ask the user before")
     check_contains(errors, instructions, "Do NOT duplicate")
-    check_contains(errors, instructions, "i18n-tasks missing")
-    check_contains_normalized(errors, instructions, "Preserve the existing workflow")
+    check_contains(errors, instructions, "bundle exec i18n-tasks health")
+    check_not_contains(errors, template, "adapter: file\n")
+    check_not_contains(errors, instructions, "--format terminal")
 
 
 def check_stylelint_skill(errors: list[str]) -> None:
     instructions = f"{TS_QUALITY}/references/stylelint.md"
     template = f"{TS_QUALITY}/assets/stylelint/stylelintrc.yml.template"
 
-    check_contains(errors, instructions, "Do not switch package managers")
-    check_contains(errors, instructions, "npm run lint:css")
-    check_contains(errors, instructions, "pnpm lint:css")
-    check_contains(errors, instructions, "yarn lint:css")
-    check_contains(errors, instructions, "bun run lint:css")
+    check_contains(errors, instructions, "run: <pm-run> lint:css")
+    check_contains(errors, instructions, '"<stylesheet-glob>\\" --max-warnings=0')
+    check_not_contains(errors, instructions, "app/assets/stylesheets/**/*.{css,scss}'")
+    check_contains(errors, instructions, "`css.linter.enabled: false`")
     check_contains(errors, instructions, "If a Stylelint config already exists")
     check_contains(errors, instructions, "Do not overwrite existing scripts")
-    check_contains(errors, instructions, "If `.github/workflows/ci.yml` exists")
+    check_contains(errors, instructions, "`.github/workflows/ci.yml` exists")
     check_contains(errors, instructions, "ask the user before")
     check_contains(errors, instructions, "Do NOT duplicate")
     check_contains_normalized(errors, instructions, "Preserve the existing workflow")
@@ -799,24 +1047,32 @@ def check_stylelint_skill(errors: list[str]) -> None:
     check_contains(errors, template, "scss/load-no-partial-leading-underscore")
     check_not_contains(errors, template, "expandShorthandProperties")
     check_not_contains(errors, template, "scss/at-import-no-partial-leading-underscore")
+    check_contains(errors, template, "reportNeedlessDisables: true")
+    check_contains(errors, template, "reportDescriptionlessDisables: true")
 
 
 def check_rails_db_safety_skill(errors: list[str]) -> None:
     template = f"{RAILS_PROJECT}/assets/db-safety/strong_migrations.rb.template"
     instructions = f"{RAILS_PROJECT}/references/db-safety.md"
 
-    if "__PG_VERSION__" in read(template):
-        check_contains(errors, instructions, "__PG_VERSION__")
-        check_contains(errors, instructions, "PostgreSQL major version")
-        check_contains(errors, instructions, "config/database.yml")
-        check_contains(errors, instructions, "Docker Compose")
-        check_contains(errors, instructions, "Do not leave the `__PG_VERSION__`")
-        check_contains(errors, instructions, "If the initializer already exists")
-        check_contains(
-            errors,
-            instructions,
-            "If `.database_consistency.yml` already exists",
-        )
+    config = f"{RAILS_PROJECT}/assets/db-safety/database_consistency.yml.template"
+
+    check_contains(errors, template, "StrongMigrations.target_version = __DB_VERSION__")
+    check_contains(errors, template, "StrongMigrations.start_after = __START_AFTER__")
+    check_not_contains(errors, template, "target_postgresql_version")
+    check_contains(errors, config, "DatabaseConsistencyCheckers:")
+    check_not_regex(errors, config, r"(?m)^enabled:")
+    check_contains(errors, instructions, "`__DB_VERSION__`")
+    check_contains(errors, instructions, "`__START_AFTER__`")
+    check_contains(errors, instructions, "config/database.yml")
+    check_contains(errors, instructions, "Docker Compose")
+    check_contains(errors, instructions, "Do not leave a placeholder in Ruby code")
+    check_contains(errors, instructions, "If the initializer already exists")
+    check_contains(
+        errors,
+        instructions,
+        "If `.database_consistency.yml` already exists",
+    )
 
 
 def check_tofu_project_skill(errors: list[str]) -> None:
@@ -829,7 +1085,11 @@ def check_tofu_project_skill(errors: list[str]) -> None:
     check_component_skill(errors, TOFU_PROJECT, TOFU_PROJECT_COMPONENTS)
     check_contains(errors, skill, "allow-implicit-invocation: false")
     check_contains(errors, skill, "comma-separated commitlint scopes")
-    check_contains(errors, skill, "engine=tofu vars_file=tftpl.vars.json")
+    check_contains(errors, skill, "[vars_file=tftpl.vars.json]")
+    check_not_contains(errors, skill, "engine=")
+    check_not_contains(errors, skill, "tfsec")
+    check_contains(errors, instructions, "If `flake.nix` does not exist, stop")
+    check_contains(errors, instructions, "### Run mode")
     check_contains(errors, instructions, "never a\ncomponent list")
     check_contains(errors, instructions, "component-only run")
     check_contains(errors, instructions, "`lint`, `security`: propose these by default")
@@ -850,6 +1110,16 @@ def check_tofu_project_skill(errors: list[str]) -> None:
     required = after_completion.split("Also mention these optional", 1)[0]
 
     check_contains(errors, instructions, "required config files")
+    errors.extend(
+        f"{instructions}: {needle} is not listed as a required config"
+        for needle in (
+            ".editorconfig",
+            ".tflint.hcl",
+            ".tofu-root-modules",
+            "tftpl.vars.json",
+        )
+        if needle not in required
+    )
     check_contains(errors, instructions, "optional override files")
     check_contains(errors, instructions, "markdownlint uses defaults")
     check_contains(errors, instructions, "typos uses defaults")
@@ -881,7 +1151,21 @@ def check_iac_structure_skill(errors: list[str]) -> None:
     check_contains(errors, instructions, "never a component list")
     check_contains(errors, instructions, "`multicloud` runs first")
     check_contains(errors, instructions, "/setup-tofu-project")
+    check_contains(errors, instructions, "`.tofu-root-modules`")
     check_contains(errors, multicloud, "without the\n`components=...` token")
+    for component in IAC_STRUCTURE_COMPONENTS:
+        reference = f"{IAC_STRUCTURE}/references/{component}.md"
+        check_contains(errors, reference, f"# `{component}` component")
+        check_contains(errors, reference, "`/setup-tofu-project`")
+        check_contains(errors, reference, "`.tofu-root-modules`")
+        check_contains(errors, reference, "init -backend=false -lockfile=readonly")
+        check_not_regex(
+            errors,
+            reference,
+            r"init -backend=false(?! -lockfile=readonly)",
+        )
+        check_not_contains(errors, reference, "Use this skill when")
+        check_not_contains(errors, reference, ".agents/products")
 
 
 def check_replaced_iac_structure_skills(errors: list[str]) -> None:
@@ -895,16 +1179,55 @@ def check_local_quality_loop_skill(errors: list[str]) -> None:
 
     check_component_skill(errors, LOCAL_LOOP, LOCAL_LOOP_COMPONENTS)
     check_contains(errors, skill, "allow-implicit-invocation: false")
-    check_contains(errors, skill, "[rails-monorepo|tofu-infra|polyglot-oss]")
+    check_contains(errors, skill, "<rails-monorepo|tofu-infra|polyglot-oss> |")
     check_contains(errors, skill, "comma-separated commitlint scopes")
     check_contains(errors, instructions, "never a\ncomponent list")
     check_contains(errors, instructions, "component-only run")
     check_contains(errors, instructions, "profile run")
     check_contains(errors, instructions, "`git-hooks` runs first")
-    check_contains(errors, instructions, "do not ask which ones to set up")
+    check_contains(errors, instructions, "propose all five components")
+    check_contains(errors, instructions, "`git-hooks` cannot be dropped")
     check_contains(errors, instructions, "`/setup-nix-flake components=lint`")
     check_contains(errors, instructions, "`/setup-nix-flake components=ci-lint`")
-    check_contains(errors, instructions, "expects a Nix-flake project")
+    # The skill has one backend and checks its preconditions before any step.
+    check_contains(errors, instructions, "This skill is the git-hooks.nix path.")
+    content = read(instructions)
+    if "## Preflight" not in content or content.index("## Preflight") > content.index(
+        "## Steps",
+    ):
+        errors.append(f"{instructions}: Preflight must come before Steps")
+    check_contains(errors, instructions, "git config --get core.hooksPath")
+    check_contains(errors, instructions, "is\nthe only writer of the lint workflow")
+    check_contains(errors, instructions, "Never report a check as passed")
+    check_not_contains(errors, instructions, "This skill replaces")
+
+    shell_hooks = f"{LOCAL_LOOP}/assets/shell/hooks.nix.template"
+    shell = f"{LOCAL_LOOP}/references/shell.md"
+    # The built-in shfmt hook runs `shfmt -w -l`; the gate must only check.
+    check_contains(errors, shell_hooks, "/bin/shfmt -d -i 2")
+    check_not_regex(errors, shell_hooks, r"/bin/shfmt[^\n]*\s-w\b")
+    check_contains(errors, shell, "Never put `-w` into a hook or a CI step.")
+    check_contains(errors, shell, "ignores EditorConfig files")
+
+    secrets_hooks = f"{LOCAL_LOOP}/assets/secrets/hooks.nix.template"
+    secrets_ci = f"{LOCAL_LOOP}/assets/secrets/ci-steps.yml.template"
+    secrets = f"{LOCAL_LOOP}/references/secrets.md"
+    # One scanner: staged changes in the hook, the full history in CI.
+    check_contains(errors, secrets_hooks, "gitleaks.enable = true;")
+    for needle in (
+        "gitleaks-full-scan",
+        "ripsecrets",
+        "detect-aws-credentials",
+        "detect-private-keys",
+        "protect --staged",
+        "detect --source",
+    ):
+        check_not_contains(errors, secrets_hooks, needle)
+    check_contains(errors, secrets_ci, "gitleaks git --redact")
+    check_contains(errors, secrets_ci, "git rev-parse --is-shallow-repository")
+    check_max_line_length(errors, secrets_ci, 120)
+    check_contains(errors, secrets, "does not edit workflows")
+
     check_contains(errors, commitlint, "without the profile name")
     check_contains(errors, commitlint, "(commitlint/scope-taxonomy.md)")
     check_not_contains(errors, commitlint, "](references/")
@@ -937,6 +1260,34 @@ def check_nix_flake_skill(errors: list[str]) -> None:
         "`/setup-local-quality-loop components=git-hooks`",
     )
     check_contains(errors, ci_lint, "`assets/commitlint/ci-steps.yml.template`")
+    check_not_contains(errors, instructions, "mentally")
+    check_not_contains(errors, instructions, "This skill replaces")
+    check_contains(errors, instructions, "Never report a check as passed")
+
+    flake = f"{NIX_FLAKE}/assets/flake.nix.template"
+    # `eachDefaultSystem` includes x86_64-darwin, which current nixpkgs and
+    # git-hooks.nix do not support.
+    check_contains(errors, flake, "flake-utils.lib.eachSystem supportedSystems")
+    check_not_contains(errors, flake, "eachDefaultSystem")
+    check_not_contains(errors, flake, "x86_64-darwin")
+    check_contains(errors, flake, "github:NixOS/nixpkgs/nixpkgs-unstable")
+    check_contains(errors, instructions, "Do not use `eachDefaultSystem`.")
+    check_contains(
+        errors,
+        f"{NIX_FLAKE}/assets/envrc.template",
+        "# shellcheck shell=bash",
+    )
+
+    lint_hooks = f"{NIX_FLAKE}/assets/lint/hooks.nix.template"
+    lint = f"{NIX_FLAKE}/references/lint.md"
+    # The built-in nixfmt hook rewrites files unless `--check` is passed.
+    check_contains(errors, lint_hooks, 'args = [ "--check" ];')
+    check_contains(errors, lint_hooks, "package = pkgs.nixfmt;")
+    # These deadnix settings switch checks off.
+    for setting in ("noLambdaArg", "noLambdaPatternNames", "noUnderscore"):
+        check_not_contains(errors, lint_hooks, setting)
+    check_contains(errors, lint, "each switch a\n  check off")
+    check_not_contains(errors, lint_hooks, "nixfmt-rfc-style")
     errors.extend(
         f"{NIX_FLAKE}/assets/{name}: missing asset"
         for name in ["flake.nix.template", "envrc.template"]
@@ -979,8 +1330,32 @@ def check_just_lint_skill(errors: list[str]) -> None:
     instructions = f"{JUST}/references/lint.md"
     hooks = f"{JUST}/assets/lint/hooks.nix.template"
 
-    check_contains(errors, hooks, 'mkHook "just-evaluate" "just --evaluate"')
-    check_not_contains(errors, hooks, "just --evaluate --justfile")
+    recipes = f"{JUST}/assets/lint/recipes.just.template"
+    pre_commit = f"{JUST}/assets/lint/pre-commit-hooks.yaml.template"
+
+    check_contains(
+        errors,
+        hooks,
+        'mkHook "just-evaluate" "${pkgs.just}/bin/just meta-evaluate"',
+    )
+    check_contains(
+        errors,
+        hooks,
+        'mkHook "just-fmt-check" "${pkgs.just}/bin/just meta-check"',
+    )
+    check_contains(errors, pre_commit, "entry: just meta-check")
+    check_contains(errors, pre_commit, "entry: just meta-evaluate")
+    # A root-only `just --fmt --check` passes while a module is unformatted.
+    check_contains(errors, recipes, "git ls-files -z -- justfile")
+    check_contains(errors, recipes, "no tracked justfile found")
+    check_contains(errors, recipes, "--summary")
+    for path in (hooks, pre_commit, recipes, instructions):
+        check_not_contains(errors, path, "--fmt --check --unstable")
+        check_not_contains(errors, path, "--fmt --unstable")
+    for path in (hooks, pre_commit, recipes):
+        check_not_contains(errors, path, "--evaluate")
+    check_not_contains(errors, instructions, "As of 20")
+    check_not_contains(errors, instructions, "abandoned")
     check_contains(errors, instructions, "ask the user before changing")
     check_contains(
         errors,
@@ -1023,8 +1398,13 @@ def check_google_workspace_iac_skill(errors: list[str]) -> None:
         "AWS IAM Identity Center",
         "Do not let a Google Workspace state mutate AWS account assignments directly.",
         "Do not run an apply until the user has reviewed",
+        "## Provider Selection",
+        "`hashicorp/google`",
+        "Archived by its publisher",
+        "`providers.tf`",
     ]:
         check_contains(errors, instructions, needle)
+    check_not_contains(errors, instructions, "`provider.tf`")
 
 
 def check_multicloud_iac_structure_skill(errors: list[str]) -> None:
@@ -1044,6 +1424,9 @@ def check_multicloud_iac_structure_skill(errors: list[str]) -> None:
         instructions,
         "Create `stacks/aws`, `stacks/azure`, `stacks/gcp`",
     )
+    check_contains(errors, instructions, "Terragrunt is an option, not a requirement")
+    check_contains(errors, instructions, "google-workspace/")
+    check_not_contains(errors, instructions, "component quality skills")
 
 
 def check_typed_eslint_profile_selection(errors: list[str]) -> None:
@@ -1288,12 +1671,64 @@ def check_git_hooks_skill(errors: list[str]) -> None:
     check_contains_normalized(errors, instructions, "report the proposed rename")
     check_contains_normalized(errors, instructions, "ask the user before changing it")
     check_contains(errors, instructions, "update all references consistently")
+    check_not_contains(errors, instructions, "mentally")
+    # `language` defaults to the value the hook runner expects.
+    check_not_contains(errors, instructions, 'language = "system"')
+    check_contains(errors, instructions, "pass_filenames = false;")
+    check_contains(errors, instructions, "Add `/.pre-commit-config.yaml` to")
+    check_contains(errors, instructions, "`flake.lock` is the pin")
+    check_contains(errors, instructions, "`nix flake update git-hooks`")
+    check_contains(errors, instructions, "`checks.<system>.pre-commit-check`")
 
 
 def check_ruby_lint_skill(errors: list[str]) -> None:
-    template = "config/claudius/skills/setup-ruby-lint/assets/rubocop.yml.template"
-    instructions = "config/claudius/skills/setup-ruby-lint/instructions.md"
+    template = f"{RUBY_LINT}/assets/rubocop/rubocop.yml.template"
+    rails_template = f"{RAILS_PROJECT}/assets/rubocop/rubocop.yml.template"
+    instructions = f"{RUBY_LINT}/references/rubocop.md"
+    sorbet = f"{RUBY_LINT}/references/sorbet.md"
+    rule = "config/claudius/rules/linter-policy-ruby.md"
 
+    check_component_skill(errors, RUBY_LINT, RUBY_LINT_COMPONENTS)
+    skill = f"{RUBY_LINT}/skill.yaml"
+    check_contains(errors, skill, "allow-implicit-invocation: false")
+    check_not_contains(errors, f"{RUBY_LINT}/instructions.md", "This skill")
+    check_contains(errors, template, "plugins:")
+    check_not_contains(errors, template, "require:")
+    rails_lines = set(read(rails_template).splitlines())
+    shared = [
+        line
+        for line in read(template).splitlines()
+        if line.strip() and "gemspec" not in line
+    ]
+    errors.extend(
+        f"{rails_template}: missing shared RuboCop line: {line!r}"
+        for line in shared
+        if line not in rails_lines
+    )
+    for hook in ["hooks.nix.template", "pre-commit-hooks.yaml.template"]:
+        path = f"{RUBY_LINT}/assets/rubocop/{hook}"
+        check_contains(errors, path, "bundle exec rubocop --format quiet")
+        check_not_regex(errors, path, r"rubocop .*(-a\b|-A\b|--autocorrect)")
+        check_not_contains(errors, path, "pass_filenames: true")
+        sorbet_hook = f"{RUBY_LINT}/assets/sorbet/{hook}"
+        check_contains(errors, sorbet_hook, "bundle exec srb tc")
+    check_contains(errors, sorbet, "Sorbet/TrueSigil:")
+    check_contains(errors, sorbet, "Do not write `sorbet/config`")
+    check_contains(errors, sorbet, "bundle exec tapioca init")
+    check_not_contains(errors, sorbet, "--dir app\n--dir lib")
+    for path in [instructions, rule]:
+        check_contains(errors, path, "RuboCop 1.72")
+        check_contains(errors, path, "--force-exclusion")
+    for needle in [
+        "/setup-ruby-lint",
+        "/setup-rails-project",
+        "(OPTIONAL - one per project)",
+        "Sorbet/TrueSigil:",
+        "bundle exec bundler-audit check --update",
+    ]:
+        check_contains(errors, rule, needle)
+    check_not_contains(errors, rule, "Sorbet** (REQUIRED")
+    check_not_contains(errors, rule, "\nrequire:\n")
     check_contains(errors, template, "  # __OPTIONAL_PLUGINS__")
     check_not_contains(errors, template, "\n__OPTIONAL_PLUGINS__")
     check_contains(errors, instructions, "the full `  # __OPTIONAL_PLUGINS__` line")
@@ -1428,10 +1863,14 @@ def check_added_toolchain_lint_skills(errors: list[str]) -> None:
             "TODO(user)",
         ],
         "setup-rust-lint": [
-            "cargo deny check",
+            "cargo deny --locked check",
             "no-std-check.sh",
             "crate-deps-check.py",
             "does not qualify a toolchain",
+            "workspace-lints-check.py",
+            "cargo-fmt-check.sh",
+            "--all-features --locked -- -D warnings",
+            "The only flag the gate adds is `-D warnings`",
         ],
         "setup-lean-lint": [
             "lake build --wfail",
@@ -1481,15 +1920,15 @@ def check_existing_file_merge_policy_details(errors: list[str]) -> None:
     expectations = {
         f"{LOCAL_LOOP}/references/commitlint.md": [
             "If the script already exists",
-            "Merge the missing merge-base behavior",
+            "Merge the missing range detection",
         ],
         f"{RAILS_PROJECT}/references/erb.md": [
-            "If `.erb-lint.yml` already exists",
+            "If `.erb_lint.yml` already exists",
+            "If only `.erb-lint.yml` exists",
             "If the initializer already exists",
-            "If `.github/workflows/ci.yml` exists",
             "ask the user before",
             "Do NOT duplicate",
-            "Preserve the existing workflow",
+            "bundle exec erb_lint --config .erb_lint.yml --lint-all",
         ],
         "config/claudius/skills/setup-haskell-lint/instructions.md": [
             "If the script already exists",
@@ -1500,7 +1939,7 @@ def check_existing_file_merge_policy_details(errors: list[str]) -> None:
             "Merge missing Lean quality checks",
         ],
         f"{LOCAL_LOOP}/references/secrets.md": [
-            "include exactly one `--config .gitleaks.toml`",
+            "Do NOT add a `--config` flag",
             "ask the user before changing it",
         ],
         "config/claudius/skills/setup-sql-lint/instructions.md": [
@@ -1518,19 +1957,19 @@ def check_existing_file_merge_policy_details(errors: list[str]) -> None:
         f"{RAILS_PROJECT}/references/capybara.md": [
             "If `.rubocop.yml` exists",
             "ask the user before changing it",
-            "preserve the current values",
+            "`Capybara/RSpec/NegationMatcher`",
         ],
         f"{NIX_FLAKE}/references/ci-lint.md": [
             "check whether equivalent commitlint or PR-title",
             "Do NOT duplicate them",
             "replacing or rewriting those steps",
         ],
-        f"{RAILS_PROJECT}/references/sorbet.md": [
+        f"{RUBY_LINT}/references/sorbet.md": [
             "If `.rubocop.yml` exists",
             "ask the user before changing it",
             "existing plugin order",
         ],
-        "config/claudius/skills/setup-ruby-lint/instructions.md": [
+        f"{RUBY_LINT}/references/rubocop.md": [
             "If `.rubocop.yml` already exists",
             "ask the user before changing",
             "Do NOT duplicate plugin",
@@ -1540,10 +1979,10 @@ def check_existing_file_merge_policy_details(errors: list[str]) -> None:
     for relative_path, needles in expectations.items():
         for needle in needles:
             check_contains(errors, relative_path, needle)
-    check_contains_normalized(
+    check_not_regex(
         errors,
         f"{RAILS_PROJECT}/references/capybara.md",
-        "Do not append duplicate rule blocks",
+        r"(?m)^Capybara/[A-Za-z]+:$",
     )
 
 

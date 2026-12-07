@@ -1,13 +1,14 @@
 version: 1
 name: setup-tofu-project
 description: >-
-  One-command setup for a new OpenTofu IaC project with full linting, security
-  scanning, CI, and commit message enforcement. Orchestrates multiple setup
-  skills and applies its own opt-in components: OpenTofu/Terraform lint and
-  format hooks (tofu fmt, hclfmt, tflint, backend-free tofu validate) with
-  provider locks and bounded provider constraints, templatefile rendering
-  checks for .tftpl files, and IaC security scanning hooks (tfsec, trivy). Use
-  when setting up an OpenTofu project or adding one of these gates.
+  Set up the quality gates of an OpenTofu infrastructure repository. A full run
+  applies the shared setup skills (git hooks, Nix lint, shell lint, file
+  hygiene, secret detection, commitlint, CI lint workflow, GitHub guardrails)
+  together with opt-in OpenTofu components: check-only format, lint, and
+  validate hooks (tofu fmt, hclfmt, tflint, backend-free tofu validate with
+  read-only provider locks), a templatefile rendering check for .tftpl files,
+  and Trivy misconfiguration scanning with reasoned ignores. Use when setting
+  up an OpenTofu project or adding one of these gates.
 targets:
   claude-code:
     invocation: manual
@@ -15,6 +16,6 @@ targets:
       [components=lint,tftpl,security]
       [optional: comma-separated commitlint scopes, e.g.
       "ci,deps,docs,envs,modules,nix,scripts,security,tooling"]
-      [engine=tofu vars_file=tftpl.vars.json console_dir=.]
+      [vars_file=tftpl.vars.json]
   codex:
     allow-implicit-invocation: false

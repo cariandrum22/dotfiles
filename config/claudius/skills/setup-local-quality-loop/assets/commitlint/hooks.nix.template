@@ -1,0 +1,18 @@
+commitlint =
+  mkHookWithStages "commitlint"
+    "${pkgs.commitlint}/bin/commitlint --config commitlint.config.cjs --edit"
+    [ "commit-msg" ]
+  // {
+    package = pkgs.commitlint;
+    # The commit-msg stage passes the message file, which `--edit` reads.
+    pass_filenames = true;
+  };
+commitlint-pre-push =
+  mkHookWithStages "commitlint-pre-push"
+    "${pkgs.bash}/bin/bash scripts/commitlint-pre-push.sh ${pkgs.commitlint}/bin/commitlint"
+    [ "pre-push" ]
+  // {
+    package = pkgs.commitlint;
+    # Run even when the pushed commits change no files.
+    always_run = true;
+  };

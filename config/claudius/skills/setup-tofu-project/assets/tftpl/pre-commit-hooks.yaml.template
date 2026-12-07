@@ -1,8 +1,8 @@
 - repo: local
   hooks:
     - id: tftpl-validate
-      name: tftpl validate
+      name: tftpl-validate
       entry: ./scripts/tftpl-validate.sh
       language: system
-      files: \.tftpl$
-      pass_filenames: true
+      files: \.tftpl$|(^|/)tftpl\.vars\.json$|\.tftpl\.vars\.json$|^scripts/tftpl-validate\.sh$
+      pass_filenames: false

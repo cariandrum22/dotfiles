@@ -1,0 +1,36 @@
+# Merge these tables into the root Cargo.toml, then add
+#
+#   [lints]
+#   workspace = true
+#
+# to the Cargo.toml of every workspace member (for a single-package project,
+# to the same root Cargo.toml). scripts/workspace-lints-check.py fails when a
+# member does not inherit.
+#
+# Levels stay at "warn" here so that editors and plain `cargo clippy` show them
+# without stopping work in progress. The gate adds `-- -D warnings`, which
+# turns every warning into an error.
+
+[workspace.lints.rust]
+# "forbid" cannot be overridden by an `#[allow]` further down. Use "deny" when
+# a member crate needs `unsafe`; see the lint reference of the skill.
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+# Lint groups need a lower priority than single lints, otherwise the single
+# lints below cannot override them (clippy::lint_groups_priority).
+pedantic = { level = "warn", priority = -1 }
+cargo = { level = "warn", priority = -1 }
+# Duplicate versions and wildcard requirements are owned by cargo-deny
+# (`[bans]` in deny.toml), which checks the whole graph and records a reason
+# for each exception. They are switched off here so that one finding is not
+# reported by two tools.
+multiple_crate_versions = "allow"
+wildcard_dependencies = "allow"
+# Panic paths in non-test code. clippy.toml exempts `#[test]` functions and
+# `#[cfg(test)]` modules.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"

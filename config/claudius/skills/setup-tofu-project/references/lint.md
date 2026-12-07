@@ -1,69 +1,143 @@
-# Setup OpenTofu Lint & Format
+# `lint` component: OpenTofu format, lint, and validate
 
-Add OpenTofu/Terraform code quality hooks to the project's `flake.nix`.
+Add check-only OpenTofu code quality hooks to the project's `flake.nix`.
 
 Component `lint` of `/setup-tofu-project`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+the skill's `instructions.md` applies to every step below. The policy behind
+these hooks is `rules/linter-policy-terraform.md`.
 
 ## Prerequisites
 
-- The project must have `git-hooks.nix` integrated in `flake.nix`. If not, tell the user to run `/setup-local-quality-loop components=git-hooks` first.
+- `git-hooks.nix` is integrated in `flake.nix`. If not, stop and tell the user
+  to run `/setup-local-quality-loop components=git-hooks` first.
+- Each root module to validate has a committed `.terraform.lock.hcl`
+  (step 3 explains how to create one).
 
 ## Steps
 
-### 1. Add OpenTofu hooks to `flake.nix`
+### 1. Add the hooks to `flake.nix`
 
-Add the hooks from [hooks.nix.template](../assets/lint/hooks.nix.template) into the `hooks = { ... }` block inside `git-hooks.lib.${system}.run`. Do NOT duplicate hooks that already exist — if a hook already exists, skip it.
+Add the hooks from [hooks.nix.template](../assets/lint/hooks.nix.template) into
+the `hooks = { ... }` block inside `git-hooks.lib.${system}.run`.
 
-Hooks added:
+| Hook id | What it checks |
+|---|---|
+| `tofu-format` | `tofu fmt -check -diff` on `.tf`, `.tofu`, `.tfvars`, `.tftest.hcl`, and `.tofutest.hcl` files. These are all the extensions `tofu fmt` accepts. |
+| `hclfmt` | Every other `.hcl` file parses and matches `hclfmt` output. It never writes. |
+| `tflint` | `tflint --recursive` over the whole repository with the root `.tflint.hcl`. |
+| `tofu-validate-no-backend` | `tofu init -backend=false -lockfile=readonly` and `tofu validate` for every directory in `.tofu-root-modules`. |
+| `terraform-validate` | Disabled. `tofu-validate-no-backend` replaces it. |
 
-- **tofu-format** — Runs `tofu fmt -check -diff` on `.tf` and `.tfvars` files
-- **hclfmt** — Checks `.hcl` formatting by comparing `hclfmt` output against the original file without writing changes
-- **tflint** — Terraform/OpenTofu linter for best practices and errors
-- **tofu-validate-no-backend** — Reads root module directories from `.tofu-root-modules`, requires each root to have `.terraform.lock.hcl`, then runs `tofu init -backend=false -lockfile=readonly` and `tofu validate` for each root module. Runs serially to avoid init conflicts.
-- **terraform-validate** — Explicitly disabled (replaced by tofu-validate-no-backend)
+If a hook with the same id already exists, compare it with the template and
+follow the Existing Configuration Policy. Two cases need a change, not a skip:
 
-### 2. Ensure `pkgs.opentofu` is available
+- `tflint.enable = true;` (the `git-hooks.nix` built-in). Its wrapper runs
+  `tflint --chdir "$(dirname $1)" --filter "$(basename $1)"`, so it lints only
+  the first file that pre-commit passes and ignores the root `.tflint.hcl`.
+  Propose replacing it with the template hook.
+- A `tofu-format` hook whose `files` pattern is `\.(tf|tfvars)$`. Propose the
+  template pattern so that `.tofu` and test files are checked.
 
-The hooks reference `pkgs.opentofu` for tofu-format and tofu-validate-no-backend. Most packages are pulled in via `pre-commit-check.enabledPackages`, but verify that `opentofu` is accessible. If the project already has `opentofu` in its packages, no action needed.
+The hooks get their tools from `pkgs` (`pkgs.opentofu`, `pkgs.tflint`,
+`pkgs.hclfmt`), so `flake.lock` pins every tool version. Do not add a version
+manager or a host-installed binary.
 
-### 3. Declare root modules and check provider reproducibility
+### 2. Create `.tflint.hcl`
+
+If `.tflint.hcl` does not exist at the repository root, create it from
+[tflint.hcl.template](../assets/lint/tflint.hcl.template). The `tflint` hook
+fails when the file is missing.
+
+The template enables the bundled `terraform` ruleset with the `recommended`
+preset, which includes `terraform_required_version`,
+`terraform_required_providers`, `terraform_module_pinned_source`, and
+`terraform_module_version`. It adds the documentation, naming, comment, and
+unused-provider rules. It leaves out `terraform_standard_module_structure`,
+because a stack that splits its code into domain files has no `main.tf`.
+
+Add a provider ruleset for each cloud the repository uses. Do it in one of two
+ways, and do not mix them:
+
+- **Nix (preferred).** nixpkgs packages `tflint-ruleset-aws` and
+  `tflint-ruleset-google`. In the hook, set
+  `tflint = pkgs.tflint.withPlugins (p: [ p.tflint-ruleset-aws ]);` and add
+  `plugin "aws" { enabled = true }` to `.tflint.hcl` with no `version` or
+  `source`. `flake.lock` pins the ruleset and nothing is downloaded.
+- **`tflint --init`.** For a ruleset nixpkgs does not package (for example
+  `azurerm`), declare `version` and `source` in the `plugin` block and run
+  `tflint --init` before the hook, locally and in CI. Pin an exact `version`.
+  `tflint` fails when a declared plugin is not installed, so a missing
+  `--init` cannot pass silently.
+
+`tflint` does not read `.tofu` files. The hook fails when the repository tracks
+any, so that code is not left unlinted. Keep configuration in `.tf` files.
+
+### 3. Declare root modules and lock their providers
 
 For each root module that CI validates or production applies:
 
-- Add the root module directory to `.tofu-root-modules`, one path per line. Use `.` for a single
-  root at the repository root. Blank lines and `#` comments are allowed.
-- Track `.terraform.lock.hcl`.
-- Prefer bounded provider constraints (`~>` or explicit upper bounds) over bare `>=`.
-- Keep OpenTofu itself pinned by the flake/toolchain rather than relying on host state.
-- Verify `TF_DATA_DIR=<temp-dir> tofu init -backend=false -lockfile=readonly && tofu validate` works
-  without cloud credentials or cached local backend state.
+- Add its directory to `.tofu-root-modules`, one path per line. Use `.` for a
+  single root at the repository root. Blank lines and `#` comments are allowed.
+- Set `required_version` in the `terraform` block, with an upper bound.
+- Declare every provider in `required_providers` with a bounded constraint
+  (`~>` or an explicit upper bound), not a bare `>=`.
+- Commit `.terraform.lock.hcl`. Create it once with `tofu init`, then record
+  hashes for every platform that runs the hooks, for example
+  `tofu providers lock -platform=linux_amd64 -platform=darwin_arm64`.
+- Confirm that `tofu init -backend=false -lockfile=readonly && tofu validate`
+  works without cloud credentials.
 
-If a project is new and has no provider lock file yet, initialize it intentionally once and commit the
-lock file before enabling the hook as a required gate. Do not list a root module until its lock file
-is committed.
+Do not list a root module until its lock file is committed. Updating a provider
+is a deliberate change: run `tofu init -upgrade`, review the lock file diff,
+and commit it. Neither a hook nor CI may rewrite the lock file.
 
-Reusable modules should normally be validated through one or more locked root modules that consume
-them. Do not run `tofu init -lockfile=readonly` directly in module-only directories unless they have
-their own committed lock file or a dedicated validation harness.
+Reusable modules are validated through the locked root modules that call them.
+Do not list a module-only directory unless it has its own committed lock file.
 
-If a repository intentionally contains only reusable modules and validates them elsewhere, set
-`TOFU_VALIDATE_ALLOW_NO_LOCKED_ROOTS=1` on the `tofu-validate-no-backend` hook with an inline comment
-explaining the external validation path. Do not use this escape hatch for repositories with root
-modules that should have committed provider locks.
+If a repository holds only reusable modules and validates them elsewhere, set
+`TOFU_VALIDATE_ALLOW_NO_LOCKED_ROOTS=1` on the `tofu-validate-no-backend` hook
+with an inline comment that names the external validation path. Do not use this
+for a repository that has root modules.
+
+### 4. Verify
+
+Run the hooks once and report the result:
+
+```bash
+nix develop -c pre-commit run tofu-format --all-files
+nix develop -c pre-commit run hclfmt --all-files
+nix develop -c pre-commit run tflint --all-files
+nix develop -c pre-commit run tofu-validate-no-backend --all-files
+```
+
+Report existing findings to the user. Do not reformat or fix code as part of
+this component unless the user asks.
+
+## What makes each gate fail
+
+A hook that exits zero has done its work. These cases fail instead of passing
+with nothing checked:
+
+- `tflint`: `.tflint.hcl` is missing, a declared plugin is not installed, the
+  repository tracks `.tofu` files, or it tracks no `.tf` files.
+- `tofu-validate-no-backend`: `.tofu-root-modules` is missing or lists no
+  directory, a listed directory does not exist, has no configuration file
+  (`tofu validate` succeeds on an empty directory), or has no
+  `.terraform.lock.hcl`, or the lock file does not match the configuration
+  (`-lockfile=readonly`).
+- `hclfmt`: a file does not parse. Without `-check`, `hclfmt` exits zero and
+  echoes such a file unchanged.
 
 ## Important Notes
 
-- Do NOT remove or modify any existing hooks.
-- The `tofu-validate-no-backend` hook uses `pass_filenames = false` so module-only changes still
-  validate the repository's locked root modules instead of trying to initialize reusable module
-  directories directly.
-- The hook fails when `.tf` files exist but `.tofu-root-modules` is missing, unless
-  `TOFU_VALIDATE_ALLOW_NO_LOCKED_ROOTS=1` is explicitly set for a module-only repository.
-- The hook fails when a directory listed in `.tofu-root-modules` is missing or lacks
-  `.terraform.lock.hcl`.
-- The `tofu-validate-no-backend` hook uses `require_serial = true` because `tofu init` can conflict when run in parallel across directories.
-- The hook sets `AWS_EC2_METADATA_DISABLED=true` and uses temporary `TF_CLI_CONFIG_FILE` and
-  `TF_DATA_DIR` values to avoid interference from real backends or cached local `.terraform` state
-  during validation.
-- Formatting and validation hooks should be check-only gates. They may create local `.terraform` working data, but must not rewrite source files or provider locks during CI.
+- All four hooks are check-only. The developer runs `tofu fmt -recursive` and
+  `hclfmt -w` to fix formatting. A hook or CI job never does.
+- `tofu validate` needs the providers, so `tofu-validate-no-backend` downloads
+  them on each run and needs network access. It uses a temporary `TF_DATA_DIR`
+  and an empty `TF_CLI_CONFIG_FILE`, so it never reads a real backend, cached
+  `.terraform` state, or host credentials. Set `TF_PLUGIN_CACHE_DIR` to reuse
+  downloads.
+- `tflint` and `tofu-validate-no-backend` use `pass_filenames = false`, so a
+  change in a module still checks the root modules that call it.
+- For Terraform instead of OpenTofu, see the "Terraform" section of
+  `rules/linter-policy-terraform.md`.

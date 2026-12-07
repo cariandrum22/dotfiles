@@ -1,4 +1,4 @@
-# cargo-deny configuration. Gate command: `cargo deny check`
+# cargo-deny configuration. Gate command: `cargo deny --locked check`
 # Reference: https://embarkstudios.github.io/cargo-deny/checks/cfg.html
 # Key names follow the cargo-deny 0.22 documentation. Re-check them against the
 # reference after a cargo-deny upgrade; removed keys are reported as errors.
@@ -19,6 +19,9 @@ unsound = "all"
 ignore = []
 
 [bans]
+# This table owns duplicate versions and wildcard requirements. The matching
+# Clippy lints (multiple_crate_versions, wildcard_dependencies) are switched
+# off in `[workspace.lints.clippy]` so that they are reported once.
 multiple-versions = "deny"
 wildcards = "deny"
 # Lets workspace crates that are not published use path dependencies without a
@@ -40,6 +43,11 @@ confidence-threshold = 0.8
 # Per-crate exceptions, each with the licenses allowed for that crate only:
 #   { crate = "name", allow = ["SPDX-ID"] }
 exceptions = []
+
+# Workspace crates need a `license` field too, also when they are not
+# published. To skip crates with `publish = false`, the project owner can add:
+#   [licenses.private]
+#   ignore = true
 
 [sources]
 unknown-registry = "deny"

@@ -1,1 +1,9 @@
-tftpl-validate = mkHook "tftpl-validate" "./scripts/tftpl-validate.sh";
+tftpl-validate = {
+  enable = true;
+  name = "tftpl-validate";
+  package = pkgs.opentofu;
+  entry = "./scripts/tftpl-validate.sh";
+  language = "system";
+  files = "\\.tftpl$|(^|/)tftpl\\.vars\\.json$|\\.tftpl\\.vars\\.json$|^scripts/tftpl-validate\\.sh$";
+  pass_filenames = false;
+};

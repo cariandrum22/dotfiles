@@ -1,15 +1,15 @@
 version: 1
 name: setup-rails-project
 description: >-
-  Set up the quality stack for a Rails project from opt-in components: RuboCop
-  with Rails plugins, ERB lint, i18n lint, Capybara lint, Sorbet, Brakeman and
-  bundler-audit security scanning, strong_migrations and database_consistency
-  database safety, SimpleCov test coverage, and a GitHub Actions Rails CI
-  workflow. Use when adding Rails linting, type checking, security, database,
-  coverage, or CI gates.
+  Set up the quality gates of a Rails application from opt-in components:
+  RuboCop with the Rails plugins, ERB lint, i18n lint, Capybara lint, Brakeman
+  and bundler-audit security scanning, strong_migrations and
+  database_consistency database safety, SimpleCov test coverage, and a GitHub
+  Actions Rails CI workflow. Use when adding Rails linting, security,
+  database, coverage, or CI gates.
 targets:
   claude-code:
     invocation: manual
-    argument-hint: '[components=rubocop,erb,i18n,capybara,sorbet,security,db-safety,testing,ci]'
+    argument-hint: '[components=rubocop,erb,i18n,capybara,security,db-safety,testing,ci]'
   codex:
     allow-implicit-invocation: false

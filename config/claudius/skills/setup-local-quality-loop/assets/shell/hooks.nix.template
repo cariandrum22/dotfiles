@@ -1,2 +1,7 @@
 shellcheck.enable = true;
-shfmt.enable = true;
+shfmt = {
+  enable = true;
+  package = pkgs.shfmt;
+  # Check-only. The built-in entry runs `shfmt -w -l`, which rewrites files.
+  entry = pkgs.lib.mkForce "${pkgs.shfmt}/bin/shfmt -d -i 2";
+};
