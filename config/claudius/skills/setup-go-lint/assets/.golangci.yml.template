@@ -12,6 +12,7 @@ linters:
     - exhaustruct # Too strict for most projects
     - exhaustruct_v5 # Successor of exhaustruct, same reason
     - depguard # Unnecessary dependency restrictions
+    - gomodguard # Deprecated since v2.12.0; gomodguard_v2 stays enabled
     - wsl # Whitespace linter too pedantic
     - wsl_v5 # Successor of wsl, same reason
     - nlreturn # Too opinionated about newlines

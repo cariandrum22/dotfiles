@@ -26,16 +26,21 @@ detect_build_tool() {
 
 tool="$(detect_build_tool)"
 
+# purs reports warnings only for the modules it compiles in this run, so a
+# warm output directory hides them. Always build into an empty directory.
+out="$(mktemp -d)"
+trap 'rm -rf "$out"' EXIT
+
 case "$tool" in
 spago)
-  spago build --strict --pedantic-packages
+  spago build --strict --pedantic-packages --output "$out"
   ;;
 spago-legacy)
   if ! command -v psa >/dev/null 2>&1; then
     echo "psa is required to treat warnings as errors with a spago.dhall project." >&2
     exit 1
   fi
-  spago build --purs-args "$strict_psa_args"
+  spago build --purs-args "$strict_psa_args --output $out"
   ;;
 *)
   echo "Unsupported PureScript build tool: $tool" >&2

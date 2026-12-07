@@ -45,8 +45,13 @@ wait for approval before editing any of them.
 - For Nix Flake projects: ensure the dev shell exposes `purs-tidy`, `purs`,
   `spago`, and `psa` when it is needed.
 - For non-Nix projects: tell the user to install the missing tools, for example
-  `npm install -g purescript spago purs-tidy purescript-psa`. Do NOT run
-  installation commands automatically.
+  `npm install -g purescript spago purs-tidy`. The npm `spago` package is
+  Spago 1.x, which reads `spago.yaml`. A `spago.dhall` project needs the legacy
+  tool instead (`spago-legacy`) plus `purescript-psa`. Do NOT run installation
+  commands automatically.
+- For Nix projects: the nixpkgs `spago` attribute is the legacy 0.21 tool, not
+  Spago 1.x. Check which one the dev shell provides before relying on
+  `spago.yaml` behavior.
 
 ## Steps
 
@@ -132,10 +137,14 @@ The script:
 
 - auto-detects `spago.yaml` (`spago`) or `spago.dhall` (`spago-legacy`) unless
   overridden with `PURESCRIPT_BUILD_TOOL`
-- for `spago.yaml`, runs `spago build --strict --pedantic-packages`
+- builds into a fresh temporary output directory and removes it on exit. The
+  compiler reports warnings only for the modules it compiles in that run, so a
+  strict build over a warm `output/` passes with the warnings still in the
+  source
+- for `spago.yaml`, runs `spago build --strict --pedantic-packages --output <dir>`
 - for `spago.dhall`, requires `psa` and runs
-  `spago build --purs-args "--strict --censor-lib"`; legacy Spago compiles
-  through `psa` when it is on `PATH` and forwards `--purs-args` to it
+  `spago build --purs-args "--strict --censor-lib --output <dir>"`; legacy Spago
+  compiles through `psa` when it is on `PATH` and forwards `--purs-args` to it
 - treats project warnings as errors at hook and CI time, and censors only
   warnings from dependencies
 
@@ -156,10 +165,10 @@ package:
     pedanticPackages: true
 ```
 
-If the package already has a `test` section, propose `strict: true` and
-`pedanticPackages: true` there as well. The `--strict` flag used by the script
-covers the package's `src` code; test code is only covered by
-`package.test.strict`.
+Propose `strict: true` and `pedanticPackages: true` under `package.test` as
+well. `--strict` on the command line covers both `src` and `test`, but in
+`spago.yaml` `package.build.strict` covers `src` only, so plain `spago test`
+stays lenient without `package.test.strict`.
 
 If the file already contains `censorProjectWarnings` or `censorTestWarnings`
 entries, do NOT remove them silently. Report them and ask whether the user
@@ -189,6 +198,11 @@ list reported by the pedantic package check. Do NOT add censor codes or drop
 ## Important Notes
 
 - Do NOT use `purs-tidy format-in-place` inside hooks or CI.
+- Do NOT cache or reuse `output/` for the strict build in CI, and do not
+  change the script to build into the project's own `output/`. A cached module
+  is not recompiled, so its warnings are never reported.
+- `.tidyrc.json` sets `importSort` to `ide`, the only setting under which
+  `purs-tidy check` enforces import order.
 - The baseline censors no project warning codes. If the repository has a
   documented reason to censor a specific code, keep that exception narrow and
   explicit: `censorProjectWarnings` in `spago.yaml`, or

@@ -1,275 +1,282 @@
 ## Linter and Formatter Configuration Policy - Go
 
+> This document extends `linter-policy-common.md`. To apply it to a repository, run the
+> `/setup-go-lint` skill; this file states what is required and why.
+
 ### Required Tools
 
-1. **gofmt/goimports** (REQUIRED - Formatter)
-   - `gofmt`: Built-in formatter
-   - `goimports`: gofmt + import organization (preferred)
-   - Run: `goimports -w .`
-   - Install: `go install golang.org/x/tools/cmd/goimports@latest`
+1. **golangci-lint v2** (REQUIRED - Linter and Formatter Runner)
+   - Runs the linters and the formatters from one configuration file
+   - Lint: `golangci-lint run`
+   - Format check: `golangci-lint fmt --diff` (exits non-zero when a file would change)
+   - Format: `golangci-lint fmt`
+   - Validate the configuration: `golangci-lint config verify`
+   - golangci-lint v1 configuration files are rejected by v2. Convert them with
+     `golangci-lint migrate`; do not maintain a v1 file.
+   - `staticcheck`, `govet`, `errcheck`, `ineffassign`, `unused`, `gocritic`, `gosec` and
+     `revive` run inside golangci-lint. Do NOT install or hook them separately.
 
-2. **golangci-lint** (REQUIRED - Meta Linter)
-   - Runs 100+ linters in parallel
-   - Run: `golangci-lint run`
-   - Install: `go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest`
+2. **goimports** (REQUIRED - Formatter)
+   - `gofmt` formatting plus import grouping, with module-local imports in their own group
+   - Enabled through the `formatters` section of `.golangci.yml`, so `golangci-lint run`
+     reports formatting drift as an issue
+   - The standalone binary (`golang.org/x/tools/cmd/goimports`) is needed only by tools that
+     call it directly; it MUST use the same `-local` prefix as `.golangci.yml`
 
-3. **staticcheck** (INCLUDED in golangci-lint)
-   - Advanced static analysis
-   - Already included in golangci-lint
+3. **gopls** (REQUIRED - Language Server)
+   - Official Go language server, for editors only; no hook or CI job depends on it
 
-4. **gopls** (REQUIRED - Language Server)
-   - Official Go language server
-   - Install: `go install golang.org/x/tools/gopls@latest`
+### Version Pinning
+
+- Pin one golangci-lint release for the dev shell and CI, and upgrade it as a deliberate
+  change. With `default: all`, a new release can add linters and fail a build that did not
+  change.
+- The configuration below needs golangci-lint 2.13 or newer, because it names `wsl_v5`,
+  `gomodguard_v2` and `exhaustruct_v5`.
+- Install a released binary (Nix dev shell, or the upstream install script with an explicit
+  version). Upstream discourages `go install` for golangci-lint; if it is used anyway, the
+  module path is `github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v<version>`.
+- Never use `@latest` for golangci-lint in CI.
 
 ### Configuration
 
-Create `.golangci.yml`:
+Create `.golangci.yml` in the repository root:
+
 ```yaml
+# golangci-lint v2 configuration (requires golangci-lint >= 2.13).
+# Policy: start from every linter and disable only with a stated reason.
+version: "2"
+
 run:
   timeout: 5m
-  tests: true
-  skip-dirs:
-    - vendor
-    - testdata
 
 linters:
-  enable-all: true
+  default: all
   disable:
-    - exhaustruct    # Too strict for most projects
-    - depguard       # Unnecessary dependency restrictions
-    - wsl            # Whitespace linter too pedantic
-    - nlreturn       # Too opinionated about newlines
-    - gofumpt        # More strict than gofmt
-    - gomnd          # Magic numbers can be acceptable
-    - godox          # TODO/FIXME comments are useful
+    # Deliberate relaxations.
+    - depguard # Needs a project-specific allow list; enable once one is defined
+    - exhaustruct_v5 # Forces every struct field to be set; zero values are idiomatic
+    - godox # TODO/FIXME comments are allowed; track them in the issue tracker
+    - mnd # Magic-number detection is too noisy as a blanket rule
+    - nlreturn # Blank-line style rule with no correctness value
+    - wsl_v5 # Blank-line style rule with no correctness value
+    # Deprecated names that `default: all` still enables. The successors
+    # stay enabled unless listed above.
+    - exhaustruct # Replaced by exhaustruct_v5
+    - gomodguard # Replaced by gomodguard_v2
+    - wsl # Replaced by wsl_v5
+  settings:
+    gocyclo:
+      min-complexity: 15
+    dupl:
+      threshold: 100
+    goconst:
+      min-len: 3
+      min-occurrences: 3
+    misspell:
+      locale: US
+    lll:
+      line-length: 120
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - experimental
+        - opinionated
+        - performance
+        - style
+    govet:
+      # Includes the shadow analyzer.
+      enable-all: true
+  exclusions:
+    paths:
+      - vendor
+      - testdata
+    rules:
+      - path: _test\.go
+        linters:
+          - dupl
+          - goconst
+          - gosec
 
-linters-settings:
-  gocyclo:
-    min-complexity: 15
-  
-  dupl:
-    threshold: 100
-  
-  goconst:
-    min-len: 3
-    min-occurrences: 3
-  
-  misspell:
-    locale: US
-  
-  lll:
-    line-length: 120
-  
-  goimports:
-    local-prefixes: github.com/yourorg/yourproject
-  
-  gocritic:
-    enabled-tags:
-      - diagnostic
-      - experimental
-      - opinionated
-      - performance
-      - style
-  
-  govet:
-    check-shadowing: true
-    enable-all: true
-
-issues:
-  exclude-rules:
-    - path: _test\.go
-      linters:
-        - dupl
-        - gosec
-        - goconst
-
-output:
-  format: colored-line-number
-  print-issued-lines: true
-  print-linter-name: true
+formatters:
+  enable:
+    - goimports
+  settings:
+    goimports:
+      # Replace with the module path from go.mod.
+      local-prefixes:
+        - github.com/yourorg/yourproject
+  exclusions:
+    paths:
+      - vendor
+      - testdata
 ```
 
-### Makefile Integration
+Rules for this file:
 
-Create `Makefile`:
-```makefile
-.PHONY: fmt lint test check
+1. **`version: "2"` is mandatory.** A file without it is a v1 file and does not load.
+2. **`default: all` is the baseline.** Every entry in `disable` carries a comment with the
+   reason. Adding an entry is a policy change and needs the same justification in review.
+3. **Deprecated linters are disabled by name.** `default: all` enables deprecated linters
+   too, and each one prints a warning on every run. When an upgrade deprecates a linter,
+   add the old name to `disable` and keep the successor enabled, or disable the successor
+   for a stated reason.
+4. **Formatters live under `formatters`, not `linters`.** `gofumpt` is not enabled: `gofmt`
+   style with `goimports` grouping is the community standard. A project may add `gofumpt`
+   to `formatters.enable`; it may not drop `goimports`.
+5. **Generated code is recognized by its header.** Files that carry the standard
+   `// Code generated ... DO NOT EDIT.` line are skipped. Prefer that header over path
+   exclusions.
+6. **Suppressions are narrow and explained.** `//nolint:<linter> // reason` on one line is
+   acceptable for a reviewed exception; `nolintlint` is enabled and rejects malformed
+   directives. Bare `//nolint`, new `exclusions.rules` and `exclusions.presets` are not a
+   way to make a failing run pass.
 
-fmt:
-	goimports -w .
-	go mod tidy
+### Hooks and CI Are Check-Only
 
+Hooks and CI report problems; they never rewrite files.
+
+| Purpose | Command | Where |
+| --- | --- | --- |
+| Validate configuration | `golangci-lint config verify` | CI |
+| Lint and format check | `golangci-lint run` | pre-commit hook, CI |
+| Format check with a diff | `golangci-lint fmt --diff` | developer, CI |
+| Tests | `go test -race ./...` | CI |
+| Format | `golangci-lint fmt` | developer only |
+| Apply linter fixes | `golangci-lint run --fix` | developer only |
+
+- Do NOT put `golangci-lint fmt`, `golangci-lint run --fix`, `goimports -w` or
+  `go mod tidy` in a hook or a CI step. Run them from an explicit task and review the diff.
+- Do NOT pass `--fast-only`, `--new`, `--new-from-rev` or `--enable-only` in hooks or CI.
+  They narrow the gate.
+- Expose the commands as tasks (see `build-tool-just.md`) so that local and CI runs use the
+  same entry points:
+
+```just
+# Check-only: the same gate CI runs.
 lint:
-	golangci-lint run
+    golangci-lint config verify
+    golangci-lint run
+
+# Rewrites files. Never called from a hook or CI.
+fmt:
+    golangci-lint fmt
 
 test:
-	go test -race -coverprofile=coverage.out ./...
-	go tool cover -html=coverage.out -o coverage.html
-
-check: fmt lint test
-
-# Quick check before commit
-pre-commit: fmt
-	golangci-lint run --fix
+    go test -race ./...
 ```
-
-### Editor Integration
-
-**VSCode**:
-```json
-{
-  "go.lintTool": "golangci-lint",
-  "go.lintFlags": ["--fast"],
-  "go.formatTool": "goimports",
-  "go.useLanguageServer": true,
-  "[go]": {
-    "editor.formatOnSave": true,
-    "editor.codeActionsOnSave": {
-      "source.organizeImports": true
-    }
-  }
-}
-```
-
-**Neovim**:
-- Use gopls with nvim-lspconfig
-- Configure format on save with goimports
 
 ### CI/CD Integration
 
 GitHub Actions:
+
 ```yaml
-- name: Setup Go
-  uses: actions/setup-go@v4
+- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+- uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
   with:
-    go-version: '1.21'
+    go-version-file: go.mod
 
-- name: Install tools
-  run: |
-    go install golang.org/x/tools/cmd/goimports@latest
-    go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
-
-- name: Format check
-  run: |
-    if [ -n "$(goimports -l .)" ]; then
-      echo "Go files must be formatted with goimports"
-      exit 1
-    fi
-
-- name: Lint
-  run: golangci-lint run
+- name: Lint and format check
+  uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+  with:
+    version: v2.15.0
 
 - name: Test
-  run: go test -race -coverprofile=coverage.out ./...
+  run: go test -race ./...
 ```
 
-### Project Structure Requirements
+- The action verifies the configuration file before it runs the linters.
+- Keep `version` equal to the release pinned in the dev shell.
+- Do NOT set `only-new-issues`; the gate covers the whole module.
 
-```
-project/
-├── cmd/           # Main applications
-├── internal/      # Private application code
-├── pkg/          # Public libraries
-├── api/          # API definitions
-├── test/         # Additional test data
-├── go.mod
-├── go.sum
-├── Makefile
-└── .golangci.yml
-```
+### Editor Integration
 
-### Common Linter Configurations
+**VSCode** (Go extension), using the repository configuration for both linting and formatting:
 
-**For Libraries**:
-- Enable stricter documentation lints
-- Disable test-specific lints in examples
-
-**For Applications**:
-- Enable security lints (gosec)
-- Enable error handling lints
-
-**For Generated Code**:
-```go
-// Code generated by tools. DO NOT EDIT.
-// +build !golint
+```json
+{
+  "go.lintTool": "golangci-lint-v2",
+  "go.lintFlags": ["--path-mode=abs", "--fast-only"],
+  "go.formatTool": "custom",
+  "go.alternateTools": {
+    "customFormatter": "golangci-lint-v2"
+  },
+  "go.formatFlags": ["fmt", "--stdin"],
+  "[go]": {
+    "editor.formatOnSave": true
+  }
+}
 ```
 
-### Pre-commit Hook
+- `--fast-only` is for editor responsiveness only. The hook and CI run the full set.
+- Format on save is a developer action and is allowed; it does not replace the check.
 
-Using git hooks:
-```bash
-#!/bin/sh
-# .git/hooks/pre-commit
-make pre-commit
-```
-
-### Additional Tools (Context-Specific)
-
-1. **go-critic** - Extended checks (included in golangci-lint)
-2. **ineffassign** - Detect ineffectual assignments
-3. **errcheck** - Check error returns
-4. **go vet** - Official Go analyzer
-
-All these are included in golangci-lint by default.
+**Neovim**:
+- Use `gopls` through the built-in LSP client
+- Format with `golangci-lint fmt --stdin` so that the editor honors `.golangci.yml`
 
 ### Programming Paradigm Note
 
-Go has **limited functional support** by design. The language favors **clear, procedural code**:
+Go has **limited functional support** by design (see `linter-policy-common.md`). Write clear,
+explicit Go; do not force functional abstractions onto it.
 
-1. **Why Go Prefers Procedural Style**:
-   - Designed for simplicity and readability
-   - Explicit error handling over monadic patterns
-   - No generics until Go 1.18 (still limited)
-   - Goroutines and channels for concurrency over functional abstractions
-   - "A little copying is better than a little dependency"
+1. **Errors are values.** Return them, wrap them with `%w`, and compare with `errors.Is` /
+   `errors.As`. Declare sentinel errors as package variables instead of building error
+   strings at the call site.
+2. **Early returns over nesting.** Handle the failure case first and keep the main path
+   unindented.
+3. **Loops are idiomatic.** Use `for ... range`. Use the standard `slices` and `maps`
+   packages where they state the intent; do not build map/filter/reduce helper layers.
+4. **Small functions and small interfaces.** Accept interfaces, return concrete types, and
+   define an interface where it is consumed.
+5. **Functional patterns that fit Go:** comparator callbacks, HTTP middleware chains, and
+   functional options for configuration.
+6. **Composition over inheritance.** Embed or hold a value; do not emulate class hierarchies.
+7. **Table-driven tests** with `t.Run` subtests.
 
-2. **Idiomatic Go Patterns**:
-   ```go
-   // Good: Explicit error handling
-   result, err := doSomething()
-   if err != nil {
-       return nil, fmt.Errorf("failed to do something: %w", err)
-   }
-   
-   // Good: Simple for loops
-   for i := 0; i < len(items); i++ {
-       process(items[i])
-   }
-   
-   // Good: Early returns
-   if condition {
-       return earlyResult
-   }
-   // Continue with main logic
-   ```
+The following passes the configuration above without suppressions:
 
-3. **Limited Functional Features**:
-   ```go
-   // Acceptable: Simple anonymous functions
-   sort.Slice(people, func(i, j int) bool {
-       return people[i].Age < people[j].Age
-   })
-   
-   // Acceptable: Method chaining with interfaces
-   result := strings.NewReader(input).
-       Read(buffer)
-   
-   // Avoid: Complex functional abstractions
-   // Go lacks map/filter/reduce - use loops instead
-   ```
+```go
+// Package order shows the Go style this policy expects.
+package order
 
-4. **When to Use Functional Patterns in Go**:
-   - Simple callbacks and handlers
-   - Sorting with custom comparators
-   - HTTP middleware chains
-   - Options pattern for configuration
+import (
+	"errors"
+	"fmt"
+)
 
-5. **Prefer Go's Idiomatic Patterns**:
-   - Named return values for clarity
-   - Table-driven tests
-   - Explicit over implicit
-   - Flat over nested
-   - Composition over inheritance
-   - Errors are values
+// Errors returned by Total.
+var (
+	ErrEmpty         = errors.New("order has no lines")
+	ErrNegativePrice = errors.New("negative price")
+)
 
-**Recommendation**: Write Go code that looks like Go, not like Haskell or Scala. The language's simplicity is a feature, not a limitation.
+// Line is one priced line of an order.
+type Line struct {
+	SKU   string
+	Cents int
+}
+
+// Total sums the lines of an order.
+func Total(lines []Line) (int, error) {
+	if len(lines) == 0 {
+		return 0, ErrEmpty
+	}
+
+	total := 0
+
+	for _, line := range lines {
+		if line.Cents < 0 {
+			return 0, fmt.Errorf("line %q: %w", line.SKU, ErrNegativePrice)
+		}
+
+		total += line.Cents
+	}
+
+	return total, nil
+}
+```
+
+**Recommendation**: Write Go that looks like Go, not like Haskell or Scala. The language's
+simplicity is a feature, not a limitation.
