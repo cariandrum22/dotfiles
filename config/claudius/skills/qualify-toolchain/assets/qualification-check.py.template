@@ -11,11 +11,9 @@ A clean run shows that the records are complete and consistent with the
 repository. It does not show that a route is qualified; that is a recorded
 human decision. The script is read-only.
 
-Exit status: 0 no finding, 1 findings, 2 nothing could be checked.
-Run from the repository root, or pass --root.
+Exit status: 0 no finding, 1 findings, 2 nothing could be checked (including
+Python older than 3.15). Run from the repository root, or pass --root.
 """
-
-from __future__ import annotations
 
 import argparse
 import hashlib
@@ -25,6 +23,11 @@ from pathlib import Path
 from typing import NamedTuple
 
 PREFIX = "qualification-check"
+if sys.version_info < (3, 15):
+    sys.stderr.write(f"{PREFIX}: Python 3.15 or newer is required.\n")
+    sys.stderr.write(f"{PREFIX}: nothing was checked.\n")
+    raise SystemExit(2)
+
 QUAL_DIR = "docs/qualification"
 DECISIONS_DIR = "docs/decisions"
 GATES = (

@@ -10,7 +10,7 @@ decision, the decider, the date. Nobody fills these from inference. Write
 
 - Authority function: TODO(user) <!-- exactly one name listed in docs/decisions/README.md -->
 - Subject: TODO <!-- what is decided on: Claim ids, release identity, configuration, document version and digest -->
-- Decided by: TODO(user)
+- Decided by: TODO(user) <!-- exactly as a holder of the function is written in docs/decisions/README.md -->
 - Date: TODO(user) <!-- YYYY-MM-DD; matches the file name -->
 - Governing requirement: TODO(user) <!-- the project's clause references -->
 - Related records: TODO <!-- CLM, INV, ADR, issue, PR; or none -->

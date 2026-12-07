@@ -26,7 +26,7 @@ policy and asks before changing existing files.
 3. `/setup-assurance-governance
    components=protected-inputs,effect-boundaries,assumptions,spec-examples,negative-controls`.
    Create the protected-input manifest and its check here, but leave the
-   manifest without entries until step 12, and add its hook only then: an
+   manifest without entries until step 14, and add its hook only then: an
    empty manifest fails every commit.
 4. `/setup-local-quality-loop polyglot-oss`: the shared hooks, commitlint, and
    `CI - Lint`. Use the scopes of this reference instead of the inferred
@@ -38,18 +38,26 @@ policy and asks before changing existing files.
    dependency allow-list.
 7. `/setup-lean-lint proof_gate=true`. Offer the independent validation
    component as well; it runs only on Linux.
-8. `/setup-kani`
-9. `/setup-tlaplus-lint`: only for a project with `.tla` models of
-   concurrency, failure, or recovery.
-10. `/setup-tamarin-lint`: only for a project with `.spthy` protocol models.
-11. Start the records: `/qualify-toolchain new-trial <route>` for each
+8. `/setup-rust-extraction`: only for a project that extracts a Lean model
+   from Rust with Charon and Aeneas. Run it after `/setup-lean-lint`, because
+   the gate checks the Lean project's `lake-manifest.json`. The user pins the
+   tool revisions and names the functions in scope and the accepted axioms.
+9. `/setup-kani`
+10. `/setup-tlaplus-lint`: only for a project with `.tla` models of
+    concurrency, failure, or recovery.
+11. `/setup-tamarin-lint`: only for a project with `.spthy` protocol models.
+12. Start the records: `/qualify-toolchain new-trial <route>` for each
     verification route the project intends to rely on, and `/claim new` for
     each critical property. Both stay drafts until a person decides.
-12. Propose the protected-input identities: the specifications, the theorem,
-    harness, and model manifests, the axiom allow-list, the gate scripts, the
-    CI workflows, and the template files. Do this last, after every gate
+13. `/setup-release-provenance`: when the project publishes an artifact.
+    Its release workflow and `scripts/release-binding-check.sh` are protected
+    inputs; include them in the identities of step 14.
+14. Propose the protected-input identities: the specifications, the theorem,
+    harness, and model manifests, the axiom allow-list, the extraction
+    manifest and the hand-written models of external definitions, the gate
+    scripts, the CI workflows, and the template files. Do this last, after every gate
     exists, as a separate change for human review.
-13. `/setup-github-guardrails polyglot-oss`, then apply the naming and
+15. `/setup-github-guardrails polyglot-oss`, then apply the naming and
     required checks of this reference.
 
 `/setup-local-quality-loop` and `/setup-github-guardrails` accept the
@@ -69,8 +77,12 @@ policy and asks before changing existing files.
   implementation and proof changes.
 - A change to a gate script, a CI workflow, or the required-check list is a
   change to a protected input. Make it in its own pull request.
-- Pin the Rust toolchain, the Lean toolchain, the Kani version, and the Nix
-  inputs before the first trial; a trial records those pins.
+- Regenerate the extracted model only with the pinned tools; never edit
+  generated files. Change the extraction manifest or hand-written external
+  models in a pull request of their own.
+- Pin the Rust toolchain, the Lean toolchain, the Kani version, the Charon and
+  Aeneas revisions, and the Nix inputs before the first trial; a trial records
+  those pins.
 
 ## Commit Scope Taxonomy
 
@@ -123,11 +135,14 @@ name.
 | `CI - Lean` | `Lean Lint` | `./scripts/lean-lint-check.sh` |
 | `CI - Lean` | `Lean Proof Gate` | `./scripts/lean-proof-gate.sh` |
 | `CI - Lean` | `Lean Independent Validation` | the recipe the user chose, on Linux |
+| `CI - Lean` | `Rust Extraction` | `./scripts/extraction-check.sh` |
 | `CI - Kani` | `Kani Verify` | `./scripts/kani-check.sh verify` |
 | `CI - TLA+` | `TLA+ Model Check` | `./scripts/tlaplus-check.sh model` |
 | `CI - Tamarin` | `Tamarin Prove` | `./scripts/tamarin-check.sh prove` |
 | `CI - Assurance` | `Protected Inputs` | `./scripts/protected-inputs-check.sh` with the anchored manifest digest |
 | `CI - Assurance` | `Negative Controls` | `./scripts/negative-controls-check.sh` |
+| `Release - <Target>` | `Build Release Artifact` | the build, `release-configuration.txt`, and checksums, without signing permissions |
+| `Release - <Target>` | `Attest and Draft Release` | the artifact attestation and a draft release, in the `release` environment |
 
 Give each expensive job its own timeout, longer than the time limit of its
 script, so that the script reports the timeout.
@@ -145,6 +160,7 @@ Keep the hook IDs of the component skills:
 - `cargo-deny-check`, `no-std-check`, `crate-deps-check` (when set up as hooks)
 - `lean-lint`
 - `kani-manifest`
+- `extraction-check` (pre-push)
 - `tlaplus-parse`
 - `tamarin-wellformed`
 - `protected-inputs-check`
@@ -177,10 +193,13 @@ Candidates, once each job is stable and always runs:
 - `Protected Inputs`
 - `Negative Controls`
 
-Add `TLA+ Model Check`, `Tamarin Prove`, and `Lean Independent Validation`
-when the project has those models or recipes and one run on the actual runner
+Add `TLA+ Model Check`, `Tamarin Prove`, `Lean Independent Validation`, and
+`Rust Extraction` when the project has those models, recipes, or extraction and one run on the actual runner
 has succeeded. The list of required checks is itself a protected input:
 change it in its own pull request.
+
+Release jobs are not required checks. A release proceeds only on a recorded
+release decision that cites the binding record of `/setup-release-provenance`.
 
 A green set of required checks shows that the gates ran and passed. It does
 not qualify a toolchain, activate a claim, or authorize a release.

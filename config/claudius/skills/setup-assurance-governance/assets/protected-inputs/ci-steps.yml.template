@@ -25,3 +25,15 @@
   env:
     MANIFEST_SHA256: ${{ vars.PROTECTED_INPUTS_MANIFEST_SHA256 }}
   run: bash scripts/protected-inputs-check.sh --expect-manifest-sha256 "$MANIFEST_SHA256"
+
+# Pull requests only: fails when the pull request changes a protected input
+# together with any other file. Base and head come from the event, so a
+# merge commit built on a newer base tip adds nothing to the range. Reads
+# only the local clone: the checkout needs `fetch-depth: 0`; a shallow clone
+# or a missing commit fails and nothing is checked.
+- name: Protected inputs are changed alone
+  if: github.event_name == 'pull_request'
+  env:
+    BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+  run: bash scripts/protected-inputs-check.sh --changed-since "$BASE_SHA" --head "$HEAD_SHA"

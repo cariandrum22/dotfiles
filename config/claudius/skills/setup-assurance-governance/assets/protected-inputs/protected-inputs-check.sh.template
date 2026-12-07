@@ -11,11 +11,21 @@
 # is the approved one. Pass --expect-manifest-sha256 with a digest kept where
 # the producer of the change cannot alter it, and verify this script's own
 # digest before running it.
+#
+# With --changed-since <base-rev> [--head <rev>] it checks something else:
+# that the commits from the merge base of <base-rev> and <rev> (default HEAD)
+# up to <rev> do not change a protected input together with any other file.
+# The two must be reviewed as separate changes. That mode compares commits
+# only and ignores uncommitted files.
 set -euo pipefail
 
 manifest="${PROTECTED_INPUTS_MANIFEST:-docs/assurance/protected-inputs.sha256}"
 expected_manifest_digest=""
 anchor_requested=0
+changed_since=""
+changed_requested=0
+head_rev="HEAD"
+head_requested=0
 
 fail() {
   echo "protected-inputs-check: FAIL: $*" >&2
@@ -37,22 +47,174 @@ while [ "$#" -gt 0 ]; do
     anchor_requested=1
     shift 2
     ;;
+  --changed-since | --head)
+    if [ "$#" -lt 2 ]; then
+      abort "$1 needs a value."
+    fi
+    case "$2" in
+    "" | -*) abort "$1 needs a revision; got '$2'." ;;
+    esac
+    if [ "$1" = "--head" ]; then
+      head_rev="$2"
+      head_requested=1
+    else
+      changed_since="$2"
+      changed_requested=1
+    fi
+    shift 2
+    ;;
   *)
     abort "unknown argument: $1"
     ;;
   esac
 done
 
-if command -v sha256sum >/dev/null 2>&1; then
-  hash_tool="sha256sum"
-elif command -v shasum >/dev/null 2>&1; then
-  hash_tool="shasum"
-else
-  abort "neither sha256sum nor shasum found on PATH."
+if [ "$head_requested" -eq 1 ] && [ "$changed_requested" -eq 0 ]; then
+  abort "--head is used only with --changed-since."
 fi
-if ! command -v find >/dev/null 2>&1; then
-  abort "find not found on PATH."
+if [ "$changed_requested" -eq 1 ] && [ "$anchor_requested" -eq 1 ]; then
+  abort "--changed-since and --expect-manifest-sha256 are separate runs."
 fi
+
+# Mixed-change mode. Adds to protected_files and protected_dirs what the
+# manifest at revision $1 declares. Returns 1 when that revision has no
+# manifest.
+load_protected_at() {
+  local rev="$1" text line
+  if ! git cat-file -e "$rev:$manifest" 2>/dev/null; then
+    return 1
+  fi
+  text="$(git show "$rev:$manifest")" || abort "cannot read $manifest at $rev."
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+    *$'\r'*)
+      abort "$manifest at $rev has a carriage return in a line."
+      ;;
+    "#@protected-dir "*)
+      protected_dirs="$protected_dirs${line#"#@protected-dir "}$newline"
+      continue
+      ;;
+    "#@"*)
+      abort "$manifest at $rev has an unknown directive: $line"
+      ;;
+    "" | "#"*)
+      continue
+      ;;
+    esac
+    if ! [[ $line =~ $entry ]]; then
+      abort "$manifest at $rev has a malformed line: $line"
+    fi
+    protected_files="$protected_files${BASH_REMATCH[2]}$newline"
+  done <<<"$text"
+  return 0
+}
+
+# Succeeds when path $1 is the manifest, a manifest entry, or under a
+# protected directory, in the manifest at the merge base or at the head.
+is_protected() {
+  local dir
+  if [ "$1" = "$manifest" ]; then
+    return 0
+  fi
+  case "$protected_files" in
+  *"$newline$1$newline"*) return 0 ;;
+  esac
+  while IFS= read -r dir; do
+    if [ -n "$dir" ]; then
+      case "$1" in
+      "$dir"/*) return 0 ;;
+      esac
+    fi
+  done <<<"$protected_dirs"
+  return 1
+}
+
+check_changed_since() {
+  local base_commit head_commit merge_base list status path old label
+  local manifests=0 protected_changes="" other_changes=""
+  if ! command -v git >/dev/null 2>&1; then
+    abort "git not found on PATH."
+  fi
+  if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" != "false" ]; then
+    abort "not a git repository, or the clone is shallow; check out the full history."
+  fi
+  if ! base_commit="$(git rev-parse --verify --quiet "$changed_since^{commit}")"; then
+    abort "base revision $changed_since is not a commit in this clone."
+  fi
+  if ! head_commit="$(git rev-parse --verify --quiet "$head_rev^{commit}")"; then
+    abort "head revision $head_rev is not a commit in this clone."
+  fi
+  if ! merge_base="$(git merge-base "$base_commit" "$head_commit")"; then
+    abort "$changed_since and $head_rev have no merge base in this clone."
+  fi
+
+  protected_files="$newline"
+  protected_dirs=""
+  if load_protected_at "$merge_base"; then
+    manifests=$((manifests + 1))
+  fi
+  if load_protected_at "$head_commit"; then
+    manifests=$((manifests + 1))
+  fi
+  if [ "$manifests" -eq 0 ]; then
+    abort "$manifest exists neither at the merge base nor at $head_rev."
+  fi
+
+  list="$(mktemp "${TMPDIR:-/tmp}/protected-inputs.XXXXXX")" ||
+    abort "cannot create a temporary file."
+  # shellcheck disable=SC2064 # expand the path now
+  trap "rm -f '$list'" EXIT
+  if ! git diff --no-ext-diff --name-status -z -M "$merge_base" "$head_commit" -- >"$list"; then
+    abort "git diff $merge_base $head_commit failed."
+  fi
+
+  echo "protected-inputs-check: changes from $merge_base (merge base of" \
+    "$changed_since and $head_rev) to $head_commit."
+  while IFS= read -r -d '' status; do
+    old=""
+    IFS= read -r -d '' path || abort "unexpected git diff output."
+    case "$status" in
+    R* | C*)
+      old="$path"
+      IFS= read -r -d '' path || abort "unexpected git diff output."
+      ;;
+    esac
+    case "$old$path" in
+    *"$newline"*) abort "a changed path contains a newline; cannot classify it." ;;
+    esac
+    case "$status" in
+    R*) label="$old -> $path (renamed)" ;;
+    C*) label="$old -> $path (copied)" ;;
+    D) label="$path (deleted)" ;;
+    *) label="$path" ;;
+    esac
+    if is_protected "$path" || { [ -n "$old" ] && is_protected "$old"; }; then
+      protected_changes="$protected_changes  $label$newline"
+    else
+      other_changes="$other_changes  $label$newline"
+    fi
+  done <"$list"
+
+  if [ -n "$protected_changes" ]; then
+    printf 'protected-inputs-check: protected inputs changed:\n%s' "$protected_changes"
+  fi
+  if [ -n "$protected_changes" ] && [ -n "$other_changes" ]; then
+    printf 'protected-inputs-check: other files changed:\n%s' "$other_changes" >&2
+    fail "this change modifies protected inputs together with other files." \
+      "The two must be reviewed as separate changes: move the protected-input" \
+      "change into its own pull request."
+    exit 1
+  fi
+  if [ -n "$protected_changes" ]; then
+    echo "protected-inputs-check: NOTICE: this change touches only protected inputs." \
+      "It needs the protected-input review and the decision that approves it."
+  elif [ -n "$other_changes" ]; then
+    echo "protected-inputs-check: no protected input changed."
+  else
+    echo "protected-inputs-check: no file changed in this range."
+  fi
+  exit 0
+}
 
 # Prints the SHA-256 of file $1. Reads through stdin so that no file name
 # reaches the hashing tool.
@@ -103,6 +265,21 @@ if [ "$anchor_requested" -eq 1 ] && ! [[ $expected_manifest_digest =~ $hex64 ]];
 fi
 if ! is_canonical_relative "$manifest"; then
   abort "manifest path $manifest is not a plain path relative to the repository root."
+fi
+
+if [ "$changed_requested" -eq 1 ]; then
+  check_changed_since
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+  hash_tool="sha256sum"
+elif command -v shasum >/dev/null 2>&1; then
+  hash_tool="shasum"
+else
+  abort "neither sha256sum nor shasum found on PATH."
+fi
+if ! command -v find >/dev/null 2>&1; then
+  abort "find not found on PATH."
 fi
 if [ -L "$manifest" ] || [ ! -f "$manifest" ]; then
   abort "manifest $manifest not found, or it is not a regular file."

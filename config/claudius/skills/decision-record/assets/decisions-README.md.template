@@ -7,8 +7,11 @@ Each file records one decision made by one authority function:
 
 <!--
 TODO(user): list each decision function this project recognizes, one per
-line, as "- <Name>: <what it decides>; held by <person or role>". The check
-accepts only the names listed here. A typical set separates:
+line, as "- <function>: <holder>[, <holder>]", naming the people who hold
+it. Holder names must not contain commas. The check accepts only the
+functions listed here, and only a "Decided by" that is written exactly as
+one of the function's holders (same spelling and capitals). A typical set
+separates:
   adopting or amending the project's governing rules;
   qualifying a verification toolchain configuration for a stated scope;
   accepting a Claim on its evidence, including criticality determinations
@@ -16,9 +19,31 @@ accepts only the names listed here. A typical set separates:
   authorizing an identified release or deployment;
   accepting an identified risk as an exception for one release.
 One person may hold several functions; each decision still names one.
+Describe what each function decides under "What each function decides".
+
+The line "#@claim-status-function <function>" names the function whose
+decisions change a Claim status. The claim check requires every status
+change in docs/claims/ to cite a decision record of that function, and
+reports OPEN while the line is missing or TODO(user).
 -->
 
-- TODO(user): <what it decides>; held by <person or role>
+- TODO(user): TODO(user)
+
+#@claim-status-function TODO(user)
+
+## What each function decides
+
+TODO(user): one short paragraph per function.
+
+## What the holder list shows
+
+The check compares names only. It shows that a record's decider is named
+here as a holder of the record's function. It cannot show that the person
+really holds that authority, or that the person named wrote or agreed to
+the record: someone else can type any name. That needs signed commits or
+required review of `docs/decisions/` by the holders (see
+`/setup-github-guardrails`). A change to this list is itself a decision of
+the function that adopts the project's governing rules.
 
 ## What a record states
 
@@ -51,6 +76,8 @@ cite an ADR.
 An agent may draft a record from the template, list the evidence and its
 producers, and check that a record is complete and its references resolve.
 It never writes the decision text, the function exercised, the decider, or
-the date, and never presents a draft as a decision.
+the date, never fills in the functions, their holders, or the claim-status
+function above, and never presents a draft as a decision.
 
-Check the records with `python3 scripts/decision-record-check.py`.
+Check the records with `python3 scripts/decision-record-check.py` (Python
+3.15 or newer).

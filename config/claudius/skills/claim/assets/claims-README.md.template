@@ -23,7 +23,10 @@ for another revision, configuration or scope is not covered by its status.
 | Withdrawn | No longer asserted. Reason: disproved, unsupportable, superseded (successor named), or no longer required. |
 
 Every change of status is a decision of the acceptance authority, recorded
-in `docs/decisions/` and in the record's status history. Only a Claim that
+in `docs/decisions/` and in the record's status history. The decision
+record names the Claim, and exercises the function that
+`docs/decisions/README.md` marks with `#@claim-status-function`; its decider
+and date match the history row. Only a Claim that
 is Active may be relied on as established. Records of Suspended and
 Withdrawn Claims are kept. An exception granted for a release changes no
 status.
@@ -44,11 +47,18 @@ does not count its own output as human review.
 
 ## Checks
 
+The check needs Python 3.15 or newer.
+
 ```sh
 python3 scripts/claim-record-check.py                 # all records
 python3 scripts/claim-record-check.py CLM-001         # one record
 python3 scripts/claim-record-check.py main..HEAD      # records a change touches
 ```
 
-The check confirms that records are complete in form and that their
-references resolve. It does not confirm that any Claim holds.
+The check confirms that records are complete in form, that their
+references resolve, and that each status change cites a decision record of
+the claim-status function with the same decider and date. With a range it
+also fails when a record was deleted or renamed away, when a status changed
+without a new history row, or when earlier history rows were edited. It
+compares names only: it does not confirm that any Claim holds, that the
+person named holds the authority, or that they wrote the decision record.

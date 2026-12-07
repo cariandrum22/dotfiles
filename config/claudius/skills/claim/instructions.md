@@ -23,9 +23,13 @@ have it.
 - What you produce, including a review, is evidence. It is not a human
   review and not independent of the person who directed the work. Record
   yourself under "Produced by".
-- A passing check shows that records are complete in form and that their
-  references resolve. It does not show that a Claim holds, that its evidence
-  supports it, or that a status was decided correctly.
+- A passing check shows that records are complete in form, that their
+  references resolve, and that names agree between a Claim's status history
+  and its decision records. It does not show that a Claim holds, that its
+  evidence supports it, that a status was decided correctly, that the person
+  named holds the authority, or that they wrote the decision record. Anyone
+  can type a name; tying a record to its decider needs signed commits or
+  required review by the holders (`/setup-github-guardrails`).
 - If the repository carries its own claim procedure (`.agents/skills/`,
   `.claude/skills/`, or `docs/claims/README.md`), that copy governs. Follow
   it and do not edit it.
@@ -71,7 +75,7 @@ have it.
 1. Run the check from the repository root. Use the repository's own copy at
    `scripts/claim-record-check.py` if it exists; otherwise run
    [claim-record-check.py.template](assets/claim-record-check.py.template)
-   with Python 3.10 or later:
+   with Python 3.15 or newer:
 
    ```sh
    python3 <script> [CLM-NNN | <base>..<head>]
@@ -80,6 +84,22 @@ have it.
    Add `--require-claims` where the project requires Claim records to exist,
    and `--fail-on-reassess` where a gate must stop on records to reassess.
    Exit 1 means findings; exit 2 means nothing was checked.
+
+   Each status-history row that records a decision must cite one existing
+   decision record that names this CLM id (Subject or Related records), has
+   the same decider and date as the row, and exercises the function that
+   `docs/decisions/README.md` marks with `#@claim-status-function`. Without
+   that line the function check is OPEN, not passed; ask the user to add it.
+
+   With `<base>..<head>` (committed content from the merge base; a shallow
+   clone or a missing revision is exit 2) it also reports a record deleted
+   in the range, or renamed so that its id has no record, as an ERROR:
+   records are kept even when Suspended or Withdrawn. A rename that keeps
+   the id is a NOTICE naming both paths. A Status changed without a new
+   history row, edited or removed earlier rows, and a new row dated before
+   the last earlier row are ERRORs. It does not compare row dates with
+   commit dates: those come from the committer's clock, change on rebase,
+   and a decision can precede the commit that records it.
 2. Report every `ERROR`, `OPEN`, `ASSUMED` and `REASSESS` line. Group them by
    record.
 3. Add what the script cannot judge, as a listing without verdicts:

@@ -13,10 +13,10 @@
 This check lints every tracked SQL file that `.sqlfluffignore` does not
 exclude and fails in each of these cases. It is read-only.
 
+Needs Python 3.15 or newer; an older Python fails the check.
+
 Usage: sqlfluff-check.py
 """
-
-from __future__ import annotations
 
 import json
 import os
@@ -28,6 +28,9 @@ import tempfile
 from pathlib import Path
 
 PREFIX = "sqlfluff-check"
+if sys.version_info < (3, 15):
+    sys.stderr.write(f"{PREFIX}: FAIL: Python 3.15 or newer is required.\n")
+    raise SystemExit(1)
 
 # Tracked files that are linted, as git pathspecs.
 PATTERNS = ("*.sql",)

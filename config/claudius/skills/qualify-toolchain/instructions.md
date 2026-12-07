@@ -74,7 +74,7 @@ bounded model checker with its solver.
 
 ## Mode: check
 
-1. Run the mechanical check from the repository root (Python 3.10 or newer):
+1. Run the mechanical check from the repository root (Python 3.15 or newer):
 
    ```sh
    python3 <skill-dir>/assets/qualification-check.py.template [<route> ...]

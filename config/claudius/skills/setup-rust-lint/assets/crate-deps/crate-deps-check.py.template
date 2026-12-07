@@ -7,10 +7,10 @@ is read-only and fails closed: a missing, empty, or malformed manifest, a
 listed crate that is not a workspace member, and (by default) a workspace crate
 with no manifest entry are all failures.
 
+Needs Python 3.15 or newer; an older Python fails the check.
+
 Usage: crate-deps-check.py [MANIFEST]   (default: crate-deps.toml)
 """
-
-from __future__ import annotations
 
 import json
 import os
@@ -18,13 +18,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-try:
-    import tomllib
-except ModuleNotFoundError:  # Python < 3.11
-    sys.stderr.write("crate-deps-check: Python 3.11 or newer is required.\n")
-    sys.exit(1)
-
 PREFIX = "crate-deps-check"
+if sys.version_info < (3, 15):
+    sys.stderr.write(f"{PREFIX}: FAIL: Python 3.15 or newer is required.\n")
+    raise SystemExit(1)
+
+import tomllib  # noqa: E402 - after the version check, which must run first
+
 DEFAULT_MANIFEST = "crate-deps.toml"
 SUPPORTED_VERSION = 1
 WILDCARD = "*"

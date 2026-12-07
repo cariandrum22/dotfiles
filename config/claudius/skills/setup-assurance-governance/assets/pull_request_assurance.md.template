@@ -39,6 +39,8 @@ with the implementation or proof that it is used to accept.
       evidence listed above
 - [ ] Protected inputs are unchanged, or their change is the only subject of
       this pull request and names the human decision it needs
+      (`scripts/protected-inputs-check.sh --changed-since <base>` fails on a
+      pull request that mixes them with other files)
 - [ ] `docs/assurance/protected-inputs.sha256` was not regenerated to make a
       failing check pass
 - [ ] Negative controls still fail for the expected reason

@@ -1,0 +1,139 @@
+# Builds one release artifact from the tagged commit, attests its build
+# provenance with a GitHub artifact attestation, and creates a draft release.
+#
+# Tests, proofs, and other verification run in the CI workflows, not here.
+# This workflow produces provenance: evidence of which workflow built which
+# bytes from which commit. It is not verification, it qualifies nothing, and
+# the draft release it creates is published only after a person records the
+# release decision.
+#
+# The workflow file is a protected input: change it in its own pull request.
+name: Release - __TARGET__
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Release Artifact
+    # A GitHub-hosted runner: the binding check rejects attestations made on
+    # self-hosted runners.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # Every RELEASE_CONFIG_* value is written to release-configuration.txt,
+      # whose digest the release binding check compares with the digest the
+      # verification evidence covers. Keep each value on one line.
+      RELEASE_CONFIG_TARGET: __TARGET_TRIPLE__
+      RELEASE_CONFIG_FEATURES: __FEATURES__
+      RELEASE_CONFIG_PROFILE: __PROFILE__
+    steps:
+      - name: Check out tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Confirm source revision
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          if [ "$actual" != "$EXPECTED_SHA" ]; then
+            echo "Checked out $actual, expected $EXPECTED_SHA." >&2
+            exit 1
+          fi
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "The working tree differs from the commit before the build." >&2
+            exit 1
+          fi
+
+      - name: Build artifact
+        run: __BUILD_COMMAND__
+
+      - name: Record release configuration
+        run: |
+          set -euo pipefail
+          RELEASE_CONFIG_COMPILER="$(__COMPILER_VERSION_COMMAND__)"
+          export RELEASE_CONFIG_COMPILER
+          mkdir -p dist
+          env | grep '^RELEASE_CONFIG_' | LC_ALL=C sort >dist/release-configuration.txt
+          cat dist/release-configuration.txt
+
+      - name: Confirm build left tracked files unchanged
+        run: |
+          if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+            git status --porcelain --untracked-files=no >&2
+            echo "The build changed tracked files." >&2
+            exit 1
+          fi
+
+      - name: Compute checksums
+        run: |
+          set -euo pipefail
+          if [ ! -f "dist/__ARTIFACT_NAME__" ]; then
+            echo "dist/__ARTIFACT_NAME__ was not built." >&2
+            exit 1
+          fi
+          cd dist
+          sha256sum -- "__ARTIFACT_NAME__" release-configuration.txt >../SHA256SUMS
+          mv ../SHA256SUMS SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Upload build output
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-dist
+          path: |
+            dist/__ARTIFACT_NAME__
+            dist/release-configuration.txt
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 5
+
+  release:
+    # Runs no project code: it downloads the build output, checks it against
+    # the checksums, attests it, and creates a draft release.
+    name: Attest and Draft Release
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+    steps:
+      - name: Download build output
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dist
+          path: dist
+
+      - name: Check checksums
+        working-directory: dist
+        run: sha256sum --check --strict SHA256SUMS
+
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          gh release create "$TAG" --repo "$REPOSITORY" --verify-tag --draft \
+            --title "$TAG" --notes "Draft. Published after the release decision is recorded." \
+            dist/__ARTIFACT_NAME__ dist/release-configuration.txt dist/SHA256SUMS

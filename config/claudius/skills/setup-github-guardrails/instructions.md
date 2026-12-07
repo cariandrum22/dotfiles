@@ -2,8 +2,8 @@
 
 Verify and align the GitHub-hosted policy surface of a repository with a
 shared quality profile: workflow and job names, token permissions, Action
-pinning, triggers, required checks, and the branch-protection assumptions
-behind them.
+pinning, triggers, the separation of credentials between execution contexts,
+required checks, and the branch-protection assumptions behind them.
 
 **The argument `$ARGUMENTS` is required** and must be one of:
 
@@ -23,6 +23,7 @@ generate a workflow and it does not write CI steps.
 | Git history secret scan step | `secrets` component of `/setup-local-quality-loop` |
 | Stack workflows such as `CI - Rails` | the stack skill, for example `/setup-rails-project components=ci` |
 | Workflow and job names, `permissions`, Action pinning, triggers, required checks, branch protection | this skill |
+| Credential separation check (`scripts/workflow-credentials-check.py`, `.github/credential-contexts.json`) | this skill proposes; the user approves both as protected inputs |
 
 When a step that another skill owns is missing or weaker than its template,
 report it and name the command that fixes it. Do NOT write the step here.
@@ -131,9 +132,10 @@ permissions:
   `none`. Without a `permissions` key the token gets the default of the
   repository or organization, which can be read and write.
 - Grant a broader permission on the job that needs it, not on the workflow.
-  Examples: `id-token: write` for OIDC-based cloud access,
-  `security-events: write` for a SARIF upload, `pull-requests: write` for a
-  job that comments on the pull request.
+  Examples: `security-events: write` for a SARIF upload,
+  `pull-requests: write` for a job that comments on the pull request.
+  `id-token: write` (OIDC for cloud access, signing, attestations) goes only
+  on a job in a release environment (Step 7).
 - A workflow that needs no repository access at all uses `permissions: {}`.
 
 Report every workflow without a `permissions` key and every write permission
@@ -165,9 +167,10 @@ at workflow level.
 
 - Validation workflows run on `pull_request` and on `push` to the default
   branch.
-- Report every `pull_request_target` and `workflow_run` trigger. Both run with
-  the secrets and the token of the base repository, also for a pull request
-  from a fork. Such a workflow must not check out, build, or execute code or
+- Report every `pull_request_target` and `workflow_run` trigger, and every
+  `issue_comment` trigger that acts on a pull request. They run with the
+  secrets and the token of the base repository, also for a pull request from
+  a fork. Such a workflow must not check out, build, or execute code or
   artifacts that come from the pull request. Propose `pull_request` when the
   workflow only validates code. Do not change such a trigger without approval.
 - Report a `${{ ... }}` expression inside a `run:` script that reads a value
@@ -180,7 +183,45 @@ at workflow level.
   skipped by an `if:` reports success. Do not put path filters on a workflow
   whose job is required; filter inside the job if needed.
 
-### 7. Pin reusable Actions for reproducibility
+### 7. Separate credentials per execution context
+
+The jobs that produce evidence (build, test, prove, scan; this includes pull
+request code, automated workers, and AI agents), the jobs that evaluate
+acceptance, and the job that releases must not share credentials. A
+credential that can publish, deploy, or sign is reachable only from a release
+environment. Read
+[references/credential-contexts.md](references/credential-contexts.md) in
+full before this step.
+
+1. If `scripts/workflow-credentials-check.py` is missing, create it from
+   [assets/workflow-credentials-check.py.template](assets/workflow-credentials-check.py.template),
+   in a change of its own: a gate script is a protected input. It needs
+   Python 3.15 and mikefarah `yq` v4 from the dev shell.
+2. If `.github/credential-contexts.json` is missing, propose it from
+   [assets/credential-contexts.json.template](assets/credential-contexts.json.template)
+   as a separate change, with the release environment names and the
+   evidence and acceptance step patterns the user gives. It selects what the
+   check accepts, so it is a protected input: never change it in the same
+   change as a workflow it judges, and record its identity with
+   `/setup-assurance-governance components=protected-inputs`.
+3. Run `python3 scripts/workflow-credentials-check.py` and report every
+   `ERROR` and `NOTE`. Exit 2 means nothing was checked; say so and do not
+   report a pass. Propose fixes to workflows through the Existing
+   Configuration Policy; do not move or rename a secret or an environment.
+4. Report, without changing anything, what the script cannot see: environment
+   protection rules, secrets that are not environment-scoped, shared
+   self-hosted runners, the credentials this session can reach, and whether
+   signed commits are required. The reference gives the read-only `gh api`
+   calls.
+
+This session is an evidence context: never use a release credential, even
+when it can reach one. GitHub cannot enforce who wrote a commit; a required
+signature (`required_signatures`) shows possession of a registered key, not
+authorship or authority. A pass of the script shows what the workflow files
+say, not that the hosted settings keep the contexts apart, and it is not an
+approval.
+
+### 8. Pin reusable Actions for reproducibility
 
 Every `uses:` reference to an action outside the repository is pinned to a
 full commit SHA, with the release tag in a trailing comment:
@@ -209,7 +250,7 @@ A tag or branch reference (`@v4`, `@main`, `@master`) is a finding. Accept it
 only when the user explicitly trades reproducibility for unattended updates,
 and record that decision in the summary.
 
-### 8. Verify the lint policy surface
+### 9. Verify the lint policy surface
 
 Check that the repo-wide lint workflow (`CI - Lint`,
 `.github/workflows/lint.yml`) has:
@@ -229,7 +270,7 @@ a title linted with `--edit`, a history scan on a shallow clone), report it
 and tell the user to run `/setup-nix-flake components=ci-lint`. Do NOT add or
 rewrite these steps from this skill.
 
-### 9. Recommend or apply branch protection carefully
+### 10. Recommend or apply branch protection carefully
 
 List the checks that should be required, by job name, and state which
 workflow reports each one. Before recommending a check, confirm that:
@@ -245,7 +286,7 @@ Otherwise, summarize the recommended required checks and leave the hosted
 settings unchanged. This skill cannot see the hosted settings without `gh`;
 say so, and do not describe branch protection as configured.
 
-### 10. Finish cleanly
+### 11. Finish cleanly
 
 Summarize:
 
@@ -253,6 +294,9 @@ Summarize:
 - which job names changed
 - permission, trigger, credential, timeout, and pinning findings, fixed or
   open
+- the credential separation report: script findings, or that nothing was
+  checked, and the hosted-settings checklist of Step 7 with each item read
+  or not checked
 - which lint-workflow steps are missing, with the command that adds them
 - which checks should be required
 - whether hosted branch-protection settings were only documented or also applied

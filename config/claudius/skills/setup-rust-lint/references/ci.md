@@ -42,7 +42,7 @@ Notes:
 - If the project already has a CI workflow, propose adding the base steps and
   the steps for the selected components, and ask the user before changing the
   workflow. Do NOT duplicate steps that already run the same command. Make
-  sure the job provides `cargo-deny`, the `no_std` target, and Python 3.11 or
+  sure the job provides `cargo-deny`, the `no_std` target, and Python 3.15 or
   newer when the matching steps are added.
 - If the project has no CI, tell the user the commands and that the component
   gates currently run only when invoked manually. Do NOT invent a workflow

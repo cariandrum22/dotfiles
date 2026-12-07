@@ -67,7 +67,7 @@ wait for approval before editing any of them.
 | Component | Creates | Procedure |
 | --- | --- | --- |
 | `base` (always) | `.github/pull_request_template.md` assurance sections, four issue forms, `docs/adr/README.md`, `docs/invariants.md`, `CONTRIBUTING.md` section | Steps 2–7 below |
-| `protected-inputs` | `docs/assurance/protected-inputs.sha256`, `scripts/protected-inputs-check.sh`, hook, CI steps | [protected-inputs.md](references/protected-inputs.md) |
+| `protected-inputs` | `docs/assurance/protected-inputs.sha256`, `scripts/protected-inputs-check.sh` (identity check; `--changed-since` fails a change that mixes protected inputs with other files), hook, CI steps | [protected-inputs.md](references/protected-inputs.md) |
 | `effect-boundaries` | `docs/assurance/effect-boundaries.md` | [effect-boundaries.md](references/effect-boundaries.md) |
 | `assumptions` | `docs/assurance/assumptions.md` | [assumptions.md](references/assumptions.md) |
 | `spec-examples` | `docs/assurance/spec-examples/<spec>.md` | [spec-examples.md](references/spec-examples.md) |

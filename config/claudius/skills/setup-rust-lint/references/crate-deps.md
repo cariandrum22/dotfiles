@@ -8,7 +8,7 @@ workspace crate declares a dependency outside its allow-list.
 
 ## Prerequisites
 
-- `python3` 3.11 or newer (the script uses `tomllib`).
+- `python3` 3.15 or newer (the script refuses to run on older versions).
 
 ## Steps
 

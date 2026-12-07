@@ -153,12 +153,16 @@ Open follow-ups:
 
 1. The assurance record skills exist: `claim`, `decision-record`,
    `qualify-toolchain`, the evidence components of
-   `setup-assurance-governance`, `setup-architecture-template`, and the
-   `assured-rust-backend` profile. Not covered by any skill: mechanical
-   detection of a change that mixes protected inputs with other files,
-   detection of deleted claim records, separate execution credentials per
-   context, and checking that a status change was decided by the person who
-   holds the authority.
+   `setup-assurance-governance` (including a check for changes that mix
+   protected inputs with other files), `setup-architecture-template`,
+   `setup-rust-extraction`, `setup-release-provenance`, credential separation
+   in `setup-github-guardrails`, and the `assured-rust-backend` profile.
+   Python scripts require Python 3.15. Not verified: the Linux runs of the
+   claim, decision, qualification, Rust, SQL, and credential scripts on
+   Python 3.15, the extraction gate on Linux, a full Nix build of Charon and
+   Aeneas, `lake build` of an extracted model, and the release workflow under
+   `act`. Matching a decider's name to the listed holder of an authority
+   shows that records agree, not that the person holds the authority.
 2. The architecture template is not stored here. Expanding it needs one
    SHA-256 manifest that records the current approved set of files.
 3. Keep `suggest-commit` as a standalone utility. It is invoked implicitly

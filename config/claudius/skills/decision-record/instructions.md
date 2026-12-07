@@ -22,6 +22,12 @@ check that existing decision records are complete.
   evidence. Record it under "Evidence considered" with producer kind
   `AI system`. It is not a human review and not independent of the person
   who directed it.
+- The holder check compares names only. It shows that a record's decider
+  is listed as a holder of its function. It cannot show that the person
+  holds that authority in fact, or that they wrote or agreed to the record;
+  anyone can type a name. That needs signed commits or required review of
+  `docs/decisions/` by the holders; propose it with
+  `/setup-github-guardrails`.
 - If the repository carries its own decision procedure
   (`.agents/skills/`, `.claude/skills/`, or `docs/decisions/README.md`),
   that copy governs. Follow it and do not edit it.
@@ -44,8 +50,11 @@ does not make it clear.
    [decisions-README.md.template](assets/decisions-README.md.template) and
    ask before creating it.
 2. The README lists the project's authority functions under
-   `## Authority functions`. If the list still holds `TODO(user)`, stop and
-   ask the user to name the functions and their holders; do not choose them.
+   `## Authority functions`, one line each: `- <function>: <holder>[, <holder>]`,
+   and marks the function that changes Claim statuses with
+   `#@claim-status-function <function>`. If a function, a holder, or that
+   line still holds `TODO(user)`, stop and ask the user to supply them; do
+   not choose them.
 
 ## Mode: new
 
@@ -77,7 +86,7 @@ does not make it clear.
 1. Run the check from the repository root. Use the repository's own copy at
    `scripts/decision-record-check.py` if it exists; otherwise run
    [decision-record-check.py.template](assets/decision-record-check.py.template)
-   with Python 3.10 or later:
+   with Python 3.15 or newer:
 
    ```sh
    python3 <script> [--allow-open] [DEC-YYYY-MM-DD-<slug>]
@@ -85,6 +94,9 @@ does not make it clear.
 
    Without `--allow-open`, any `TODO` fails the check; use that form in a
    hook or CI. Exit 1 means findings; exit 2 means nothing was checked.
+   `Decided by` must be written exactly (case-sensitive) as a holder of the
+   record's function in the README, and a function a record uses must not
+   have a `TODO(user)` holder. Function names are compared ignoring case.
 2. Report every `ERROR` and `OPEN` line, grouped by record.
 3. Add what the script cannot judge, as a listing without verdicts:
    - a record described as independently reviewed while the reviewer

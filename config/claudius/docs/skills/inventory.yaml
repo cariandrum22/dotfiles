@@ -401,6 +401,19 @@ skills:
       evidence is recorded, missing, or stale, and drafts route comparisons for
       an ADR. It never records a qualification verdict.
 
+  setup-release-provenance:
+    topic: assurance-governance
+    role: building-block
+    exposure: primary
+    future_action: keep-standalone-and-compose-into-assured-profile
+    successor: []
+    rationale: >-
+      Sets up a release workflow that attests build provenance with GitHub
+      artifact attestations, a fail-closed check that binds the attested commit
+      and configuration digest to the verified identity of a Claim or trial,
+      and a per-release binding record. Evidence for the release-binding gate;
+      it authorizes no release.
+
   setup-architecture-template:
     topic: assurance-governance
     role: bootstrap
@@ -450,6 +463,18 @@ skills:
     rationale: >-
       Well-formedness hooks and a separate fail-closed lemma run that checks
       executability lemmas first. Results concern the symbolic model only.
+
+  setup-rust-extraction:
+    topic: formal-methods
+    role: building-block
+    exposure: primary
+    future_action: keep-standalone-and-compose-into-assured-profile
+    successor: []
+    rationale: >-
+      Fail-closed exact-source gate for a Rust to Charon to Aeneas to Lean
+      route: regenerates the model with pinned tools and fails on stale or
+      hand-edited files, tool drift, sorry, and unlisted axioms. Says nothing
+      about soundness of the translation or the proofs.
 
   setup-kani:
     topic: formal-methods

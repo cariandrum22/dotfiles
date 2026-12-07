@@ -84,6 +84,54 @@ It fails, and says that the inputs are not verified, when:
 - `--expect-manifest-sha256` is given and is empty, malformed, or differs
   from the manifest's digest
 
+## Mixed-change check
+
+A change to a protected input is reviewed on its own, never together with
+the work it is used to accept. `--changed-since <base-rev> [--head <rev>]`
+checks this for a range of commits. It lists the files changed from the merge
+base of `<base-rev>` and `<rev>` (default `HEAD`) up to `<rev>`, with
+`git diff --name-status -M`, and sorts each into protected and other:
+
+- **Protected** means the manifest file itself, a path with an entry, or a
+  path under a `#@protected-dir` directory, in the manifest at the merge base
+  **or** at the head. Using both means a change cannot unprotect a file by
+  dropping its entry in the same range.
+- A **rename** (or a copy git reports) is protected when its old or its new
+  path is protected, so moving a file into or out of protection counts.
+- A **deletion** of a protected path is a protected change.
+
+Results:
+
+- protected and other files both changed: it fails and says that the two must
+  be reviewed as separate changes, listing both groups
+- only protected inputs changed: it passes with a notice that the change
+  needs the protected-input review and the decision that approves it
+- only other files changed, or nothing changed: it passes
+
+It fails closed, and says that nothing was verified, when git is missing, the
+directory is not a repository, the clone is shallow (a merge base computed
+from a truncated history can be wrong), either revision is not a commit in
+the clone, there is no merge base, the manifest exists at neither revision,
+the manifest at either revision is malformed, or a changed path contains a
+newline. It reads only the local clone and never fetches. It compares
+commits only: uncommitted files are not part of the range. It needs no hash
+tool and is a separate run from the identity check, so it does not accept
+`--expect-manifest-sha256`.
+
+In CI it runs for `pull_request` events only, with the base and head taken
+from the event (`github.event.pull_request.base.sha` and `.head.sha`).
+GitHub tests a pull request on a merge commit whose first parent can be a
+newer base tip than the event's base; comparing against that merge commit
+would count the base's own newer commits as part of the change. With the
+event's head, the range is exactly the pull request's commits. The checkout
+must use `fetch-depth: 0`.
+
+What it does not show: that the protected-input change was reviewed or
+approved (only review and the decision record show that), or anything about
+a file that is neither listed nor under a declared directory. A pull request
+that edits the CI steps themselves runs its own edited steps; that change is
+itself a protected-input change if the workflow is listed.
+
 ### Why directory directives
 
 Coverage is declared with `#@protected-dir <directory>` comment lines:
@@ -165,7 +213,10 @@ change as the work the inputs are used to accept.
   user whether to add it now or after the first entries exist.
 - CI: propose the steps of
   [ci-steps.yml.template](../assets/protected-inputs/ci-steps.yml.template)
-  for the existing workflow and ask before changing it. The workflow is itself
+  for the existing workflow and ask before changing it. They verify the
+  script, run the identity check, and, for pull requests, the mixed-change
+  check. Confirm the checkout uses `fetch-depth: 0` and do not add a
+  `git fetch`. The workflow is itself
   a protected input: propose the change as its own pull request. If the
   project has no CI, say that the check then runs only locally and without
   an anchor.

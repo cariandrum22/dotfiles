@@ -134,6 +134,9 @@ skills:
   setup-architecture-template:
     category: assurance-governance
     kind: bootstrap
+  setup-release-provenance:
+    category: assurance-governance
+    kind: building-block
   setup-assurance-governance:
     category: assurance-governance
     kind: bootstrap
@@ -147,6 +150,9 @@ skills:
     category: formal-methods
     kind: building-block
   setup-tamarin-lint:
+    category: formal-methods
+    kind: building-block
+  setup-rust-extraction:
     category: formal-methods
     kind: building-block
   setup-kani:

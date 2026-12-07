@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -1973,6 +1974,10 @@ def check_assurance_evidence_components(errors: list[str]) -> None:
             "What a pass shows and does not show",
             "Never regenerate the manifest",
             "protection against them is procedural",
+            "## Mixed-change check",
+            "in the manifest at the merge base **or** at the head",
+            "the clone is shallow",
+            "only protected inputs changed: it passes with a notice",
         ],
         f"{refs}/spec-examples.md": ["no rejected example, or no boundary example"],
         f"{refs}/assumptions.md": ["connections with no classification"],
@@ -1994,12 +1999,20 @@ def check_assurance_evidence_components(errors: list[str]) -> None:
             "resolves outside the repository",
             "--expect-manifest-sha256",
             "cannot record its own digest",
+            "--changed-since | --head)",
+            "git rev-parse --is-shallow-repository",
+            "git diff --no-ext-diff --name-status -z -M",
+            "The two must be reviewed as separate changes",
+            "this change touches only protected inputs",
         ],
         f"{assets}/protected-inputs/ci-steps.yml.template": [
             "vars.PROTECTED_INPUTS_CHECK_SHA256",
             "vars.PROTECTED_INPUTS_MANIFEST_SHA256",
             "sha256sum -c -",
             '--expect-manifest-sha256 "$MANIFEST_SHA256"',
+            "if: github.event_name == 'pull_request'",
+            "${{ github.event.pull_request.base.sha }}",
+            '--changed-since "$BASE_SHA" --head "$HEAD_SHA"',
         ],
         f"{assets}/protected-inputs/protected-inputs.sha256.template": [
             "Never regenerate it to make a failing check pass.",
@@ -2062,12 +2075,21 @@ def check_assurance_evidence_components(errors: list[str]) -> None:
     )
     ci_steps = f"{assets}/protected-inputs/ci-steps.yml.template"
     check_not_contains(errors, ci_steps, "uses:")
+    # The mixed-change step reads only the local clone.
+    check_not_contains(errors, ci_steps, "git fetch")
     for path in sorted((ROOT / setup).rglob("*.*")):
         relative_path = str(path.relative_to(ROOT))
         # Records stay generic: projects supply their own clause references.
         check_not_regex(errors, relative_path, r"\b[PVGQ]\d{2}\b")
         if path.name.endswith((".yml.template", ".yaml.template")):
             check_max_line_length(errors, relative_path, 120)
+
+
+def skill_python() -> str | None:
+    """Return a Python 3.15 or newer for the skills' check scripts, if any."""
+    if sys.version_info >= (3, 15):
+        return sys.executable
+    return shutil.which("python3.15")
 
 
 def check_assurance_record_skills(errors: list[str]) -> None:
@@ -2090,6 +2112,25 @@ def check_assurance_record_skills(errors: list[str]) -> None:
             "references/criticality.md",
             "references/statement-audit.md",
             "--require-claims",
+            "Python 3.15 or newer",
+            "`#@claim-status-function`",
+            "records are kept even when Suspended or Withdrawn",
+            "A rename that keeps the id is a NOTICE naming both paths",
+            "It does not compare row dates with commit dates",
+            "that the person named holds the authority",
+            "`/setup-github-guardrails`",
+        ],
+        f"{claim}/assets/claim-record-check.py.template": [
+            "sys.version_info < (3, 15)",
+            '"rev-parse", "--is-shallow-repository"',
+            "claim records are kept, also when Suspended or Withdrawn",
+            "without a new status-history row",
+            "not the claim-status function",
+        ],
+        f"{decision}/assets/decision-record-check.py.template": [
+            "sys.version_info < (3, 15)",
+            "is not a listed holder of",
+            "the README names no holder of",
         ],
         f"{decision}/instructions.md": [
             "never inferred",
@@ -2101,6 +2142,10 @@ def check_assurance_record_skills(errors: list[str]) -> None:
             "assets/decision.md.template",
             "assets/decision-record-check.py.template",
             "assets/decisions-README.md.template",
+            "Python 3.15 or newer",
+            "exactly (case-sensitive) as a holder",
+            "cannot show that the person holds that authority in fact",
+            "`/setup-github-guardrails`",
         ],
         f"{claim}/references/statement-audit.md": ["cannot find"],
         template: [
@@ -2108,7 +2153,12 @@ def check_assurance_record_skills(errors: list[str]) -> None:
             "Determination: TODO(user)",
             "| Link | Basis | Evidence |",
         ],
-        readme: ["## Authority functions", "- TODO(user):"],
+        readme: [
+            "## Authority functions",
+            "- TODO(user): TODO(user)",
+            "#@claim-status-function TODO(user)",
+            "someone else can type any name",
+        ],
     }
     for relative_path, items in needles.items():
         for needle in items:
@@ -2131,6 +2181,10 @@ def check_assurance_record_skills(errors: list[str]) -> None:
         "DEC-YYYY-MM-DD-<slug>: <title>",
         "DEC-2026-01-02-draft: Draft",
     )
+    decided = decision_draft.replace(
+        "- Authority function: TODO(user)",
+        "- Authority function: Acceptance",
+    ).replace("- Decided by: TODO(user)", "- Decided by: Someone Else")
     steps: list[tuple[dict[str, str], str, list[str], int, str]] = [
         ({}, claim_check, ["--require-claims"], 2, "nothing was checked"),
         ({"docs/claims/CLM-001-draft.md": claim_draft}, claim_check, [], 0, "OPEN"),
@@ -2150,7 +2204,33 @@ def check_assurance_record_skills(errors: list[str]) -> None:
             "OPEN",
         ),
         ({}, decision_check, ["--allow-open"], 0, "OPEN"),
+        ({dec: decided}, decision_check, ["--allow-open"], 1, "not a listed holder"),
+        (
+            {
+                "docs/decisions/README.md": "## Authority functions\n- A: TODO(user)",
+                dec: decided.replace("function: Acceptance", "function: A"),
+            },
+            decision_check,
+            ["--allow-open"],
+            1,
+            "names no holder",
+        ),
     ]
+    run_record_steps(errors, steps)
+
+
+def run_record_steps(
+    errors: list[str],
+    steps: list[tuple[dict[str, str], str, list[str], int, str]],
+) -> None:
+    """Run the record checks in order in one scratch repository."""
+    python = skill_python()
+    if python is None:
+        # Without Python 3.15 each check must refuse to run.
+        python = sys.executable
+        required = "Python 3.15 or newer is required"
+        scripts = dict.fromkeys(step[1] for step in steps)
+        steps = [({}, script, [], 2, required) for script in scripts]
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for files, script, args, want, needle in steps:
@@ -2158,7 +2238,7 @@ def check_assurance_record_skills(errors: list[str]) -> None:
                 (root / relative_path).parent.mkdir(parents=True, exist_ok=True)
                 (root / relative_path).write_text(text, encoding="utf-8")
             result = subprocess.run(
-                [sys.executable, str(ROOT / script), *args],
+                [python, str(ROOT / script), *args],
                 cwd=root,
                 capture_output=True,
                 text=True,
@@ -2276,9 +2356,12 @@ def check_assurance_route_skills(errors: list[str]) -> None:
             encoding="utf-8",
         )
         script = ROOT / qualify / "assets/qualification-check.py.template"
-        for args, expected in (([], 1), (["missing-route"], 2)):
+        python = skill_python()
+        # Without Python 3.15 the check must refuse to run (2).
+        cases = (([], 1), (["missing-route"], 2)) if python else (([], 2),)
+        for args, expected in cases:
             result = subprocess.run(
-                [sys.executable, str(script), "--root", tmp, *args],
+                [python or sys.executable, str(script), "--root", tmp, *args],
                 capture_output=True,
                 text=True,
                 check=False,
@@ -2288,6 +2371,285 @@ def check_assurance_route_skills(errors: list[str]) -> None:
                     f"{qualify}: qualification check exited {result.returncode} "
                     f"for {args or 'a draft record'}, expected {expected}",
                 )
+
+
+RELEASE_BINDING_STUB_GH = """#!/usr/bin/env bash
+# Stub gh: authenticated; every attestation names $STUB_COMMIT in run/1.
+if [ "$1" = auth ]; then exit 0; fi
+printf '%s\\trun/1\\trefs/tags/v1\\tsigner\\n' "$STUB_COMMIT"
+"""
+
+
+def release_binding_exit(script: Path, tmp: Path, path: str, record: str) -> int:
+    """Run the binding check against stub inputs and return its exit status."""
+    (tmp / "record.md").write_text(record, encoding="utf-8")
+    result = subprocess.run(
+        [
+            shutil.which("bash") or "/bin/bash",
+            str(script),
+            *("--artifact", str(tmp / "artifact.bin")),
+            *("--configuration", str(tmp / "release-configuration.txt")),
+            *("--repo", "o/r", "--source-ref", "refs/tags/v1"),
+            *("--signer-workflow", "o/r/.github/workflows/release.yml"),
+            *("--record", str(tmp / "record.md")),
+        ],
+        env={**os.environ, "PATH": path, "STUB_COMMIT": "a" * 40},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode
+
+
+def check_release_provenance_skill(errors: list[str]) -> None:
+    skill = "config/claudius/skills/setup-release-provenance"
+    workflow = f"{skill}/assets/release.yml.template"
+    script = f"{skill}/assets/release-binding-check.sh.template"
+    expectations = {
+        f"{skill}/instructions.md": [
+            "authorizes no release",
+            "not qualification of a toolchain and not a Claim",
+            "/decision-record",
+            "A release procedure the project already has",
+            "they are protected inputs",
+            "Do not write a SHA from memory.",
+            "Never edit the verified identity",
+            "references/release-binding.md",
+        ],
+        workflow: [
+            "permissions: {}",
+            "environment: release",
+            "persist-credentials: false",
+            "subject-checksums: dist/SHA256SUMS",
+            "--draft",
+            "release-configuration.txt",
+        ],
+        script: [
+            "--deny-self-hosted-runners",
+            "--source-digest",
+            "--signer-digest",
+            "--source-ref",
+            "signature.certificate",
+            "nothing was checked",
+            "release binding NOT established",
+            "attested by different runs",
+        ],
+        f"{skill}/assets/release-binding.md.template": [
+            "- Verified source revision: TODO",
+            "- Verified configuration digest: TODO",
+            "- Release decision record: TODO(user)",
+            "It records no release authorization",
+        ],
+        f"{skill}/references/provenance.md": [
+            "Build Level 2",
+            "The predicate is written by the workflow run",
+            "## What an attestation does not show",
+        ],
+        f"{skill}/references/release-binding.md": [
+            "/decision-record",
+            "## What a pass does not show",
+        ],
+    }
+    for relative_path, needles in expectations.items():
+        for needle in needles:
+            check_contains_normalized(errors, relative_path, needle)
+        check_not_regex(errors, relative_path, r"\b[PVGQ]\d{2}\b")
+    check_uses_are_sha_pinned(errors, workflow)
+    check_max_line_length(errors, workflow, 120)
+    for needle in ("pull_request", "secrets.", "workflow_run"):
+        check_not_contains(errors, workflow, needle)
+    # Only the release job, which runs no project code, may sign.
+    build_job, _, release_job = read(workflow).partition("\n  release:\n")
+    if "id-token" in build_job or "id-token: write" not in release_job:
+        errors.append(f"{workflow}: id-token: write must be on the release job only")
+
+    # Fail closed, offline: a stub gh stands in for the attestation API.
+    with tempfile.TemporaryDirectory(prefix="release-binding-") as temp_dir:
+        tmp = Path(temp_dir)
+        stub = tmp / "bin"
+        stub.mkdir()
+        (stub / "gh").write_text(RELEASE_BINDING_STUB_GH, encoding="utf-8")
+        (stub / "gh").chmod(0o755)
+        (tmp / "artifact.bin").write_text("artifact\n", encoding="utf-8")
+        config = "RELEASE_CONFIG_TARGET=x\n"
+        (tmp / "release-configuration.txt").write_text(config, encoding="utf-8")
+        digest = hashlib.sha256(config.encode()).hexdigest()
+        record = (
+            "- Source record: CLM-001\n"
+            "- Verified source revision: {commit}\n"
+            f"- Verified configuration digest: sha256:{digest}\n"
+            "- Configuration difference basis: none: identical\n"
+        )
+        with_stub = f"{stub}{os.pathsep}{os.environ.get('PATH', '')}"
+        cases = (
+            ("matching attestation", with_stub, "a" * 40, 0),
+            ("attested commit differs", with_stub, "b" * 40, 1),
+            ("record not filled in", with_stub, "TODO", 2),
+            ("gh missing", str(tmp / "empty"), "a" * 40, 2),
+        )
+        for name, path, commit, expected in cases:
+            actual = release_binding_exit(
+                ROOT / script,
+                tmp,
+                path,
+                record.format(commit=commit),
+            )
+            if actual != expected:
+                errors.append(
+                    f"{script}: {name}: exited {actual}, expected {expected}",
+                )
+
+
+def check_credential_separation(errors: list[str]) -> None:
+    skill = "config/claudius/skills/setup-github-guardrails"
+    script = f"{skill}/assets/workflow-credentials-check.py.template"
+    template = f"{skill}/assets/credential-contexts.json.template"
+    expectations = {
+        f"{skill}/instructions.md": [
+            "### 7. Separate credentials per execution context",
+            "references/credential-contexts.md",
+            "assets/workflow-credentials-check.py.template",
+            "assets/credential-contexts.json.template",
+            "components=protected-inputs",
+            "never use a release credential",
+            "Exit 2 means nothing was checked",
+            "`required_signatures`",
+            "not authorship or authority",
+        ],
+        f"{skill}/references/credential-contexts.md": [
+            "**The configuration is a protected input.**",
+            "gh api repos/{owner}/{repo}/environments",
+            "gh api repos/{owner}/{repo}/actions/secrets",
+            "Names only, never values",
+            "actions/runners",
+            "This session's own credentials.",
+            "`required_signatures`",
+            "It does not show who wrote the change",
+            "Do not wire the gate from this skill.",
+            "## What a pass does and does not show",
+        ],
+        script: [
+            "sys.version_info < (3, 15)",
+            "mikefarah",
+            "object_pairs_hook=unique_keys",
+            '"pull_request_target", "workflow_run", "issue_comment"',
+            "nothing was checked",
+            *(
+                f'"{name}"'
+                for name in (
+                    "RELEASE",
+                    "PUBLISH",
+                    "DEPLOY",
+                    "SIGNING",
+                    "NPM_TOKEN",
+                    "CARGO_REGISTRY_TOKEN",
+                    "PYPI",
+                )
+            ),
+        ],
+        "config/claudius/rules/ci-policy-github-actions.md": [
+            "### Execution Contexts and Credentials",
+            "`id-token: write` is granted only to a job in a release environment",
+            "`required_signatures`",
+        ],
+    }
+    for relative_path, needles in expectations.items():
+        for needle in needles:
+            check_contains_normalized(errors, relative_path, needle)
+    check_not_contains(
+        errors,
+        f"{skill}/instructions.md",
+        "`id-token: write` for OIDC-based cloud access",
+    )
+    for path in sorted((ROOT / skill).rglob("*.*")):
+        check_not_regex(errors, str(path.relative_to(ROOT)), r"\b[PVGQ]\d{2}\b")
+    config = json.loads(read(template))
+    if sorted(config) != sorted(
+        [
+            "version",
+            "release_environments",
+            "additional_release_secret_patterns",
+            "evidence_steps",
+            "acceptance_steps",
+        ],
+    ):
+        errors.append(f"{template}: unexpected keys {sorted(config)}")
+
+    # Fail closed: the unfilled template (or a Python older than 3.15) checks
+    # nothing and exits 2, before yq is needed.
+    nothing_checked = 2
+    with tempfile.TemporaryDirectory(prefix="credentials-check-") as tmp:
+        workflows = Path(tmp) / ".github/workflows"
+        workflows.mkdir(parents=True)
+        (workflows / "ci.yml").write_text("on: push\njobs: {}\n", encoding="utf-8")
+        shutil.copy(ROOT / template, Path(tmp) / ".github/credential-contexts.json")
+        result = subprocess.run(
+            [sys.executable, str(ROOT / script), "--root", tmp],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if (
+            result.returncode != nothing_checked
+            or "nothing was checked" not in result.stderr
+        ):
+            errors.append(
+                f"{script}: exited {result.returncode} on the unfilled template, "
+                "expected 2 with 'nothing was checked'",
+            )
+
+
+def check_rust_extraction_skill(errors: list[str]) -> None:
+    skill = "config/claudius/skills/setup-rust-extraction"
+    gate = f"{skill}/assets/extraction-check.sh.template"
+    expectations = {
+        f"{skill}/instructions.md": [
+            "never installs a",
+            "`pre-push` stage, never at `pre-commit`",
+            "records no approval, qualifies no tool, and changes no claim",
+            "components=protected-inputs",
+            "/setup-lean-lint proof_gate=true",
+            "/qualify-toolchain",
+            "It does not show:",
+            "Do NOT write or edit generated files by hand",
+        ],
+        f"{skill}/references/gate.md": [
+            "A zero exit of a tool alone is never a pass.",
+            "--error-on-warnings",
+            "`allow_axiom`",
+        ],
+        f"{skill}/references/toolchain.md": [
+            "charon-pin",
+            "RUSTUP_AUTO_INSTALL=0",
+            "lake-manifest.json",
+        ],
+        gate: [
+            "--preset=aeneas --error-on-warnings",
+            "-- --locked",
+            "RUSTUP_AUTO_INSTALL=0",
+            'work_dir="$(mktemp -d)"',
+            'CARGO_TARGET_DIR="$work_dir/target"',
+            "The extraction generated [0-9]* warnings",
+            "nothing was regenerated or compared",
+            "timed out after",
+            "THIS FILE WAS AUTOMATICALLY GENERATED BY AENEAS",
+            "is not listed as allow_axiom",
+            "sorry placeholder",
+            "TODO(user)",
+        ],
+        f"{skill}/assets/extraction.txt.template": [
+            "charon_rev=TODO(user)",
+            "require_def=TODO(user)",
+        ],
+        f"{skill}/assets/pre-push-hooks.yaml.template": ["stages: [pre-push]"],
+        f"{skill}/assets/pre-push-hooks.nix.template": ['[ "pre-push" ]'],
+    }
+    for path, needles in expectations.items():
+        for needle in needles:
+            check_contains_normalized(errors, path, needle)
+    check_not_contains(errors, gate, "eval ")
+    check_not_contains(errors, gate, "rustup toolchain install")
+    check_max_line_length(errors, f"{skill}/skill.yaml", 120)
 
 
 def check_added_toolchain_lint_skills(errors: list[str]) -> None:
@@ -2571,6 +2933,9 @@ def main() -> int:
     check_assurance_evidence_components(errors)
     check_assurance_record_skills(errors)
     check_assurance_route_skills(errors)
+    check_credential_separation(errors)
+    check_release_provenance_skill(errors)
+    check_rust_extraction_skill(errors)
     check_added_toolchain_lint_skills(errors)
     check_python_lint_placeholders(errors)
     check_existing_file_merge_policy_details(errors)

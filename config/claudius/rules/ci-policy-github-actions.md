@@ -3,8 +3,8 @@
 > This document extends `ci-policy-common.md`. Read that baseline first. The setup skills
 > generate workflows that follow this policy: `/setup-nix-flake components=ci-lint` writes
 > the lint workflow, stack skills such as `/setup-rails-project components=ci` write their
-> own workflow, and `/setup-github-guardrails` verifies names, permissions, pinning, and
-> required checks.
+> own workflow, and `/setup-github-guardrails` verifies names, permissions, pinning,
+> credential separation, and required checks.
 
 ### Workflow Requirements
 
@@ -15,8 +15,10 @@ Every workflow file meets all of the following.
    `name:` that is unique across all workflows of the repository; a required check is
    selected by the job name.
 2. **Permissions.** A top-level `permissions:` block with `contents: read`. Once one
-   permission is listed, all others are `none`. A job that needs more (`id-token: write`
-   for OIDC, `security-events: write` for a SARIF upload) declares it at job level.
+   permission is listed, all others are `none`. A job that needs more
+   (`security-events: write` for a SARIF upload) declares it at job level.
+   `id-token: write` is granted only to a job in a release environment (see Execution
+   Contexts and Credentials).
 3. **Pinned actions.** Every `uses:` of an action from another repository is a full
    40-character commit SHA with the release tag in a trailing comment. Resolve it, do not
    write it from memory:
@@ -39,15 +41,46 @@ Every workflow file meets all of the following.
    ```
 
 7. **Triggers.** Validation runs on `pull_request` and on `push` to the default branch.
-   Do NOT use `pull_request_target` or `workflow_run` to build, test, or execute code
-   from a pull request: both run with the secrets and the token of the base repository,
-   also for a fork. A workflow whose job is a required check has no `paths` or
-   `branches` filter; a skipped workflow leaves the required check pending.
+   Do NOT use `pull_request_target`, `workflow_run`, or `issue_comment` to build, test,
+   or execute code from a pull request: they run with the secrets and the token of the
+   base repository, also for a fork. A workflow whose job is a required check has no
+   `paths` or `branches` filter; a skipped workflow leaves the required check pending.
 8. **Untrusted input.** A value that an outsider controls (pull request title, branch
    name, issue text) is passed to a script through `env:` and read as a shell variable.
    It is never written as `${{ ... }}` inside `run:`.
 9. **Check-only and fail-closed.** No step commits, pushes, or runs a fixer. No
    `continue-on-error: true` and no `|| true` on a gating step.
+
+### Execution Contexts and Credentials
+
+Three kinds of job run in CI, and they do not share credentials:
+
+- **Evidence**: build, test, prove, scan. Pull request code, automated workers, and AI
+  agents run here. These jobs read no secret other than `GITHUB_TOKEN`, with read
+  permissions, when a pull request can start them.
+- **Acceptance**: checks that compare the evidence with protected inputs. They run in
+  their own jobs and read no release credential.
+- **Release**: publish, deploy, or sign. Only these jobs read release credentials and
+  request `id-token: write`, and only through a GitHub environment that has required
+  reviewers and a deployment branch or tag policy. A release job runs no test, proof, or
+  acceptance step; it consumes the result of jobs that did, through `needs:`. No pull
+  request event starts it.
+
+Store release secrets in the release environment, not at repository or organization
+level: any workflow on any branch can read a repository-level secret, and a token that
+can push a workflow file can add one that does. An agent session, local or hosted, is an
+evidence context. It does not hold or use a release credential.
+
+`/setup-github-guardrails` runs `scripts/workflow-credentials-check.py` over the workflow
+files, configured by `.github/credential-contexts.json`. That configuration and the
+script select what is accepted, so both are protected inputs
+(`/setup-assurance-governance components=protected-inputs`) and change only in a separate,
+reviewed change. The script reads only workflow files; environment protection, secret
+scope, runner sharing, and session credentials are read with `gh api` and reported.
+
+GitHub does not verify who wrote a commit. A ruleset with `required_signatures` requires
+a signature from a registered key: it shows possession of the key, not authorship or the
+authority to approve the change.
 
 ### Lint Workflow
 
@@ -213,6 +246,7 @@ Do not commit an act secrets file. Do not weaken a workflow to make it run under
 - Do NOT grant write permissions at workflow level.
 - Do NOT add a debugging action that opens a remote shell (tmate and similar) to a
   workflow in the default branch.
-- Do NOT run a self-hosted runner for a public repository.
+- Do NOT run a self-hosted runner for a public repository. In a private repository, do
+  NOT let release jobs and pull request jobs share a self-hosted runner.
 - Do NOT cache a directory whose content decides a gate (for example the `output/`
   directory of a strict PureScript build).

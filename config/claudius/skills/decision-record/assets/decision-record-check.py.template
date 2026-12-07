@@ -3,25 +3,32 @@
 
 Usage: decision-record-check.py [--allow-open] [DEC-YYYY-MM-DD-<slug>]
 
+The README lists one function per line under "## Authority functions":
+"- <function>: <holder>[, <holder>]". Function names are compared ignoring
+case; holder names are compared character for character with "Decided by".
+
 Reports, per record:
   ERROR  a missing or empty field, section, or table; an authority function
-         not listed in docs/decisions/README.md; a date that is not the
-         file's date; an unknown producer kind; an exception without its
-         release, owner, expiry, or other required field; a CLM, INV, or DEC
+         not listed in docs/decisions/README.md; a function whose holder the
+         README still leaves TODO(user); a "Decided by" that is not a listed
+         holder of the record's function; a date that is not the file's
+         date; an unknown producer kind; an exception without its release,
+         owner, expiry, or other required field; a CLM, INV, or DEC
          reference that does not resolve
   OPEN   a value still marked TODO; the decider, the date, the function and
          the decision text are never filled in by an agent
 
 Exit 0: no ERROR and no OPEN (OPEN is allowed with --allow-open, which is
-for drafting). Exit 1: findings. Exit 2: nothing was checked (README or its
-function list missing, unknown record id, bad arguments).
+for drafting). Exit 1: findings. Exit 2: nothing was checked (Python older
+than 3.15, README or its function list missing, unknown record id, bad
+arguments).
 
-A pass shows that each record is complete in form. It does not show that the
-decision was made, that the decider held the function, or that it was right.
+A pass shows that each record is complete in form and that its decider is
+named as a holder of its function in the README. It shows that names agree
+across records; it does not show that the decision was made, that the person
+really holds the authority, that they wrote the record, or that it was right.
 Read-only. Run from the repository root.
 """
-
-from __future__ import annotations
 
 import datetime
 import re
@@ -30,6 +37,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 PREFIX = "decision-record-check"
+if sys.version_info < (3, 15):
+    sys.stderr.write(f"{PREFIX}: FAIL: Python 3.15 or newer is required.\n")
+    sys.stderr.write(f"{PREFIX}: nothing was checked.\n")
+    raise SystemExit(2)
+
 DECISIONS = Path("docs/decisions")
 USAGE = "usage: decision-record-check.py [--allow-open] [DEC-YYYY-MM-DD-<slug>]"
 PREAMBLE = (
@@ -204,14 +216,35 @@ def check_date(record: Record, where: str, value: str) -> None:
         record.add("ERROR", f"{where} '{value}' is not a YYYY-MM-DD date")
 
 
-def check_meaning(record: Record, functions: set[str], file_date: str) -> None:
-    """Check the function, the date, and the exception fields."""
+def check_holder(record: Record, functions: dict[str, list[str]]) -> None:
+    """Check the function against the README and the decider against its holders."""
     function = record.get("", "Authority function")
-    if function and not is_open(function) and function.lower() not in functions:
+    if not function or is_open(function):
+        return
+    if function.lower() not in functions:
         record.add(
             "ERROR",
             f"authority function '{function}' is not listed in the README",
         )
+        return
+    holders = functions[function.lower()]
+    decider = record.get("", "Decided by")
+    if not holders:
+        record.add("ERROR", f"the README names no holder of '{function}' (TODO(user))")
+    elif decider and not is_open(decider) and decider not in holders:
+        record.add(
+            "ERROR",
+            f"Decided by '{decider}' is not a listed holder of '{function}' {holders}",
+        )
+
+
+def check_meaning(
+    record: Record,
+    functions: dict[str, list[str]],
+    file_date: str,
+) -> None:
+    """Check the function and its holder, the date, and the exception fields."""
+    check_holder(record, functions)
     date = record.get("", "Date")
     check_date(record, "Date", date)
     if date and not is_open(date) and date != file_date:
@@ -239,8 +272,8 @@ def check_references(record: Record, root: Path) -> None:
             record.add("ERROR", f"{ident} has no file in {DECISIONS}")
 
 
-def read_functions(root: Path) -> set[str]:
-    """Return the authority function names listed in the README."""
+def read_functions(root: Path) -> dict[str, list[str]]:
+    """Return each listed authority function (lower case) with its holders."""
     readme = root / DECISIONS / "README.md"
     if not readme.is_file():
         message = f"{readme} is missing, so no authority function is defined"
@@ -248,8 +281,12 @@ def read_functions(root: Path) -> set[str]:
     text = COMMENT.sub("", readme.read_text(encoding="utf-8"))
     part = text.split("## Authority functions", 1)[-1].split("\n## ", 1)[0]
     names = {
-        match.group(1).strip().lower()
-        for match in re.finditer(r"^- ([^:\n]+):", part, re.MULTILINE)
+        match.group(1).strip().lower(): [
+            holder.strip()
+            for holder in match.group(2).split(",")
+            if holder.strip() and not is_open(match.group(2))
+        ]
+        for match in re.finditer(r"^- ([^:\n]+):(.*)$", part, re.MULTILINE)
         if not is_open(match.group(1))
     }
     if "## Authority functions" not in text or not names:

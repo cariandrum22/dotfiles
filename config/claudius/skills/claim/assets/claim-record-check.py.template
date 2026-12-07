@@ -15,18 +15,36 @@ Reports, per record:
   ASSUMED   a link in the chain of connections recorded as assumed
   REASSESS  with <base>..<head>: a changed path that matches a watched path
             or a path the record relies on
+  NOTICE    with <base>..<head>: a record renamed in the range (both paths)
+
+Status history rows that record a decision are checked against the decision
+record they name in docs/decisions/: it must exist, name the CLM id in its
+Subject or Related records, have the same decider and date as the row, and
+exercise the function that docs/decisions/README.md marks with
+"#@claim-status-function <function>" (compared ignoring case). Without that
+directive the function is reported OPEN, not passed.
+
+With <base>..<head> (compared from their merge base to <head>, committed
+content only; a shallow clone or a missing revision is exit 2):
+  ERROR     a claim record deleted in the range, or renamed so that its CLM
+            id no longer has a record (records are kept, also when Suspended
+            or Withdrawn); a Status changed without a new status-history row;
+            status-history rows from before the range changed or removed; a
+            new row dated before the last earlier row
+  Whether a new row's date falls within the range's commit dates is not
+  checked: commit dates come from the committer's clock, change on rebase,
+  and a decision can precede the commit that records it.
 
 Exit 0: no ERROR. Exit 1: ERROR, or REASSESS with --fail-on-reassess.
-Exit 2: nothing was checked (no records with --require-claims, unknown
-CLM id, git failure, bad arguments).
+Exit 2: nothing was checked (Python older than 3.15, no records with
+--require-claims, unknown CLM id, git failure, bad arguments).
 
-A pass shows that the records are complete in form and that their
-references resolve. It does not show that any Claim holds, that its evidence
-supports it, or that a status was decided correctly. Read-only. Run from the
-repository root.
+A pass shows that the records are complete in form, that their references
+resolve, and that the names in them agree with the decision records. It does
+not show that any Claim holds, that its evidence supports it, that a status
+was decided correctly, or that the named person holds the authority or wrote
+the decision record. Read-only. Run from the repository root.
 """
-
-from __future__ import annotations
 
 import fnmatch
 import hashlib
@@ -37,7 +55,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 PREFIX = "claim-record-check"
+if sys.version_info < (3, 15):
+    sys.stderr.write(f"{PREFIX}: FAIL: Python 3.15 or newer is required.\n")
+    sys.stderr.write(f"{PREFIX}: nothing was checked.\n")
+    raise SystemExit(2)
+
 CLAIMS = Path("docs/claims")
+DECISIONS = Path("docs/decisions")
 MANIFEST = Path("docs/assurance/protected-inputs.sha256")
 STATUSES = ("Draft", "Active", "Suspended", "Withdrawn")
 TRANSITIONS = {
@@ -169,6 +193,7 @@ TICKED = re.compile(r"`([^`\s]+)`")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+STATUS_FUNCTION = re.compile(r"^#@claim-status-function[ \t]+(.*?)\s*$", re.MULTILINE)
 REFS = {
     "INV": re.compile(r"\bINV-\d{3,}\b"),
     "CLM": re.compile(r"\bCLM-\d{3,}\b"),
@@ -233,9 +258,9 @@ def is_open(value: str) -> bool:
     return OPEN.search(value.strip()) is not None
 
 
-def parse(path: Path, ident: str) -> Record:
-    """Read a record into sections of fields, one table, and prose."""
-    text = COMMENT.sub("", path.read_text(encoding="utf-8"))
+def parse(path: Path, ident: str, raw: str | None = None) -> Record:
+    """Read a record (from raw text when given) into fields, tables, and prose."""
+    text = COMMENT.sub("", path.read_text(encoding="utf-8") if raw is None else raw)
     record = Record(path, ident, text)
     block = record.blocks.setdefault("", Block())
     last = ""
@@ -459,20 +484,199 @@ def check_identities(
             record.add("ERROR", f"{path}: {MANIFEST} has {listed}, record {recorded}")
 
 
-def changed_paths(root: Path, span: str) -> list[str]:
-    """Return the paths changed between the merge-base of base and head, and head."""
-    base, _, head = span.replace("...", "..").partition("..")
-    command = ["git", "-C", str(root), "diff", "--name-only", "--no-renames"]
+def status_function(root: Path) -> tuple[str, str]:
+    """Return the claim-status function from the decisions README, or a problem."""
+    readme = root / DECISIONS / "README.md"
+    if not readme.is_file():
+        return "", f"{readme} is missing"
+    text = COMMENT.sub("", readme.read_text(encoding="utf-8"))
+    found = STATUS_FUNCTION.findall(text)
+    if len(found) != 1 or not found[0] or is_open(found[0]):
+        return "", f"{readme} has no single filled '#@claim-status-function' line"
+    return found[0], ""
+
+
+def check_decision_row(
+    record: Record,
+    where: str,
+    row: dict[str, str],
+    decision: Record,
+    function: tuple[str, str],
+) -> None:
+    """Compare one status-history row with the decision record it names."""
+    named = REFS["CLM"].findall(
+        f"{decision.get('', 'Subject')} {decision.get('', 'Related records')}",
+    )
+    if record.ident not in named:
+        message = f"{decision.ident} names {record.ident} in neither Subject"
+        record.add("ERROR", f"{where}: {message} nor Related records")
+    for column in ("Decided by", "Date"):
+        ours, theirs = row.get(column, "").strip(), decision.get("", column).strip()
+        if ours != theirs:
+            message = f"{column} '{ours}' differs from {decision.ident}"
+            record.add("ERROR", f"{where}: {message} ('{theirs}')")
+    wanted, problem = function
+    exercised = decision.get("", "Authority function").strip()
+    if problem:
+        record.add(
+            "OPEN",
+            f"{where}: function of {decision.ident} not checked: {problem}",
+        )
+    elif exercised.lower() != wanted.lower():
+        message = f"{decision.ident} exercises '{exercised}'"
+        record.add(
+            "ERROR",
+            f"{where}: {message}, not the claim-status function '{wanted}'",
+        )
+
+
+def check_decisions(record: Record, root: Path, function: tuple[str, str]) -> None:
+    """Check each status-history decision against its decision record."""
+    for number, row in enumerate(record.rows("Status history"), 1):
+        if row.get("Status", "").strip() in {"", "Draft"}:
+            continue
+        where = f"status history row {number}"
+        idents = REFS["DEC"].findall(row.get("Decision record", ""))
+        if len(idents) != 1:
+            record.add(
+                "ERROR",
+                f"{where}: Decision record must name one DEC-YYYY-MM-DD-<slug>",
+            )
+            continue
+        path = root / DECISIONS / f"{idents[0]}.md"
+        if path.is_file():  # a missing file is reported by check_ids
+            check_decision_row(record, where, row, parse(path, idents[0]), function)
+
+
+@dataclass
+class Change:
+    """One entry of `git diff --name-status`; old is empty unless renamed."""
+
+    status: str
+    path: str
+    old: str = ""
+
+
+def git(root: Path, *arguments: str) -> str:
+    """Run git in the repository and return its output; fail when git fails."""
     result = subprocess.run(  # noqa: S603 - fixed program, no shell
-        [*command, f"{base}...{head}", "--"],
+        ["git", "-C", str(root), *arguments],  # noqa: S607 - git from PATH
         capture_output=True,
         text=True,
         check=False,
     )
     if result.returncode != 0:
-        message = f"git diff {base}...{head}: {result.stderr.strip()}"
+        message = f"git {' '.join(arguments)}: {result.stderr.strip() or 'failed'}"
         raise UnusableError(message)
-    return [line for line in result.stdout.splitlines() if line]
+    return result.stdout
+
+
+def range_changes(root: Path, span: str) -> tuple[str, str, list[Change]]:
+    """Return the merge base, the head, and the changes from one to the other."""
+    base, _, head = span.replace("...", "..").partition("..")
+    head = head or "HEAD"
+    if not base or base.startswith("-") or head.startswith("-"):
+        message = f"'{span}' is not <base>..<head>"
+        raise UnusableError(message)
+    if git(root, "rev-parse", "--is-shallow-repository").strip() != "false":
+        message = "the clone is shallow; the merge base cannot be trusted"
+        raise UnusableError(message)
+    merge_base = git(root, "merge-base", base, head).strip()
+    tokens = git(
+        root,
+        "diff",
+        "--no-ext-diff",
+        "--name-status",
+        "-z",
+        "-M",
+        merge_base,
+        head,
+        "--",
+    ).split("\0")
+    changes: list[Change] = []
+    while len(tokens) > 1:
+        status, path, *tokens = tokens
+        if status[:1] in {"R", "C"}:
+            changes.append(Change(status[:1], tokens.pop(0), path))
+        else:
+            changes.append(Change(status[:1], path))
+    return merge_base, head, changes
+
+
+def record_id(path: str) -> str:
+    """Return the CLM id of a claim record path, or an empty string."""
+    match = NAME.match(Path(path).name)
+    return match.group(1) if match and Path(path).parent == CLAIMS else ""
+
+
+def check_kept(changes: list[Change], held: dict[str, Path]) -> list[str]:
+    """Report claim records deleted or renamed away in the range."""
+    findings: list[str] = []
+    kept = "claim records are kept, also when Suspended or Withdrawn"
+    for change in changes:
+        old = change.old if change.status == "R" else change.path
+        ident = record_id(old) if change.status in {"R", "D"} else ""
+        if not ident:
+            continue
+        if change.status == "R" and record_id(change.path) == ident:
+            findings.append(
+                f"NOTICE {old}: {ident} renamed from {old} to {change.path}",
+            )
+        elif ident in held:
+            findings.append(
+                f"NOTICE {old}: removed in the range; {ident} is now {held[ident]}",
+            )
+        else:
+            where = "deleted" if change.status == "D" else f"renamed to {change.path}"
+            findings.append(f"ERROR {old}: {ident} was {where} in the range; {kept}")
+    return findings
+
+
+def history_findings(path: str, before: Record | None, after: Record) -> list[str]:
+    """Compare a record's status history at the merge base and at the head."""
+    old_rows = before.rows("Status history") if before else []
+    new_rows = after.rows("Status history")
+    if new_rows[: len(old_rows)] != old_rows:
+        rows = "status-history rows recorded before the range"
+        return [f"ERROR {path}: {rows} were changed or removed"]
+    findings: list[str] = []
+    if before and before.status != after.status and len(new_rows) == len(old_rows):
+        change = f"'{before.status}' to '{after.status}'"
+        message = f"Status changed from {change} without a new status-history row"
+        findings.append(f"ERROR {path}: {message}")
+    last = old_rows[-1].get("Date", "").strip() if old_rows else ""
+    for row in new_rows[len(old_rows) :]:
+        date = row.get("Date", "").strip()
+        if DATE.match(date) and DATE.match(last) and date < last:
+            message = f"new status-history row dated {date}, before the row of {last}"
+            findings.append(f"ERROR {path}: {message}")
+    return findings
+
+
+def check_range(
+    root: Path,
+    span: str,
+    held: dict[str, Path],
+) -> tuple[list[str], list[str]]:
+    """Return the changed paths and the findings about records in the range."""
+    merge_base, head, changes = range_changes(root, span)
+    findings = check_kept(changes, held)
+    for change in changes:
+        ident = record_id(change.path)
+        if not ident or change.status == "D":
+            continue
+        after = parse(
+            Path(change.path),
+            ident,
+            git(root, "show", f"{head}:{change.path}"),
+        )
+        before = None
+        if change.status != "A":
+            old = change.old or change.path
+            before = parse(Path(old), ident, git(root, "show", f"{merge_base}:{old}"))
+        findings += history_findings(change.path, before, after)
+    paths = [path for change in changes for path in (change.old, change.path) if path]
+    return paths, findings
 
 
 def check_touched(record: Record, changed: list[str]) -> bool:
@@ -510,25 +714,32 @@ def load(root: Path) -> list[Record]:
     return records
 
 
-def select(records: list[Record], target: str, root: Path) -> tuple[list, list]:
-    """Return the records to check and the changed paths for the argument."""
+def select(records: list[Record], target: str, root: Path) -> tuple[list, list, list]:
+    """Return the records to check, the changed paths, and range findings."""
     if REFS["CLM"].fullmatch(target):
         selected = [record for record in records if record.ident == target]
         if not selected:
             message = f"no claim record has the id {target}"
             raise UnusableError(message)
-        return selected, []
+        return selected, [], []
     if ".." in target:
-        return records, changed_paths(root, target)
+        held = {record.ident: record.path for record in records}
+        return records, *check_range(root, target, held)
     if target:
         message = f"'{target}' is neither CLM-NNN nor <base>..<head>"
         raise UnusableError(message)
-    return records, []
+    return records, [], []
 
 
-def summarize(selected: list[Record], touched: int, *, fail_on_reassess: bool) -> int:
+def summarize(
+    selected: list[Record],
+    touched: int,
+    extra: list[str],
+    *,
+    fail_on_reassess: bool,
+) -> int:
     """Print every finding and a summary line; return the exit status."""
-    findings = [finding for record in selected for finding in record.findings]
+    findings = extra + [finding for record in selected for finding in record.findings]
     for finding in findings:
         sys.stdout.write(f"{PREFIX}: {finding}\n")
     counts = {
@@ -558,22 +769,25 @@ def run(arguments: list[str]) -> int:
             raise UnusableError(message)
         sys.stdout.write(f"{PREFIX}: NOTICE {message}\n")
         return 0
-    selected, changed = select(records, targets[0] if targets else "", root)
+    selected, changed, extra = select(records, targets[0] if targets else "", root)
     manifest = read_manifest(root)
     if manifest is None:
         absent = f"{MANIFEST} is absent; identities compared with the files only"
         sys.stdout.write(f"{PREFIX}: NOTICE {absent}\n")
     known = {record.ident for record in records}
+    function = status_function(root)
     touched = 0
     for record in selected:
         check_form(record)
         check_choices(record)
         check_history(record)
+        check_decisions(record, root, function)
         check_ids(record, root, known)
         check_paths(record, root)
         check_identities(record, root, manifest)
         touched += check_touched(record, changed)
-    return summarize(selected, touched, fail_on_reassess="--fail-on-reassess" in flags)
+    fail_on_reassess = "--fail-on-reassess" in flags
+    return summarize(selected, touched, extra, fail_on_reassess=fail_on_reassess)
 
 
 def main() -> int:
