@@ -131,6 +131,11 @@ treated as a pass.
   `analysis incomplete`.
 - A lemma declared in the theory source is missing from the results, for
   example because a preprocessor flag removed it.
+- A lemma or restriction mentions an action fact that no rule produces
+  (`wellformed` and `prove` modes). Tamarin verifies an all-traces lemma about
+  such an action vacuously and prints no warning, so a misspelled action name
+  passes every other check. The script reads the theory as Tamarin prints it
+  back, after includes, macros, and preprocessor flags are resolved.
 - No `.spthy` file is found, or `tamarin-prover` or a `timeout` command is
   missing.
 
@@ -139,6 +144,10 @@ Optional environment variables:
 - `TAMARIN_CHECK_EXCLUDE` - extended regex of tracked paths to skip, such as
   include-only fragments
 - `TAMARIN_EXTRA_ARGS` - extra `tamarin-prover` arguments, such as `-D=FLAG`
+- `TAMARIN_ALLOW_UNPRODUCED_ACTIONS` - space-separated action names that a
+  lemma or restriction may mention although no rule produces them. Set it in
+  the hook entry only for a reviewed case, such as a shared restriction whose
+  action the current rules do not use yet; never to pass a lemma
 - `TAMARIN_EXECUTABILITY_FILE` - path of the executability lemma list
 - `TAMARIN_PROVER` - name or path of the `tamarin-prover` binary
 
@@ -180,7 +189,9 @@ lemmas. The user reviews whether each one is justified.
 
 The last item is a likely mistake, not a design choice. A lemma about an action
 that never occurs is verified vacuously, and Tamarin 1.12.0 prints no warning
-for it even with `--quit-on-warning`, so the check script cannot see it.
+for it even with `--quit-on-warning`. The check script fails on it by comparing
+action names; it does not compare arguments or reachability, so still read each
+lemma against the rules.
 
 Do NOT add, remove, weaken, or strengthen restrictions or helper lemmas, and do
 NOT add the `--auto-sources` flag, as part of this setup.

@@ -80,8 +80,10 @@ The gates fail closed:
 - A lemma about an action fact that no rule produces is verified vacuously. Tamarin 1.12.0
   reports no warning for it, even with `--quit-on-warning`: a secrecy lemma written with a
   misspelled action name is `verified` although the model leaks the secret. The
-  executability lemmas do not catch this. Compare the action names in every lemma and
-  restriction with the rules during review.
+  executability lemmas do not catch this. The gate script therefore fails when a lemma or
+  restriction mentions an action that no rule produces. It compares names only: an action
+  that a rule produces with other arguments, or only on an unreachable path, still needs
+  review.
 - Trace lemmas say nothing about observational equivalence. Privacy properties need
   `--diff` mode, which these gates do not run.
 - A result holds for the Tamarin version, flags, preprocessor defines and oracle that

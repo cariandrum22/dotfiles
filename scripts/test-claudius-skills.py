@@ -1968,6 +1968,8 @@ def check_added_toolchain_lint_skills(errors: list[str]) -> None:
             "`linter-policy-tamarin.md`",
             "LC_ALL=C.UTF-8",
             "refuses to start Tamarin in any mode without a time limit",
+            "mentions an action fact that no rule produces",
+            "TAMARIN_ALLOW_UNPRODUCED_ACTIONS",
         ],
         "setup-kani": [
             "kani-harnesses.txt",
