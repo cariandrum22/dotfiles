@@ -115,6 +115,18 @@ three steps: commit messages on push, commit messages on pull requests, and
 the pull request title. The title is linted with the same configuration
 because it becomes the subject of a squash merge.
 
+- The steps read only the local clone and make no network call. They need
+  the checkout to use `fetch-depth: 0` and fail on a shallow clone; the
+  checkout can use `persist-credentials: false`.
+- The pull request step lints the commits between the base branch and the
+  merge commit that GitHub checks out. It fails when that range is empty.
+- The title and a single pushed commit are piped to commitlint on stdin, not
+  passed with `--edit`. `--edit` drops every line that starts with `#`, so a
+  title such as `#12 fix login` would pass without being linted.
+- A message that matches an `ignores` entry of the configuration or a
+  commitlint default ignore, such as `Merge ...`, passes without being
+  linted. This also holds for a pull request title.
+
 This component does not create or edit workflows.
 `/setup-nix-flake components=ci-lint` inserts the steps into the lint
 workflow when the commitlint hooks are present; tell the user to run it if

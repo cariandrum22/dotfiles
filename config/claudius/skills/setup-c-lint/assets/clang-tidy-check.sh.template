@@ -1,24 +1,110 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-build_dir="${CLANG_TIDY_BUILD_DIR:-build}"
-compile_commands="${build_dir}/compile_commands.json"
+# Check-only static analysis gate for C and C++.
+#
+# clang-tidy passes in several cases where it analysed nothing useful:
+# - without a compilation database it guesses the compiler flags,
+# - a source file that is missing from the database is analysed with guessed
+#   flags,
+# - a `.clang-tidy` with an unknown key is ignored and the default checks run,
+# - a `.clang-tidy` in a subdirectory replaces the checks for that directory,
+# - warnings do not change the exit status unless they are promoted to errors.
+# This script fails in each of these cases.
+#
+# Usage: clang-tidy-check.sh [source-file...]
+# Without arguments it analyses every tracked C and C++ source file. Headers
+# are analysed through the sources that include them.
+#
+# Environment:
+#   CLANG_TIDY_BUILD_DIR  directory with compile_commands.json
+#   CLANG_TIDY_JOBS       parallel clang-tidy processes (default: all CPUs)
 
-if [[ ! -f "${compile_commands}" ]]; then
-  echo "Missing compile_commands.json at ${compile_commands}." >&2
-  echo "Set CLANG_TIDY_BUILD_DIR or generate a compilation database." >&2
+required_major="{{LLVM_MAJOR}}"
+build_dir="${CLANG_TIDY_BUILD_DIR:-{{BUILD_DIR}}}"
+
+# Tracked sources that are not analysed, as git pathspecs, for example
+# ':(exclude)third_party'. Give every entry a reason in a comment.
+exclude=()
+
+fail() {
+  echo "clang-tidy-check: FAIL: $*" >&2
   exit 1
+}
+
+command -v git >/dev/null 2>&1 || fail "git not found on PATH."
+command -v clang-tidy >/dev/null 2>&1 || fail "clang-tidy not found on PATH."
+cd "$(git rev-parse --show-toplevel)" || fail "not inside a git work tree."
+root="$(pwd -P)"
+
+version="$(clang-tidy --version)"
+major="$(printf '%s\n' "$version" | sed -n 's/.*version \([0-9][0-9]*\)\..*/\1/p' | head -n 1)"
+if [ "$major" != "$required_major" ]; then
+  fail "clang-tidy $required_major is required, found: $(printf '%s' "$version" | tr -s '\n ' ' ')"
 fi
 
-files=("$@")
-if [[ ${#files[@]} -eq 0 ]]; then
-  mapfile -t files < <(
-    git ls-files '*.c' '*.cc' '*.cpp' '*.cxx' '*.h' '*.hh' '*.hpp' '*.hxx'
-  )
+if [ ! -f .clang-tidy ]; then
+  fail "no .clang-tidy in the repository root; only the default checks would run."
+fi
+if ! clang-tidy --config-file=.clang-tidy --verify-config; then
+  fail ".clang-tidy names an unknown check or option, or cannot be parsed."
 fi
 
-if [[ ${#files[@]} -eq 0 ]]; then
-  exit 0
+database="$build_dir/compile_commands.json"
+if [ ! -f "$database" ]; then
+  echo "clang-tidy-check: configure the build so that it writes the database," >&2
+  echo "clang-tidy-check: or set CLANG_TIDY_BUILD_DIR to the build directory." >&2
+  fail "missing compilation database $database."
+fi
+database_dir="$(cd "$build_dir" && pwd -P)"
+
+sources=()
+if [ "$#" -gt 0 ]; then
+  sources=("$@")
+else
+  while IFS= read -r -d '' file; do
+    sources+=("$file")
+  done < <(git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.cxx' ${exclude[@]+"${exclude[@]}"})
+fi
+if [ "${#sources[@]}" -eq 0 ]; then
+  fail "no tracked C or C++ source files to analyse."
 fi
 
-exec clang-tidy -p "${build_dir}" "${files[@]}"
+# Print the canonical absolute path of a file whose directory exists.
+canonical() {
+  (cd "$(dirname "$1")" 2>/dev/null && printf '%s/%s\n' "$(pwd -P)" "$(basename "$1")") || true
+}
+
+# Print the entries of the database, resolved against the build directory
+# when relative. This is a function because bash 3.2 cannot parse a `case`
+# statement inside a command substitution.
+database_entries() {
+  grep -o '"file"[[:space:]]*:[[:space:]]*"[^"]*"' "$database" |
+    sed -e 's/^"file"[[:space:]]*:[[:space:]]*"//' -e 's/"$//' |
+    while IFS= read -r entry; do
+      case "$entry" in
+      /*) canonical "$entry" ;;
+      *) canonical "$database_dir/$entry" ;;
+      esac
+    done
+}
+
+in_database="$(database_entries | sort -u)"
+wanted="$(for file in "${sources[@]}"; do canonical "$root/$file"; done | sort -u)"
+missing="$(comm -23 <(printf '%s\n' "$wanted") <(printf '%s\n' "$in_database"))"
+if [ -n "$missing" ]; then
+  printf '%s\n' "$missing" | sed 's/^/clang-tidy-check: not in the database: /' >&2
+  echo "clang-tidy-check: reconfigure the build, or list the path in 'exclude' with a reason." >&2
+  fail "source files are missing from $database; clang-tidy would guess their flags."
+fi
+
+jobs="${CLANG_TIDY_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}"
+status=0
+printf '%s\0' "${sources[@]}" |
+  xargs -0 -n 1 -P "$jobs" clang-tidy -p "$build_dir" --config-file=.clang-tidy \
+    --warnings-as-errors='*' --quiet || status=$?
+if [ "$status" -ne 0 ]; then
+  fail "clang-tidy reported findings or errors (xargs status $status)."
+fi
+
+echo "clang-tidy-check: ${#sources[@]} translation unit(s) analysed (clang-tidy $major), no findings."

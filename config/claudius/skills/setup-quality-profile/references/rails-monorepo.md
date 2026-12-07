@@ -48,7 +48,9 @@ protection.
 
 Preferred display names:
 
-- `Lint`
+- `Lint` (the repo-wide job of `CI - Lint` only)
+- `Rails Lint`
+- `Rails Test`
 - `Ruby Scan`
 - `Web Lint`
 - `Add-on Lint`
@@ -132,4 +134,6 @@ Typical minimum:
 
 - `CI - Lint / Lint`
 
-Add stack-specific required checks only when they are durable and clearly owned.
+Add stack-specific required checks only when they are durable and clearly owned,
+for example `CI - Rails / Rails Lint` and `CI - Rails / Rails Test`. Do not reuse
+the job name `Lint` or `Test` in another workflow.

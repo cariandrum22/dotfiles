@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Check-only SQLFluff gate that fails when a file was not really linted.
+
+`sqlfluff lint` exits 0 in several cases where it checked nothing:
+
+- no file matches the given paths,
+- a file is larger than `large_file_skip_byte_limit` and is skipped,
+- `ignore = parsing` (or `templating`) hides files that cannot be parsed,
+- `warnings = ...` turns findings into warnings,
+- a bare `-- noqa` comment hides every finding on its line, parse errors
+  included, and an in-file `-- sqlfluff:` directive can switch rules off.
+
+This check lints every tracked SQL file that `.sqlfluffignore` does not
+exclude and fails in each of these cases. It is read-only.
+
+Usage: sqlfluff-check.py
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+PREFIX = "sqlfluff-check"
+
+# Tracked files that are linted, as git pathspecs.
+PATTERNS = ("*.sql",)
+
+# In-file directives that stay allowed; every other setting belongs in
+# `.sqlfluff`, where a change to it is reviewed.
+ALLOWED_DIRECTIVES = ("dialect", "templater")
+
+NOQA = re.compile(r"--\s*noqa\b(?P<rest>.*)$", re.IGNORECASE)
+DIRECTIVE = re.compile(r"^\s*--\s*sqlfluff:(?P<key>[^:\s]+)", re.IGNORECASE)
+
+
+class CheckError(Exception):
+    """A condition that makes the check untrustworthy; always a failure."""
+
+
+def git_files(*args: str) -> set[str]:
+    """Return the paths that `git ls-files` prints for the SQL pathspecs."""
+    result = subprocess.run(
+        ["git", "ls-files", "-z", *args, "--", *PATTERNS],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        message = f"git ls-files failed: {result.stderr.strip()}"
+        raise CheckError(message)
+    return {path for path in result.stdout.split("\0") if path}
+
+
+def expected_files() -> list[str]:
+    """Return the tracked SQL files that `.sqlfluffignore` does not exclude."""
+    tracked = git_files()
+    ignored = git_files("-c", "-i", "--exclude-per-directory=.sqlfluffignore")
+    files = sorted(tracked - ignored)
+    if not files:
+        message = "no tracked SQL file to lint; a gate without input checks nothing."
+        raise CheckError(message)
+    return files
+
+
+def suppression_findings(path: str) -> list[str]:
+    """Return the blanket suppressions and in-file directives of one file."""
+    findings = []
+    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    for number, line in enumerate(text.splitlines(), start=1):
+        noqa = NOQA.search(line)
+        if noqa:
+            rest = noqa.group("rest").replace(" ", "").lower()
+            if not rest.startswith(":") or rest.startswith(":disable=all"):
+                findings.append(f"{path}:{number}: '-- noqa' without a rule code")
+        directive = DIRECTIVE.match(line)
+        if directive and directive.group("key").lower() not in ALLOWED_DIRECTIVES:
+            key = directive.group("key")
+            findings.append(f"{path}:{number}: in-file directive 'sqlfluff:{key}'")
+    return findings
+
+
+def run_sqlfluff(files: list[str], output: str) -> int:
+    """Lint the files, write the JSON result to `output`, return the status."""
+    command = [
+        "sqlfluff",
+        "lint",
+        "--disable-progress-bar",
+        # Overrides `ignore = ...` from every configuration file.
+        "--ignore",
+        "none",
+        "--format",
+        "json",
+        "--write-output",
+        output,
+        "--",
+        *files,
+    ]
+    return subprocess.run(command, check=False).returncode
+
+
+def report(records: list[dict]) -> int:
+    """Print every finding of the JSON result and return how many there are."""
+    count = 0
+    for record in records:
+        for violation in record.get("violations", []):
+            count += 1
+            level = "warning" if violation.get("warning") else "error"
+            sys.stderr.write(
+                f"{record['filepath']}:{violation.get('start_line_no')}:"
+                f"{violation.get('start_line_pos')}: {level}: "
+                f"{violation.get('code')} {violation.get('description')}\n",
+            )
+    return count
+
+
+def enter_repository_root() -> None:
+    """Change to the root of the git work tree."""
+    root = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if root.returncode != 0:
+        message = "not inside a git work tree."
+        raise CheckError(message)
+    os.chdir(root.stdout.strip())
+
+
+def reject_suppressions(files: list[str]) -> None:
+    """Fail on blanket `noqa` comments and on in-file directives."""
+    suppressions = [item for path in files for item in suppression_findings(path)]
+    if suppressions:
+        sys.stderr.write("\n".join(suppressions) + "\n")
+        message = (
+            f"{len(suppressions)} blanket suppression(s); name the rule "
+            "('-- noqa: LT01') and keep settings in .sqlfluff."
+        )
+        raise CheckError(message)
+
+
+def lint(files: list[str]) -> tuple[int, list[dict]]:
+    """Lint the files and return the exit status with the JSON result."""
+    with tempfile.TemporaryDirectory() as directory:
+        output = str(Path(directory) / "result.json")
+        status = run_sqlfluff(files, output)
+        try:
+            records = json.loads(Path(output).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            message = (
+                f"sqlfluff exited with status {status} without a lint result; "
+                "see its message above (a missing dialect ends this way)."
+            )
+            raise CheckError(message) from error
+    return status, records
+
+
+def check() -> str:
+    """Run the gate and return the success message."""
+    enter_repository_root()
+    if shutil.which("sqlfluff") is None:
+        message = "sqlfluff not found on PATH."
+        raise CheckError(message)
+
+    files = expected_files()
+    reject_suppressions(files)
+    status, records = lint(files)
+
+    findings = report(records)
+    linted = {os.path.normpath(record["filepath"]) for record in records}
+    skipped = [path for path in files if os.path.normpath(path) not in linted]
+    if skipped:
+        sys.stderr.write("".join(f"not linted: {path}\n" for path in skipped))
+        message = (
+            f"sqlfluff skipped {len(skipped)} of {len(files)} file(s); raise "
+            "large_file_skip_byte_limit or exclude the file in .sqlfluffignore."
+        )
+        raise CheckError(message)
+    if findings or status != 0:
+        message = f"{findings} finding(s), sqlfluff exit status {status}."
+        raise CheckError(message)
+    return f"{len(files)} file(s) linted, no findings."
+
+
+def main() -> int:
+    """Run the check and translate the outcome into an exit status."""
+    try:
+        message = check()
+    except CheckError as error:
+        sys.stderr.write(f"{PREFIX}: FAIL: {error}\n")
+        return 1
+    sys.stdout.write(f"{PREFIX}: {message}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

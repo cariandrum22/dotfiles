@@ -1,15 +1,17 @@
-- repo: https://github.com/astral-sh/ruff-pre-commit
-  rev: __RUFF_VERSION__
-  hooks:
-    - id: ruff
-      args: [--no-fix]
-    - id: ruff-format
-      args: [--check]
 - repo: local
   hooks:
-    - id: mypy
-      name: mypy type check
-      entry: mypy .
+    - id: ruff-check
+      name: ruff check
+      entry: ./scripts/python-lint-check.sh ruff-check
       language: system
-      files: \.pyi?$
+      pass_filenames: false
+    - id: ruff-format-check
+      name: ruff format --check
+      entry: ./scripts/python-lint-check.sh ruff-format-check
+      language: system
+      pass_filenames: false
+    - id: mypy-check
+      name: mypy
+      entry: ./scripts/python-lint-check.sh mypy-check
+      language: system
       pass_filenames: false

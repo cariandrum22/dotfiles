@@ -14,7 +14,7 @@ the content of the steps it inserts:
 |---|---|
 | Commit message and pull request title steps | `commitlint` component of `/setup-local-quality-loop` |
 | Full-history secret scan step | `secrets` component of `/setup-local-quality-loop` |
-| Workflow and job names, permissions, branch protection | `/setup-github-guardrails` |
+| Workflow and job names, permissions, Action pinning, required checks | `/setup-github-guardrails` verifies them |
 
 ## Steps
 
@@ -56,8 +56,11 @@ The template provides:
 - triggers: every pull request, and pushes to the default branch only, so a
   pull request branch is not linted twice
 - `permissions: contents: read` and a job timeout
+- a `concurrency` group per workflow and ref; a newer run cancels the older
+  one for a pull request, never for the default branch
 - checkout with `fetch-depth: 0`, which the commit range and history scan
-  steps need
+  steps need, and `persist-credentials: false`: no step fetches or pushes
+  after the checkout
 - actions pinned to full commit SHAs with the version in a comment
 - a hook step that fails when the dev shell did not generate
   `.pre-commit-config.yaml`, then runs
@@ -65,8 +68,9 @@ The template provides:
 
 Keep every `uses:` reference pinned to a full commit SHA. To change a
 version, resolve the tag to its commit, for example with
-`gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`, and update the version
-comment in the same change. Do not write a SHA from memory.
+`gh api repos/<owner>/<repo>/commits/refs/tags/<tag> --jq .sha`, and update
+the version comment in the same change. The endpoint returns the commit, also
+for an annotated tag. Do not write a SHA from memory.
 
 ### 3. Add preparation steps
 
@@ -115,9 +119,10 @@ staged changes to scan.
 
 Before changing the workflow, check whether equivalent commitlint or PR-title
 lint steps or a history secret scan already exist. Do NOT duplicate them. If
-existing steps use a weaker strategy, such as a `HEAD~1` range or a call
-without `--config`, explain the proposed update and ask the user before
-replacing or rewriting those steps.
+existing steps use a weaker strategy, such as a `HEAD~1` range, a call
+without `--config`, a pull request title linted with `--edit`, or a
+`git fetch` that needs the checkout credentials, explain the proposed update
+and ask the user before replacing or rewriting those steps.
 
 If neither hook is present, skip this step and say so in the summary.
 
@@ -142,5 +147,7 @@ unavailable external resource, and state the reason inline next to the
   and caching; do not mix in another installer action.
 - Keep the permissions at `contents: read`. The steps of this workflow need
   no token with write access and no `id-token`.
+- Keep `fetch-depth: 0`. The commit message and secret scan steps fail on a
+  shallow clone; they do not fetch the missing history themselves.
 - A hook that reports "no files to check" was skipped, not passed. When a
   hook that should have files is skipped in CI, treat it as a finding.

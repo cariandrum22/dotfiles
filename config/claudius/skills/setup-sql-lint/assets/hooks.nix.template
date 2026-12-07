@@ -1,1 +1,3 @@
-sqlfluff-lint = mkHook "sqlfluff-lint" "sqlfluff lint";
+sqlfluff-lint = (mkHook "sqlfluff-lint" "./scripts/sqlfluff-check.py") // {
+  files = "(\\.sql|(^|/)\\.sqlfluff(ignore)?)$";
+};

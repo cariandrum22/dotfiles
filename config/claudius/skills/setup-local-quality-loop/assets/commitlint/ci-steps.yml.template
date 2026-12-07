@@ -1,3 +1,6 @@
+      # These steps read only the local clone. They need the checkout to use
+      # `fetch-depth: 0` and they make no network call, so the checkout can
+      # use `persist-credentials: false`.
       - name: Lint commit messages (push)
         if: github.event_name == 'push'
         env:
@@ -12,24 +15,24 @@
             nix develop -c commitlint --config commitlint.config.cjs "$@"
           }
 
-          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
-            git fetch --no-tags --prune --unshallow origin
+          if [ "$(git rev-parse --is-shallow-repository)" != "false" ]; then
+            echo "::error::The clone is shallow. Check out with fetch-depth: 0." >&2
+            exit 1
           fi
 
           base_sha=""
-          if [ "$BEFORE_SHA" != "$zero_sha" ] && git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+          if [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "$zero_sha" ] &&
+            git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
             base_sha="$BEFORE_SHA"
-          elif [ "$REF_NAME" != "$DEFAULT_BRANCH" ]; then
-            git fetch --no-tags --prune origin "+refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"
+          elif [ "$REF_NAME" != "$DEFAULT_BRANCH" ] && git show-ref --verify --quiet "$default_ref"; then
             base_sha="$(git merge-base "$PUSH_SHA" "$default_ref" || true)"
           fi
 
           if [ -z "$base_sha" ]; then
-            # First push of the default branch, or no shared history: lint the pushed commit.
-            tmp_msg="$(mktemp)"
-            trap 'rm -f "$tmp_msg"' EXIT
-            git log -1 --format=%B "$PUSH_SHA" > "$tmp_msg"
-            lint --edit "$tmp_msg"
+            # First push of a branch, or a force push whose old tip is not in
+            # the clone: lint the pushed commit. Read it from stdin, because
+            # `--edit` drops every line that starts with `#`.
+            git log -1 --format=%B "$PUSH_SHA" | lint
           elif [ "$(git rev-list --count "${base_sha}..${PUSH_SHA}")" -eq 0 ]; then
             echo "::notice::The push added no commits after ${base_sha}."
           else
@@ -41,11 +44,16 @@
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
-            git fetch --no-tags --prune --unshallow origin
+          base_ref="refs/remotes/origin/${BASE_REF}"
+          if [ "$(git rev-parse --is-shallow-repository)" != "false" ]; then
+            echo "::error::The clone is shallow. Check out with fetch-depth: 0." >&2
+            exit 1
           fi
-          git fetch --no-tags --prune origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
-          base_sha="$(git merge-base HEAD "refs/remotes/origin/${BASE_REF}")"
+          if ! git show-ref --verify --quiet "$base_ref"; then
+            echo "::error::${base_ref} is not in the clone. Check out with fetch-depth: 0." >&2
+            exit 1
+          fi
+          base_sha="$(git merge-base HEAD "$base_ref")"
           if [ "$(git rev-list --count "${base_sha}..HEAD")" -eq 0 ]; then
             echo "::error::No commits found between ${BASE_REF} and HEAD." >&2
             exit 1
@@ -61,7 +69,6 @@
             echo "::error::The pull request title is empty." >&2
             exit 1
           fi
-          tmp_msg="$(mktemp)"
-          trap 'rm -f "$tmp_msg"' EXIT
-          printf '%s\n' "$PR_TITLE" > "$tmp_msg"
-          nix develop -c commitlint --config commitlint.config.cjs --edit "$tmp_msg"
+          # Read the title from stdin. With `--edit`, a title that starts
+          # with `#` is dropped as a comment and passes without being linted.
+          printf '%s\n' "$PR_TITLE" | nix develop -c commitlint --config commitlint.config.cjs

@@ -91,10 +91,11 @@ Replace template placeholders with the inferred or confirmed values:
 | `__DEFAULT_BRANCH__` | default branch |
 | `__PRIMARY_OWNER__` | GitHub user or team owner for fallback `CODEOWNERS` |
 | `__SECURITY_CONTACT__` | non-public vulnerability reporting contact |
+| `__AUTOMATED_CHECKS__` | the list of automated checks that exist today (Step 2) |
 
 Do not leave any `__REPOSITORY_NAME__`, `__DEFAULT_BRANCH__`,
-`__PRIMARY_OWNER__`, or `__SECURITY_CONTACT__` placeholders in generated
-files.
+`__PRIMARY_OWNER__`, `__SECURITY_CONTACT__`, or `__AUTOMATED_CHECKS__`
+placeholders in generated files.
 
 Inspect existing files first. If any of the target files already exist, preserve
 project-specific details and only fill gaps.
@@ -124,7 +125,27 @@ coverage:
 - preference for small, reviewable pull requests
 - expectation to update tests, docs, and changelog when behavior changes
 - pull request title guidance as the canonical change summary
+- which automated checks run on a pull request and where they are defined
 - review etiquette and self-review expectations
+
+Replace `__AUTOMATED_CHECKS__` with what the repository has today. Read
+`.github/workflows/*.yml`; do not describe a check that no workflow runs.
+
+- If the lint workflow exists (`.github/workflows/lint.yml`, named `CI - Lint`),
+  list its checks, one bullet each, only for the steps the file contains:
+  - the repository hooks run on all files (`Run pre-commit hooks`)
+  - every commit message of the pull request is linted against
+    `commitlint.config.cjs` (`Lint commit messages (pull_request)`)
+  - the pull request title is linted with the same rules (`Lint PR title`)
+  - the git history is scanned for secrets (`Scan git history for secrets`)
+- For every other validation workflow, add one bullet with the workflow name
+  and what it checks, for example `CI - Rails`: security scan, lint, and tests.
+- If no workflow exists, replace the placeholder with the sentence
+  `This repository has no automated checks yet.`
+
+This skill only describes the checks. `/setup-nix-flake components=ci-lint`
+generates the lint workflow, and `/setup-github-guardrails` verifies workflow
+names, permissions, and required checks.
 
 Do NOT hard-code language-specific commands or local tooling instructions here.
 The file should remain valid whether the repository uses Nix, pre-commit,
@@ -207,6 +228,8 @@ before changing it. When approved, merge only the missing fields:
 - verification
 - risk or rollout notes
 - documentation or changelog updates
+- a checklist item for the pull request title, because the title becomes the
+  squash-merge subject and CI lints it where commitlint is set up
 
 #### Issue templates
 
@@ -235,8 +258,12 @@ Summarize:
 
 If the repository still lacks CI, branch protection, PR-title lint, release
 automation, or local hooks, recommend `/setup-quality-profile` for a one-shot
-bootstrap or `/setup-github-guardrails` and `/setup-local-quality-loop`
-separately when the user wants finer control.
+bootstrap. For finer control: `/setup-local-quality-loop` for the hooks,
+`/setup-nix-flake components=ci-lint` for the lint workflow that checks commit
+messages, the pull request title, and the git history, and
+`/setup-github-guardrails` to verify names, permissions, and required checks.
+After one of them changes the workflows, run this skill again so that
+`CONTRIBUTING.md` lists the current checks.
 
 ## Important Notes
 

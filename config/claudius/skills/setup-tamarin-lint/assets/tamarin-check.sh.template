@@ -24,6 +24,13 @@ elif command -v gtimeout >/dev/null 2>&1; then
   timeout_cmd="gtimeout"
 fi
 
+# Tamarin prints Unicode symbols and aborts with an encoding error in a
+# non-UTF-8 locale, such as the default of a minimal CI container.
+case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+*[Uu][Tt][Ff]-8* | *[Uu][Tt][Ff]8*) ;;
+*) export LC_ALL=C.UTF-8 ;;
+esac
+
 failures=0
 work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT
@@ -37,11 +44,7 @@ fail() {
 run_tamarin() {
   local limit="$1"
   shift
-  if [ -n "$timeout_cmd" ]; then
-    "$timeout_cmd" "$limit" "$tamarin" ${extra_args[@]+"${extra_args[@]}"} "$@" >"$log" 2>&1
-  else
-    "$tamarin" ${extra_args[@]+"${extra_args[@]}"} "$@" >"$log" 2>&1
-  fi
+  "$timeout_cmd" "$limit" "$tamarin" ${extra_args[@]+"${extra_args[@]}"} "$@" >"$log" 2>&1
 }
 
 # Prints "<lemma>\t<trace quantifier>\t<status>" for each summary result line.
@@ -176,12 +179,13 @@ parse | wellformed | prove) ;;
 esac
 
 if ! command -v "$tamarin" >/dev/null 2>&1; then
-  echo "tamarin-check: $tamarin not found on PATH." >&2
+  echo "tamarin-check: $tamarin not found on PATH; nothing was checked." >&2
   exit 1
 fi
 
-if [ "$mode" = "prove" ] && [ -z "$timeout_cmd" ]; then
-  echo "tamarin-check: prove mode needs GNU timeout (timeout or gtimeout)." >&2
+if [ -z "$timeout_cmd" ]; then
+  echo "tamarin-check: no timeout command (timeout or gtimeout) found on PATH;" \
+    "refusing to run Tamarin without a time limit." >&2
   exit 1
 fi
 
@@ -198,7 +202,7 @@ else
 fi
 
 if [ "${#files[@]}" -eq 0 ]; then
-  echo "tamarin-check: no .spthy theories found." >&2
+  echo "tamarin-check: no .spthy theories found; nothing was checked." >&2
   exit 1
 fi
 

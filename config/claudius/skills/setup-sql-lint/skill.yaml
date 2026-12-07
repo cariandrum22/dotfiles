@@ -1,7 +1,9 @@
 version: 1
 name: setup-sql-lint
-description: Set up SQLFluff linting and formatting checks for SQL files with a strict,
-  Postgres-first configuration. Use when adding SQL quality gates.
+description: >-
+  Set up a check-only SQLFluff gate for SQL files, with an explicit dialect, a
+  pinned release, and a script that fails when a file was skipped instead of
+  linted. Use when adding SQL lint and layout gates.
 targets:
   claude-code:
     invocation: manual

@@ -129,8 +129,10 @@ skills:
     successor: []
     rationale: >-
       Hosted enforcement is the durable policy surface for workflow naming,
-      required checks, permissions, and PR-title lint. It should remain aligned
-      with repository profiles and compose with the local quality loop.
+      required checks, permissions, and Action pinning. It verifies that the
+      commit-message, PR-title, and secret-scan steps exist and does not write
+      them. It should remain aligned with repository profiles and compose with
+      the local quality loop.
 
   setup-local-quality-loop:
     topic: foundation

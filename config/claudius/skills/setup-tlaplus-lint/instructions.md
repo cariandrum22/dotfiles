@@ -1,9 +1,9 @@
 # Setup TLA+ Lint
 
 Add TLA+ quality checks for a project that contains TLA+ specifications. This
-skill standardizes on a fast SANY parse and semantic check in hooks and a
-separate, fail-closed TLC model-checking gate for CI. Keep every check
-check-only.
+skill implements the TLA+ linter policy rule (`linter-policy-tlaplus.md`): a
+fast SANY parse and semantic check in hooks and a separate, fail-closed TLC
+model-checking gate for CI. Keep every check check-only.
 
 The hook/CI split is explicit:
 
@@ -39,7 +39,6 @@ allowed replacement.
 Otherwise, if multiple existing files are affected, batch them in one plan and
 wait for approval before editing any of them.
 
-
 ## Prerequisites
 
 - The project must contain at least one `.tla` file.
@@ -47,9 +46,13 @@ wait for approval before editing any of them.
   and `tlc` wrapper commands on `PATH` or as a `tla2tools.jar` plus `java`,
   selected with `TLA2TOOLS_JAR=/path/to/tla2tools.jar`.
 - The model gate needs `timeout` (GNU coreutils; `gtimeout` is also accepted).
+- The tools version is pinned by the dev shell or by the committed location
+  and checksum of `tla2tools.jar`. Do NOT download an unpinned "latest" jar in
+  CI.
 - For Nix Flake projects: ensure the dev shell provides the TLA+ tools and
-  coreutils. In nixpkgs the `tlaplus` package provides the `tlasany` and `tlc`
-  wrappers; confirm the attribute against the project's pinned nixpkgs.
+  coreutils. In nixpkgs the `tlaplus` package provides the `tlasany`, `tlc`,
+  and `pcal` wrappers; confirm the attribute against the project's pinned
+  nixpkgs.
 - For non-Nix projects: tell the user to install a JDK and `tla2tools.jar` with
   their existing workflow. Do NOT run installation commands automatically.
 
@@ -201,9 +204,20 @@ remove an invariant or property from a `.cfg` just to get the gate green.
   specification, and `CONSTRAINT`, `SYMMETRY`, and `VIEW` restrict what TLC
   explores. That is why they are recorded per model.
 - Paths in `tla-models.txt` must not contain spaces.
-- Apalache is optional and is not wired by this skill. If the project already
-  uses it, `apalache-mc typecheck <spec.tla>` is a candidate fast check and
-  `apalache-mc check` is a bounded check (its `--length` bound belongs in the
-  assumptions record). Confirm the flags against the project's Apalache version
-  before adding either.
+- The script was run against TLC 2.19 (nixpkgs `tlaplus`) on macOS and Linux.
+  It depends on SANY's `Semantic processing of module` line and error
+  headings, and on TLC's `Model checking completed. No error has been found.`
+  line, so re-run step 6 after changing the tools version.
+- TLC writes its state files under a temporary directory that the script
+  removes. A model that needs more disk or memory than the runner has fails
+  the gate; do NOT shrink the model to fit.
+- Apalache is optional and is not wired by this skill; the policy rule states
+  when it is appropriate. If the project already uses it,
+  `apalache-mc typecheck <spec.tla>` is a candidate fast check (it fails on a
+  specification without type annotations) and
+  `apalache-mc check --length=<n> --inv=<Invariant> <spec.tla>` is a bounded
+  check that reports no error only up to `<n>` steps. That bound belongs in
+  the assumptions record, and the `_apalache-out/` directory it writes
+  belongs in `.gitignore`. Confirm the flags against the project's Apalache
+  version before adding either.
 - TLAPS proofs are out of scope for this skill.

@@ -1,0 +1,24 @@
+# Steps for one CI job, after the repository checkout. Every step is
+# check-only. The steps use only `run:`, so there is no action to pin.
+#
+# The job must provide clang-format and clang-tidy of the LLVM major release
+# that the two scripts pin, plus the project's compiler and build system.
+# Replace the configure and build commands with the project's own; the ones
+# below are for CMake with the Ninja generator.
+
+- name: clang-format check
+  run: ./scripts/clang-format-check.sh
+
+# A fresh build directory: every file is compiled, with warnings as errors,
+# and the build writes build/compile_commands.json for the next step.
+- name: Configure
+  run: >-
+    cmake -S . -B build -G Ninja
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+    -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+
+- name: Build with warnings as errors
+  run: cmake --build build
+
+- name: clang-tidy check
+  run: ./scripts/clang-tidy-check.sh

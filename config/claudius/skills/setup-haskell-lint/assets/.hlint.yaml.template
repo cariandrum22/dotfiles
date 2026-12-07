@@ -1,3 +1,10 @@
+# Hint groups that HLint leaves off by default.
 - group: {name: future, enabled: true}
 - group: {name: generalise, enabled: true}
 - group: {name: generalise-for-conciseness, enabled: true}
+
+# Functions that defeat the type system or purity. `within: []` allows them
+# nowhere; list a module there to allow one use, with a reason.
+- functions:
+    - {name: unsafePerformIO, within: []}
+    - {name: unsafeCoerce, within: []}

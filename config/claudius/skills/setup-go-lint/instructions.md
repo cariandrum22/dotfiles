@@ -183,8 +183,10 @@ The linter policy also expects editor and CI integration. Do NOT edit these
 files as part of this skill unless the user asks; report what is missing:
 
 - CI: a job that installs the same tool versions and runs
-  `./scripts/go-format-check.sh`, `golangci-lint run`, and
-  `go test -race ./...`
+  `golangci-lint config verify`, `golangci-lint run`, and
+  `go test -race ./...`. `golangci-lint run` also reports `goimports` drift,
+  because the configuration enables the formatter. The GitHub Actions example
+  is in `linter-policy-go.md`.
 - Editor: `gopls` as the language server with `goimports` formatting on save
 - Documentation: the commands from step 4 listed in the README or agent
   instructions file

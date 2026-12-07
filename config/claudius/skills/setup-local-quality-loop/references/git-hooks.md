@@ -84,7 +84,10 @@ the skill's `instructions.md` applies to every step below.
 
 6. **Wire it into `devShells.default`**:
    - Append `pre-commit-check.enabledPackages` to `packages`
-     (`packages = [ ... ] ++ pre-commit-check.enabledPackages;`).
+     (`packages = [ ... ] ++ pre-commit-check.enabledPackages;`). When the
+     list has no entries, write `packages = pre-commit-check.enabledPackages;`
+     instead: statix rejects `[ ] ++ ...` (W23, `empty_list_concat`), so the
+     first lint run of a fresh project would fail.
    - Put `${pre-commit-check.shellHook}` into the `shellHook` string.
 
 7. **Ignore the generated config.** Add `/.pre-commit-config.yaml` to

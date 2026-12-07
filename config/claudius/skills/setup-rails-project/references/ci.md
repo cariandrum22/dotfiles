@@ -51,11 +51,19 @@ filters, concurrency, and permissions unless they conflict with the requested CI
 policy. Do NOT duplicate a step that already runs the same tool; compare its
 command with the table in step 4 and propose only the difference.
 
-The template has three jobs:
+The template has three jobs. The display name is the name of the check that
+branch protection can require, so it is qualified: the repo-wide lint workflow
+already has a job named `Lint`.
 
-- **`scan_ruby`** — security scanning
-- **`lint`** — code style, template, translation, and type checks
-- **`test`** — database checks, Rails tests, and the coverage gate
+| Job id | Display name | Content |
+|---|---|---|
+| `scan_ruby` | `Ruby Scan` | security scanning |
+| `lint` | `Rails Lint` | code style, template, translation, and type checks |
+| `test` | `Rails Test` | autoloading and database checks, Rails tests, and the coverage gate |
+
+The template also sets a `concurrency` group per workflow and ref (a newer run
+cancels the older one for a pull request only), `persist-credentials: false`
+on every checkout, and a timeout on every job.
 
 Replace every `__RUBY_VERSION__` placeholder with the value from Step 2.
 Keep the workflow-level `permissions: contents: read` unless the project adds a
@@ -64,8 +72,8 @@ step that demonstrably needs a broader permission.
 The template pins `actions/checkout` and `ruby/setup-ruby` by full commit SHA,
 with the release tag in a trailing comment. When upgrading either action,
 resolve the release tag to its commit with
-`gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`, then update both the SHA
-and the comment. Do not switch these actions back to mutable tag references.
+`gh api repos/<owner>/<repo>/commits/refs/tags/<tag> --jq .sha`, then update
+both the SHA and the comment. Do not switch these actions back to mutable tag references.
 
 ### 4. Populate the jobs
 
@@ -82,7 +90,7 @@ Give every step a `name` in `Verb + target` form, for example
 | Tool | Command |
 |---|---|
 | `brakeman` | `bin/brakeman --no-pager --ensure-ignore-notes --ensure-no-obsolete-ignore-entries` when `bin/brakeman` exists; otherwise `bundle exec brakeman --no-pager --ensure-ignore-notes --ensure-no-obsolete-ignore-entries` |
-| `bundler-audit` | `bin/bundler-audit` when it exists; otherwise `bundle exec bundler-audit check --update` |
+| `bundler-audit` | `bin/bundler-audit check --update` when `bin/bundler-audit` exists; otherwise `bundle exec bundler-audit check --update` |
 
 **`# __LINT_STEPS__`**
 
@@ -102,15 +110,18 @@ first.
 
 | Evidence | Command |
 |---|---|
+| always | `bin/rails zeitwerk:check` |
 | the application uses Active Record | `bin/rails db:test:prepare` |
 | `database_consistency` | `bundle exec database_consistency` |
-| always | `bin/rails zeitwerk:check` |
 | `rspec-rails` in `Gemfile` | `bundle exec rspec` |
 | otherwise, and `test/system` holds tests | `bin/rails test:all` |
 | otherwise | `bin/rails test` |
 
 Set `RAILS_ENV: test` for the steps of this job. `bin/rails test` does not run
 system tests; `bin/rails test:all` does. Always add exactly one test command.
+`bin/rails zeitwerk:check` comes first: `database_consistency` and the tests
+load the application too, and would report an autoloading error as their own
+failure.
 
 If `simplecov` is present, the test command is the coverage gate. Do not add a separate coverage-only command unless the project already has one.
 
@@ -153,6 +164,11 @@ env:
   RAILS_ENV: test
   DATABASE_URL: postgres://postgres:postgres@localhost:5432
 ```
+
+The URL has no database name on purpose. Rails merges it with
+`config/database.yml` and takes the name of the test database from there. A
+name in the URL replaces the configured one, and `bin/rails db:test:prepare`
+then works on that database.
 
 For MySQL or MariaDB, use the matching image, port `3306`, a
 `mysqladmin ping` health check, and the `mysql2://` or `trilogy://` URL scheme

@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   scan_ruby:
     name: Ruby Scan
@@ -30,7 +34,7 @@ jobs:
       # __SCAN_STEPS__
 
   lint:
-    name: Lint
+    name: Rails Lint
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -49,7 +53,7 @@ jobs:
       # __LINT_STEPS__
 
   test:
-    name: Test
+    name: Rails Test
     runs-on: ubuntu-latest
     timeout-minutes: 30
 

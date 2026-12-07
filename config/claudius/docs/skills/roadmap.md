@@ -158,16 +158,18 @@ Open follow-ups:
    verifies its file identities, once the revised template is approved.
 3. Keep `suggest-commit` as a standalone utility. It is invoked implicitly
    when writing a commit message, which a manual setup skill cannot do.
-4. The per-ecosystem consolidation and improvement pass is done for Rails and
-   Ruby, TypeScript, OpenTofu, the foundation skills, and Rust; the Go,
-   PureScript, Ruby, Rust, JavaScript/TypeScript, Terraform, Nix, and just
-   rules now agree with their skills. Still missing: extraction regeneration
-   and stale-output detection for a Rust-to-Lean route, Apalache, and release
-   provenance checks. The Lean independent validation step (`lake check`,
-   `lake comparator`) is documented from help text only; both need Linux and
-   were not run. Not yet revisited: the Haskell, Python, C, SQL, Lean lint
-   base, TLA+, and Tamarin skills and their rules, and the unpinned Trivy
-   examples in `rules/ci-policy-github-actions.md` and
-   `rules/ci-policy-gitlab.md`.
+4. The per-ecosystem consolidation and improvement pass is done for every
+   skill, and each linter and CI rule now agrees with its skill. The gates
+   were run on macOS; the Lean, Kani, TLA+, and Tamarin gates, `lake check`,
+   and `lake comparator` were also run in Linux containers. The generated
+   GitHub Actions workflows were run locally with `act`, with a seeded
+   violation per gate. Still missing: extraction regeneration and
+   stale-output detection for a Rust-to-Lean route, Apalache setup, and
+   release provenance checks. Still unverified: anything `act` cannot show
+   (token permissions, required checks, branch protection, the cache
+   service, fork pull requests), the GitLab example pipeline, the Haskell,
+   Python, C, and SQL hook templates inside a git-hooks.nix flake, the dbt
+   templater path of the SQL gate, and the `lake check` sandbox on a hosted
+   runner or as a non-root user.
 5. Reconcile `rules/architecture-ddd-hexagonal.md` with the architecture
    template's data-contract ports.

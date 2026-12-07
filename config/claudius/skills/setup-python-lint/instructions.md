@@ -1,17 +1,17 @@
 # Setup Python Lint
 
-Add Ruff as the unified linter and formatter, and mypy as the strict type
-checker. The configuration enforces a **functional-first style**: immutability,
-pure functions, comprehensions over loops, explicit types, and minimal side
-effects.
+Add three check-only gates to a Python project: Ruff as linter, Ruff as
+formatter, and mypy in strict mode as type checker. All three run in the
+project's own environment through one script, so that mypy sees the project's
+dependencies and Ruff is the version the project pins. The Ruff rule set
+favors a functional style: immutability, comprehensions, explicit types, and
+small functions. This implements the Python linter policy rule
+(`linter-policy-python.md`).
 
-**The argument `$ARGUMENTS` is the package name and Python target version**
-(e.g. `myapp 3.12`). The package name is used for isort `known-first-party`.
-The Python version sets `target-version` for Ruff and `python_version` for
-mypy. If no argument is given, infer the package name from the project
-directory and detect the Python version from `pyproject.toml` `[project]`
-`requires-python`, `.python-version`, or `runtime.txt`. If none can be
-detected, ask the user.
+**The argument `$ARGUMENTS` is optional**: the lowest Python version the
+project supports (e.g. `3.12`). If it is not given, take the lower bound of
+`requires-python` in `[project]` of `pyproject.toml`, then `.python-version`.
+If none can be detected, ask the user.
 
 ## Existing Configuration Policy
 
@@ -43,219 +43,217 @@ wait for approval before editing any of them.
 
 - The project must have a `pyproject.toml` in the root. If not, tell the user
   to create one first (`uv init`, `poetry init`, or manually).
-- For Nix Flake projects: the project must have `git-hooks.nix` integrated in
-  `flake.nix`. If not, tell the user to run `/setup-local-quality-loop components=git-hooks` first.
-- For non-Nix projects: `pre-commit` must be installed.
+- Ruff and mypy must be development dependencies of the project, installed in
+  the same environment as the project's own dependencies. A mypy that runs
+  from another environment cannot see those dependencies.
+- For Nix Flake projects: `git-hooks.nix` must be integrated in `flake.nix`.
+  If not, tell the user to run
+  `/setup-local-quality-loop components=git-hooks` first.
+- For non-Nix projects: `pre-commit` must be installed, or the user handles
+  hook integration manually.
+- Do NOT run installation commands automatically. Tell the user which
+  commands to run; the package manager is the project's choice.
+
+## What it sets up
+
+| File | Purpose |
+| --- | --- |
+| `pyproject.toml` | `[tool.ruff]`, `[tool.ruff.lint]`, `[tool.mypy]`; the only place for rule selection and type-checking options |
+| `scripts/python-lint-check.sh` | runs one gate in the project environment and fails when a tool exits 0 without applying the configuration |
+| hooks | `ruff-check`, `ruff-format-check`, `mypy-check` |
 
 ## Steps
 
-### 1. Install Ruff and mypy
+### 1. Determine the hook integration method
 
-#### Nix Flake projects
+Check whether `flake.nix` exists in the project root and already contains a
+`git-hooks` or `pre-commit-hooks` input.
 
-Verify that `pkgs.ruff` and `pkgs.mypy` are listed in
-`devShells.default.packages` (or `buildInputs`). If absent, add them.
+- If yes: use Path A (Nix `git-hooks.nix`).
+- If no: use Path B (pre-commit local hooks).
 
-#### Non-Nix projects
+Do NOT apply both paths.
 
-Check `pyproject.toml` for `ruff` and `mypy` in dev dependencies (under
-`[project.optional-dependencies]`, `[tool.poetry.group.dev.dependencies]`, or
-`[dependency-groups]`). If absent, tell the user to install them:
+### 2. Detect how the project runs its tools
 
-```bash
-uv add --dev ruff mypy
-```
+Detect the package manager; do NOT introduce one.
 
-Or if not using uv:
+| Found | The script runs each tool as | Lock file check |
+| --- | --- | --- |
+| `uv.lock` | `uv run --locked --quiet -- <tool>` | built in: `--locked` fails when `uv.lock` is outdated |
+| `poetry.lock` | `poetry run <tool>` | `poetry check --lock`, run by the script first |
+| neither | `<tool>` from `PATH` | none |
 
-```bash
-pip install --upgrade ruff mypy
-```
+In the last case the environment must be activated where hooks and CI run
+(a virtual environment, or a Nix dev shell whose Python has the project's
+dependencies and mypy in one environment). If the repository has both lock
+files, or uses another manager, ask the user and set `PYTHON_LINT_RUNNER`
+(`uv`, `poetry`, or `none`) in the hook and CI environment.
 
-Do NOT run these commands automatically. The user must choose their package
-manager.
+### 3. Make Ruff and mypy development dependencies
 
-### 2. Add Ruff and mypy configuration to `pyproject.toml`
+Check `pyproject.toml` for `ruff` and `mypy` in the development dependencies
+(`[dependency-groups]`, `[tool.poetry.group.dev.dependencies]`, or
+`[project.optional-dependencies]`). If one is absent, tell the user the
+command for the detected manager:
+
+- uv: `uv add --dev ruff mypy`
+- Poetry: `poetry add --group dev ruff mypy`
+- otherwise: add both to the project's development requirements and install
+  them into the project environment
+
+For Nix Flake projects, do NOT add the standalone `pkgs.mypy` to the dev
+shell as the type checker: it runs on its own interpreter and reports every
+third-party import as missing. `pkgs.ruff` in the dev shell is fine as long
+as its version matches `required-version`.
+
+### 4. Add the configuration to `pyproject.toml`
 
 Inspect `pyproject.toml` for Ruff and mypy sections independently. Do not skip
 mypy setup just because Ruff is already configured, and do not replace existing
 project-specific Ruff or mypy settings wholesale.
 
-If all relevant Ruff sections are missing, add the Ruff-related sections from
+If all relevant Ruff sections are missing, add the Ruff sections from
 [pyproject.ruff.toml.template](assets/pyproject.ruff.toml.template). If
-`[tool.ruff]` already exists, leave existing Ruff configuration in place and
-verify it in Step 3.
+`[tool.ruff]` already exists, leave it in place and verify it in step 5.
 
-If `[tool.mypy]` is missing, add the mypy-related sections from
-[pyproject.ruff.toml.template](assets/pyproject.ruff.toml.template), including
-`[tool.mypy]` and any `[[tool.mypy.overrides]]` blocks. If `[tool.mypy]` already
-exists, leave existing mypy configuration in place and verify it in Step 3.
+If `[tool.mypy]` is missing, add the `[tool.mypy]` section from the same
+template. If `[tool.mypy]` already exists, leave it in place and verify it in
+step 5.
 
-Replace the following placeholders in any sections you add:
+Replace the placeholders in the sections you add:
 
 | Placeholder | Value | Source |
-|---|---|---|
-| `__TARGET_VERSION__` | e.g. `py312` | Python version from `$ARGUMENTS`, formatted as `pyNN` |
-| `__MYPY_PYTHON_VERSION__` | e.g. `3.12` | Python version from `$ARGUMENTS` |
-| `__PACKAGE_NAME__` | e.g. `myapp` | Package name from `$ARGUMENTS` |
+| --- | --- | --- |
+| `__RUFF_VERSION__` | e.g. `0.17.6` | the Ruff version installed in the project environment (`ruff --version` through the runner) |
+| `__MYPY_PYTHON_VERSION__` | e.g. `3.12` | the lowest supported Python version |
+| `__TARGET_VERSION__` | e.g. `py312` | only when `[project]` has no `requires-python`; then uncomment the `target-version` line |
 
 Use unquoted replacement values. The template already includes TOML quotes around
 these placeholders.
 
-### 3. Verify strict configuration
+Then adjust `files` in `[tool.mypy]` to the directories that hold the
+project's Python code. The gate runs `mypy` without arguments, so this list is
+exactly what is type-checked; a directory that does not exist makes mypy fail.
 
-Verify the following critical settings for existing or merged configuration. If
-any are missing or weaker, inform the user of the discrepancies. Do NOT
-overwrite. Let the user decide.
+[configuration.md](references/configuration.md) explains each setting, the
+handling of dependencies without type information, and frameworks that read
+annotations at run time.
 
-Required lint settings:
+### 5. Verify the strict configuration
 
-| Setting | Required | Rationale |
-|---|---|---|
-| `"ANN"` in select | present | Type annotations must be enforced |
-| `"B"` in select | present | Bugbear catches mutable defaults and common bugs |
-| `"C4"` in select | present | Comprehensions over loops (functional style) |
-| `"SIM"` in select | present | Code simplification |
-| `"RET"` in select | present | Return simplification |
-| `"FBT"` in select | present | Boolean trap detection (explicit arguments) |
-| `"T20"` in select | present | Print statements forbidden in production code |
-| `"ERA"` in select | present | Commented-out code forbidden |
-| `"S"` in select | present | Security checks (bandit) |
+For configuration that already existed, compare it with the template and
+report every setting that is missing or weaker. Do NOT overwrite. Let the user
+decide.
 
-Required mypy settings:
+Settings the policy requires:
 
-| Setting | Required | Rationale |
-|---|---|---|
-| `strict` | `true` | Enables all strict flags as a group |
-| `warn_unreachable` | `true` | Dead code detection |
-| `disallow_any_generics` | `true` | No bare `list` or `dict` — require `list[int]` |
-| `no_implicit_optional` | `true` | No implicit `Optional` |
+| Setting | Required | Why |
+| --- | --- | --- |
+| `[tool.ruff]` `required-version` | an exact `==` pin | every run uses the same rule set; another version fails |
+| `[tool.ruff.lint]` `select` | contains `F`, `E`, `I`, `B`, `UP`, `ANN`, `S`, `C4`, `SIM`, `RET`, `FBT`, `T20`, `ERA`, `PGH`, `RUF` | the core of the rule set |
+| rule options | under `[tool.ruff.lint]`, not directly under `[tool.ruff]` | the top-level form is deprecated and Ruff warns about it |
+| `[tool.mypy]` `strict` | `true` | the strict flag group |
+| `[tool.mypy]` `warn_unreachable`, `warn_unused_configs` | `true` | not part of `strict` |
+| `[tool.mypy]` `files` | lists every source directory | code outside it is not checked |
+| `[tool.mypy]` `ignore_missing_imports` | absent at the top level | it turns every unresolved import into `Any` without a message |
 
-### 4. Add `from __future__ import annotations`
+Also report removed or renamed rule codes. Ruff rejects removed ones such as
+`ANN101` and `ANN102`; `TCH` is the former name of `TC`.
 
-The Ruff configuration requires `from __future__ import annotations` in every
-file via `required-imports`. This enables:
+### 6. Create `scripts/python-lint-check.sh`
 
-- PEP 563 postponed evaluation (all annotations become strings)
-- Forward references without quotes
-- Cleaner type syntax (`list[int]` instead of `List[int]`)
+If `scripts/python-lint-check.sh` does not exist, create it from
+[python-lint-check.sh.template](assets/python-lint-check.sh.template) and make
+it executable. If the script already exists, inspect it and ask the user
+before changing it.
 
-Verify this is configured in `[tool.ruff.lint.isort]`. If not, add it.
+The script takes the gate name as its argument:
 
-### 5. Add pre-commit hooks
+| Gate | Command | Also fails when |
+| --- | --- | --- |
+| `ruff-check` | `ruff check --no-fix` | Ruff selects no Python file; Ruff prints a `warning:` line |
+| `ruff-format-check` | `ruff format --check` | same as above |
+| `mypy-check` | `mypy` | mypy reports an unrecognized option or an override section that matches no module |
 
-Determine the hook integration method.
+### 7. Add the hooks
 
-#### Path A: Nix git-hooks.nix
+- Path A: add the hooks from [hooks.nix.template](assets/hooks.nix.template)
+  to the `hooks = { ... }` block inside `git-hooks.lib.${system}.run`.
+- Path B: add the hooks from
+  [pre-commit-hooks.yaml.template](assets/pre-commit-hooks.yaml.template) to
+  the `repos` list of `.pre-commit-config.yaml`. Create the file if it does
+  not exist.
 
-Add the hooks from [hooks.nix.template](assets/hooks.nix.template) into the
-`hooks = { ... }` block. Do NOT duplicate hooks that already exist.
+Do NOT duplicate hooks that already exist. If the repository has hooks from
+`astral-sh/ruff-pre-commit` or `pre-commit/mirrors-mypy`, follow "Replacing
+mirror hooks" in [configuration.md](references/configuration.md).
 
-Hooks added:
+### 8. Report conflicting tools
 
-- **ruff-check** — `ruff check --no-fix`. Lint violations fail the commit. No
-  auto-fix in hooks.
-- **ruff-format-check** — `ruff format --check`. Formatting violations fail the
-  commit. No auto-fix in hooks.
-- **mypy-check** — `mypy .`. Type errors fail the commit.
+If the project has any of the following next to Ruff, list them and tell the
+user to resolve the overlap. Do NOT remove anything automatically.
 
-#### Path B: Pre-commit (astral-sh/ruff-pre-commit)
+| Tool | Detection | Replaced by |
+| --- | --- | --- |
+| flake8, pyflakes, pycodestyle | `.flake8`, `[flake8]` in `setup.cfg`, entries in dependencies | Ruff `F`, `E`, `W` rules |
+| Black, autopep8 | `[tool.black]`, entries in dependencies | `ruff format` |
+| isort | `[tool.isort]`, entry in dependencies | Ruff `I` rules |
+| pylint | `.pylintrc`, `[tool.pylint]`, entry in dependencies | Ruff `PL` rules cover a part of it |
+| bandit | `.bandit`, entry in dependencies | Ruff `S` rules |
 
-Add the hooks from
-[pre-commit-hooks.yaml.template](assets/pre-commit-hooks.yaml.template) to
-`.pre-commit-config.yaml`. Replace `__RUFF_VERSION__` with the installed Ruff
-version prefixed with `v` (e.g. `v0.15.0`).
+A second type checker (Pyright, basedpyright) is not a conflict. See the
+policy rule: mypy stays the gate.
 
-Do NOT duplicate if ruff or mypy hooks already exist.
+### 9. Wire the gates into CI
 
-**Hook ordering**: `ruff` (lint) MUST come before `ruff-format` (format check).
-Both MUST come before `mypy` (type check).
+The steps are in [ci-steps.yml.template](assets/ci-steps.yml.template).
 
-### 6. Remove conflicting tools (conditional)
+- If the project already has a CI workflow, propose adding the three steps
+  and ask the user before changing the workflow. Do NOT duplicate steps that
+  already run the same command.
+- If the project has no CI, tell the user the commands and that the gates
+  currently run only in hooks. Do NOT invent a workflow file.
 
-If the project has any of the following alongside Ruff, warn the user about the
-conflict. Do NOT remove anything automatically.
-
-| Conflicting tool | Detection | Recommendation |
-|---|---|---|
-| flake8 | `.flake8`, `setup.cfg [flake8]`, `flake8` in deps | Ruff replaces flake8 entirely |
-| Black | `[tool.black]` in pyproject.toml, `black` in deps | `ruff format` replaces Black |
-| isort | `[tool.isort]` in pyproject.toml, `isort` in deps | Ruff's `I` rules replace isort |
-| autopep8 | `autopep8` in deps | `ruff format` replaces autopep8 |
-| pylint | `.pylintrc`, `[tool.pylint]`, `pylint` in deps | Ruff's `PL` rules cover most of pylint |
-| bandit | `.bandit`, `bandit` in deps | Ruff's `S` rules replace bandit |
-| pyflakes | `pyflakes` in deps | Ruff's `F` rules replace pyflakes |
-| pycodestyle | `pycodestyle` in deps | Ruff's `E`/`W` rules replace pycodestyle |
-
-List all detected conflicts and tell the user to resolve them.
-
-### 7. Validate
+### 10. Validate
 
 Run the following commands, or tell the user to run them:
 
-1. `ruff check .` — lint check
-2. `ruff format --check .` — format check
-3. `mypy .` — type check
+1. `./scripts/python-lint-check.sh ruff-check`
+2. `./scripts/python-lint-check.sh ruff-format-check`
+3. `./scripts/python-lint-check.sh mypy-check`
 
-If there are violations:
+If there are findings:
 
-- Formatting: tell the user to run `ruff format .` to auto-fix.
-- Lint (fixable): tell the user to run `ruff check --fix .` to auto-fix safe
-  violations.
-- Lint (unfixable): list them. The configuration marks `ERA001`, `F841`, `T20`
-  as unfixable — these require manual removal.
-- Type errors: list them for the user. Do NOT add `# type: ignore` comments.
-
-## Functional Style Enforcement
-
-The configuration promotes functional programming through the following rule
-groups:
-
-| Rule Group | Enforcement |
-|---|---|
-| **B006** | Mutable default arguments forbidden (prevents shared state) |
-| **C4** | Comprehensions required over `map()`/`filter()` with lambdas and manual loops |
-| **SIM** | Ternary expressions, collapsed `if`/`else`, simplified boolean logic |
-| **RET** | Unnecessary `else` after `return`, single-expression returns |
-| **FBT** | Boolean positional arguments forbidden (forces keyword arguments for clarity) |
-| **PIE** | Unnecessary `pass`, redundant `dict` calls, unnecessary spread |
-| **FURB** | Modern idioms: `itertools` over manual loops, `isinstance` tuples |
-| **PERF** | `list()` over `[]` in comprehensions, unnecessary list copies |
-| **PTH** | `pathlib.Path` required over `os.path` (immutable path objects) |
-| **ANN** | All function signatures must have type annotations |
-| **C90** | Cyclomatic complexity capped at 10 (forces function decomposition) |
-| **PL** | Max 5 args, 3 returns, 8 branches, 30 statements per function |
-
-Additional mypy enforcement:
-
-| Setting | Effect |
-|---|---|
-| `strict = true` | All type-safety flags enabled |
-| `disallow_any_generics` | No bare `list`/`dict` — requires `list[int]`, `dict[str, Any]` |
-| `no_implicit_optional` | `def f(x: int = None)` forbidden — must use `Optional[int]` |
-| `warn_unreachable` | Dead code after `return`/`raise` is an error |
+- Formatting: tell the user to run `ruff format` and review the diff.
+- Lint: tell the user that `ruff check --fix` applies the safe fixes; list
+  the rest. `ERA001`, `F841`, and `T20` are marked unfixable on purpose.
+- Types: list them. Do NOT add `# type: ignore` comments, and do NOT add
+  `ignore_missing_imports` or `ignore_errors` to get the gate green.
 
 ## Important Notes
 
-- Do NOT use `ruff check --fix` or `ruff format` in pre-commit hooks. Hooks
-  MUST be check-only. Auto-fixing in hooks can produce changes that bypass
-  review.
-- Do NOT disable `ANN` rules globally. Type annotations are mandatory for
-  functional-style enforcement. The test file override relaxes this only for
-  tests.
-- Do NOT add `# noqa` comments without an explicit rule code. The `PGH` rules
-  enforce `# noqa: XXXX` format.
-- Do NOT add `# type: ignore` comments without an explicit error code. The mypy
-  `ignore-without-code` error code enforces `# type: ignore[code]` format.
-- The `from __future__ import annotations` requirement is non-negotiable for
-  Python < 3.14. It enables modern annotation syntax and prevents runtime
-  evaluation of type hints.
-- The `ban-relative-imports = "all"` setting forbids relative imports. All
-  imports must be absolute. This improves readability and prevents circular
-  import ambiguity.
-- If the project uses Django, FastAPI, or other frameworks with specific
-  patterns, some rules may need per-file overrides. Add them to
-  `[tool.ruff.lint.per-file-ignores]` rather than disabling rules globally.
-- The `extend-immutable-calls` setting in
-  `[tool.ruff.lint.flake8-bugbear]` includes FastAPI defaults. Remove or adjust
-  this list based on the project's actual framework.
+- Keep hooks and CI check-only. Do NOT add `ruff check --fix` or `ruff format`
+  without `--check` to hooks or CI.
+- Rule selection and type-checking options have one home, `pyproject.toml`.
+  Do NOT pass `--select`, `--ignore`, `--strict`, or paths in hook or CI
+  commands.
+- mypy MUST run in the environment that holds the project's dependencies. Do
+  NOT use the `pre-commit/mirrors-mypy` hook: it runs mypy in an isolated
+  environment with `--ignore-missing-imports`, so every third-party type
+  becomes `Any` and the hook passes without checking those uses.
+- Do NOT set `ignore_missing_imports = true` at the top level of
+  `[tool.mypy]`. Handle one dependency at a time, as described in
+  [configuration.md](references/configuration.md).
+- Do NOT add `# noqa` without a rule code or `# type: ignore` without an
+  error code. Ruff's `PGH` rules and mypy's `ignore-without-code` reject both.
+- A new Ruff release adds and changes rules. Raise `required-version` and the
+  locked Ruff version together, in their own change, and fix the new findings
+  there.
+- The gates cover the files that the configuration selects: for Ruff, the
+  Python files that are not excluded; for mypy, the `files` list. Report
+  Python code outside both to the user instead of assuming it is covered.
+- Passing these gates means the code is formatted, has no finding of the
+  selected rules, and type-checks under the given options. It says nothing
+  about runtime behavior, and `Any` that enters through an explicit
+  annotation or an accepted override is not checked.

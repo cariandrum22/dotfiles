@@ -1,0 +1,12 @@
+packages: .
+
+-- Warning set for every component of every local package. Dependencies are
+-- not affected. The strict build gate adds -Werror; do not add it here.
+program-options
+  ghc-options:
+    -Wall
+    -Wcompat
+    -Widentities
+    -Wpartial-fields
+    -Wredundant-constraints
+    -Wunused-packages

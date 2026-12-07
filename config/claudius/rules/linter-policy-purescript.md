@@ -150,9 +150,13 @@ Do NOT run `purs-tidy format-in-place` from a hook or a CI step.
 GitHub Actions, with the toolchain pinned in `package.json` and `package-lock.json`:
 
 ```yaml
-- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+- name: Check out
+  uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  with:
+    persist-credentials: false
 
-- uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+- name: Set up Node.js
+  uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
   with:
     node-version-file: .node-version
 
@@ -170,7 +174,9 @@ GitHub Actions, with the toolchain pinned in `package.json` and `package-lock.js
 ```
 
 A fresh checkout has no `output/` directory, so the strict build compiles every module. Keep
-it that way: do not add `output/` to a cache step.
+it that way: do not add `output/` to a cache step. Keep the strict build before the test
+step: `spago test` reuses `output/` and exits 0 for modules that an earlier, failed strict
+build already compiled.
 
 ### Editor Integration
 

@@ -53,8 +53,11 @@ wait for approval before editing any of them.
   Kani bundle and a pinned nightly toolchain through `rustup` (under `~/.kani`,
   or `KANI_HOME`). Tell the user these commands. Do NOT run installation
   commands automatically, and do NOT change the user's default toolchain.
-- Kani publishes installers for `x86_64-unknown-linux-gnu`,
-  `x86_64-apple-darwin`, and `aarch64-apple-darwin` only.
+- Kani 0.68.0 publishes bundles for `x86_64-unknown-linux-gnu`,
+  `aarch64-unknown-linux-gnu`, `x86_64-apple-darwin`, and
+  `aarch64-apple-darwin` only. On `aarch64-unknown-linux-gnu` the bundle needs
+  glibc 2.39 or later; on an older system `cargo kani` aborts with
+  `GLIBC_2.39' not found`, which the gate reports as Kani not being set up.
 - For Nix Flake projects: ensure the dev shell provides `rustup`, coreutils,
   and `gcc`. Check whether the project's pinned nixpkgs has a Kani package
   before assuming one; otherwise the user installs Kani with the two commands
@@ -294,7 +297,9 @@ every one must be reflected in the harness's assumptions record.
   Whether Kani's output can be relied on for a given purpose, and what the
   results support, is decided outside this skill. The gate only shows that the
   listed harnesses ran on the pinned version and reported a clean success.
-- The script was checked against Kani 0.68.0 output. It depends on the
+- The script was run against Kani 0.68.0 on macOS (arm64) and on Linux
+  (x86_64 and aarch64). The output it reads was the same on all three apart
+  from paths, symbol hashes, and timings. It depends on the
   `Checking harness`, `VERIFICATION:-`, check summary, and
   `Manual Harness Summary:` lines, so tell the user to re-run step 7 and
   compare the output after changing the pinned version.

@@ -44,6 +44,8 @@ type(scope): summary
 
 Use an omitted scope when a scoped title would add noise. If the repository uses
 squash merge, treat the pull request title as the canonical change summary.
+Where the repository lints commit messages, the same rules apply to the pull
+request title and to every commit in the pull request.
 
 ## Reviews
 
@@ -61,5 +63,10 @@ squash merge, treat the pull request title as the canonical change summary.
 ## Validation
 
 Run the repository's documented validation steps before opening a pull request.
-If the repository later adopts automated guardrails, follow those instructions as
-the execution path for local verification.
+
+The automated checks are defined in the workflow files under
+`.github/workflows/`. They only report problems: fix a failing check in the
+branch, and do not expect a check to reformat or repair the change for you. A
+pull request is ready for merge when its required checks pass.
+
+__AUTOMATED_CHECKS__

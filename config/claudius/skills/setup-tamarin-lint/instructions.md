@@ -1,9 +1,10 @@
 # Setup Tamarin Lint
 
 Add Tamarin prover quality checks for a project with `.spthy` theories. This
-skill standardizes on one check script with a fast well-formedness mode for
-hooks and a separate lemma-run mode for CI. Keep every check read-only: the
-script never edits theories, lemmas, or restrictions.
+skill implements the Tamarin linter policy rule (`linter-policy-tamarin.md`):
+one check script with a fast well-formedness mode for hooks and a separate
+lemma-run mode for CI. Keep every check read-only: the script never edits
+theories, lemmas, or restrictions.
 
 ## Existing Configuration Policy
 
@@ -36,8 +37,8 @@ wait for approval before editing any of them.
 - The project must contain at least one tracked `.spthy` theory.
 - `tamarin-prover` and its `maude` backend must be available. Confirm with
   `tamarin-prover --version` and `tamarin-prover test`.
-- GNU `timeout` (`timeout`, or `gtimeout` on macOS) must be available for the
-  lemma run. The script refuses to prove lemmas without a time limit.
+- GNU `timeout` (`timeout`, or `gtimeout` on macOS) must be available. The
+  script refuses to start Tamarin in any mode without a time limit.
 - GraphViz is needed only for interactive visualization, not for these checks.
 - For Nix Flake projects: ensure the dev shell exposes `tamarin-prover`, `maude`,
   and `coreutils`.
@@ -130,7 +131,8 @@ treated as a pass.
   `analysis incomplete`.
 - A lemma declared in the theory source is missing from the results, for
   example because a preprocessor flag removed it.
-- No `.spthy` file is found.
+- No `.spthy` file is found, or `tamarin-prover` or a `timeout` command is
+  missing.
 
 Optional environment variables:
 
@@ -170,10 +172,15 @@ Search the theories and report to the user, with file and line:
 - every lemma annotated `sources`, `reuse`, or `use_induction`
 - every rule annotated `no_derivcheck`
 - every preprocessor flag that guards a lemma
+- every action fact name that a lemma or restriction uses and no rule produces
 
 These items shape what the other lemmas mean: a restriction removes traces from
 consideration, and a `reuse` or `sources` lemma is assumed when proving later
 lemmas. The user reviews whether each one is justified.
+
+The last item is a likely mistake, not a design choice. A lemma about an action
+that never occurs is verified vacuously, and Tamarin 1.12.0 prints no warning
+for it even with `--quit-on-warning`, so the check script cannot see it.
 
 Do NOT add, remove, weaken, or strengthen restrictions or helper lemmas, and do
 NOT add the `--auto-sources` flag, as part of this setup.
@@ -209,9 +216,16 @@ status to the user. Do NOT delete the lemma, add a restriction, or mark it
 - A passing run is a result about the symbolic model only. It does not cover
   cryptographic implementations, entropy, key storage, or side channels, and
   this skill does not verify the protocol.
-- The script was checked against Tamarin 1.12.0 output. It reads the
-  `summary of summaries` block, so tell the user to confirm the flags with
-  `tamarin-prover --help` and re-run step 6 after a Tamarin upgrade.
+- The script was run against Tamarin 1.12.0 with Maude 3.5.1 on macOS and
+  Linux. It reads the `summary of summaries` block, so tell the user to
+  confirm the flags with `tamarin-prover --help` and re-run step 6 after a
+  Tamarin upgrade.
+- Tamarin prints Unicode symbols and aborts with
+  `commitBuffer: invalid argument (cannot encode character ...)` when the
+  locale is not UTF-8, which is the default in a minimal Linux container. The
+  script sets `LC_ALL=C.UTF-8` for its own run when no UTF-8 locale is
+  configured. Do NOT treat that abort as a theory error when running Tamarin
+  by hand.
 - Observational-equivalence theories that need `--diff` are not handled by the
   script. Exclude them with `TAMARIN_CHECK_EXCLUDE` and tell the user they need
   a separate check.

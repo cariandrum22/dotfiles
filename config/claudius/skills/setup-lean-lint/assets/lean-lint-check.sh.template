@@ -1,29 +1,44 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-lake build
+fail() {
+  echo "lean-lint-check: FAIL: $*" >&2
+  exit 1
+}
 
-lint_output=""
-set +e
-lint_output="$(lake lint 2>&1)"
-lint_status=$?
-set -e
+command -v lake >/dev/null 2>&1 || fail "lake not found on PATH; nothing was checked"
+[ -f lean-toolchain ] || fail "lean-toolchain not found; the Lean version is not pinned"
+[ -f lake-manifest.json ] ||
+  fail "lake-manifest.json not found; create it with 'lake update' and commit it"
 
-if [ "${lint_status}" -eq 0 ]; then
-  printf '%s\n' "$lint_output"
-  exit 0
+# A release pin (vMAJOR.MINOR.PATCH, with or without -rcN) must be the Lean
+# that lake runs. Other pins, such as nightlies, are reported but not compared.
+pinned="$(tr -d '[:space:]' <lean-toolchain)"
+running="$(lake --version 2>/dev/null | sed -nE 's/.*\(Lean version ([^)]+)\).*/\1/p' | head -n 1)"
+[ -n "$running" ] || fail "could not read the Lean version from 'lake --version'"
+if printf '%s\n' "$pinned" | grep -Eq ':v[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$'; then
+  [ "$running" = "${pinned##*:v}" ] ||
+    fail "lean-toolchain pins ${pinned##*:v} but lake runs Lean ${running}; nothing was checked"
+else
+  echo "lean-lint-check: note: lean-toolchain pins ${pinned}; lake runs Lean ${running} (not compared)"
 fi
 
-if printf '%s\n' "$lint_output" | grep -qi "no lint driver configured"; then
-  if [ "${LEAN_LINT_REQUIRE_DRIVER:-0}" = "1" ]; then
-    printf '%s\n' "$lint_output" >&2
-    exit "$lint_status"
-  fi
+# Without default targets `lake build` builds nothing and can still exit 0.
+lake check-build >/dev/null 2>&1 ||
+  fail "no default build targets are configured; 'lake build' would check nothing"
 
-  echo "lean-lint-check: no Lake lint driver configured; build passed, lint skipped." >&2
-  echo "Set LEAN_LINT_REQUIRE_DRIVER=1 to fail when lint is unavailable." >&2
-  exit 0
+# --wfail turns every logged warning into a failure, including "declaration
+# uses sorry" and warnings replayed from an earlier cached build.
+lake build --wfail || fail "lake build --wfail failed (an error or a warning was logged)"
+
+# check-lint exits 0 when the root package has a lint driver or builtinLint.
+if lake check-lint >/dev/null 2>&1; then
+  lake lint || fail "lake lint failed"
+  echo "lean-lint-check: build (warnings as failures) and lint passed."
+elif [ "${LEAN_LINT_ALLOW_NO_DRIVER:-0}" = "1" ]; then
+  echo "lean-lint-check: no lint is configured, by recorded decision (LEAN_LINT_ALLOW_NO_DRIVER=1)."
+  echo "lean-lint-check: build (warnings as failures) passed; lint was NOT run."
+else
+  fail "no Lake lint driver or builtinLint is configured; configure one, or record the" \
+    "decision to gate the build only with LEAN_LINT_ALLOW_NO_DRIVER=1 in the hook entry"
 fi
-
-printf '%s\n' "$lint_output" >&2
-exit "$lint_status"

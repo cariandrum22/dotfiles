@@ -1,0 +1,18 @@
+# Steps for one CI job, after the repository checkout and after the job has
+# the project's Python and its package manager (uv or Poetry) on PATH, or an
+# activated environment with the dev dependencies installed. Every step is
+# check-only. The steps use only `run:`, so there is no action to pin.
+#
+# With uv the script runs each tool through `uv run --locked`, which installs
+# the locked environment and fails when uv.lock does not match
+# pyproject.toml. With Poetry, run `poetry install` in an earlier step; the
+# script then checks poetry.lock with `poetry check --lock`.
+
+- name: Ruff lint
+  run: ./scripts/python-lint-check.sh ruff-check
+
+- name: Ruff format check
+  run: ./scripts/python-lint-check.sh ruff-format-check
+
+- name: mypy
+  run: ./scripts/python-lint-check.sh mypy-check

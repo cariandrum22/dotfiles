@@ -171,9 +171,13 @@ test:
 GitHub Actions:
 
 ```yaml
-- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+- name: Check out
+  uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  with:
+    persist-credentials: false
 
-- uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+- name: Set up Go
+  uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
   with:
     go-version-file: go.mod
 
@@ -186,7 +190,11 @@ GitHub Actions:
   run: go test -race ./...
 ```
 
-- The action verifies the configuration file before it runs the linters.
+- The action runs `golangci-lint config verify` before the linters; an unknown key in
+  `.golangci.yml` fails the step.
+- `golangci-lint run` reports `goimports` drift as an issue, so the step is also the
+  format check.
+- `go test -race` needs cgo and a C compiler on the runner.
 - Keep `version` equal to the release pinned in the dev shell.
 - Do NOT set `only-new-issues`; the gate covers the whole module.
 

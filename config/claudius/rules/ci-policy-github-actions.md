@@ -1,408 +1,170 @@
 ## CI Policy - GitHub Actions
 
-> This document extends the requirements defined in `ci-policy-common.md`. Review that baseline first, then apply the GitHub Actions specific guidance below.
+> This document extends `ci-policy-common.md`. Read that baseline first. The setup skills
+> generate workflows that follow this policy: `/setup-nix-flake components=ci-lint` writes
+> the lint workflow, stack skills such as `/setup-rails-project components=ci` write their
+> own workflow, and `/setup-github-guardrails` verifies names, permissions, pinning, and
+> required checks.
 
-### Local Testing Requirements
+### Workflow Requirements
 
-1. **act** (REQUIRED - Local GitHub Actions Runner)
-   - Test workflows locally before pushing
-   - Install: `brew install act` or `curl https://raw.githubusercontent.com/nektos/act/master/install.sh | sudo bash`
-   - Documentation: https://github.com/nektos/act
+Every workflow file meets all of the following.
 
-### Act Configuration
+1. **Name.** `CI - <Purpose>` for validation, `Deploy - <Target>` for delivery,
+   `Release - <Target>` for publication. Every job that can be a required check has a
+   `name:` that is unique across all workflows of the repository; a required check is
+   selected by the job name.
+2. **Permissions.** A top-level `permissions:` block with `contents: read`. Once one
+   permission is listed, all others are `none`. A job that needs more (`id-token: write`
+   for OIDC, `security-events: write` for a SARIF upload) declares it at job level.
+3. **Pinned actions.** Every `uses:` of an action from another repository is a full
+   40-character commit SHA with the release tag in a trailing comment. Resolve it, do not
+   write it from memory:
 
-Create `.actrc`:
-```bash
-# Default Docker image for runners
--P ubuntu-latest=ghcr.io/catthehacker/ubuntu:act-latest
--P ubuntu-22.04=ghcr.io/catthehacker/ubuntu:act-22.04
--P ubuntu-20.04=ghcr.io/catthehacker/ubuntu:act-20.04
+   ```shell
+   gh api repos/<owner>/<repo>/commits/refs/tags/<tag> --jq .sha
+   ```
 
-# Use Docker instead of Podman
---container-daemon-socket unix:///var/run/docker.sock
+   `@v4`, `@main`, and `@master` are not pins: a tag or branch can be moved to other code.
+4. **Checkout.** `persist-credentials: false`, unless a later step of the job pushes or
+   fetches with the token. `fetch-depth: 0` only in a job that reads the history.
+5. **Timeout.** Every job has `timeout-minutes`.
+6. **Concurrency.** A validation workflow cancels the superseded run of a pull request
+   and never a run on the default branch:
 
-# Reuse containers for speed
---reuse
+   ```yaml
+   concurrency:
+     group: ${{ github.workflow }}-${{ github.ref }}
+     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+   ```
 
-# Default workflow file
---workflows .github/workflows/
-```
+7. **Triggers.** Validation runs on `pull_request` and on `push` to the default branch.
+   Do NOT use `pull_request_target` or `workflow_run` to build, test, or execute code
+   from a pull request: both run with the secrets and the token of the base repository,
+   also for a fork. A workflow whose job is a required check has no `paths` or
+   `branches` filter; a skipped workflow leaves the required check pending.
+8. **Untrusted input.** A value that an outsider controls (pull request title, branch
+   name, issue text) is passed to a script through `env:` and read as a shell variable.
+   It is never written as `${{ ... }}` inside `run:`.
+9. **Check-only and fail-closed.** No step commits, pushes, or runs a fixer. No
+   `continue-on-error: true` and no `|| true` on a gating step.
 
-Create `.secrets` (never commit):
-```bash
-# GitHub secrets for local testing
-GITHUB_TOKEN=your_github_token_here
-NPM_TOKEN=your_npm_token_here
-AWS_ACCESS_KEY_ID=your_aws_key_here
-AWS_SECRET_ACCESS_KEY=your_aws_secret_here
-```
+### Lint Workflow
 
-### Workflow Structure Best Practices
+The repo-wide lint workflow is `.github/workflows/lint.yml`, named `CI - Lint`, with one
+job named `Lint`. It runs the hooks of the project in the Nix dev shell, so CI uses the
+tool versions of `flake.lock`:
 
 ```yaml
-name: CI Pipeline
+name: CI - Lint
 
-# Trigger configuration
 on:
-  push:
-    branches: [main, develop]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
   pull_request:
-    types: [opened, synchronize, reopened]
-  workflow_dispatch:
-    inputs:
-      debug_enabled:
-        type: boolean
-        description: 'Run with tmate debugging'
-        required: false
-        default: false
+  push:
+    branches:
+      - main
 
-# Global environment variables
-env:
-  NODE_VERSION: '20'
-  PYTHON_VERSION: '3.11'
+permissions:
+  contents: read
 
-# Concurrency control
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Job for dependency caching and setup
-  setup:
-    runs-on: ubuntu-latest
-    outputs:
-      cache-key: ${{ steps.cache-keys.outputs.key }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0  # For proper git history
-
-      - name: Generate cache keys
-        id: cache-keys
-        run: |
-          echo "key=${{ runner.os }}-${{ hashFiles('**/package-lock.json', '**/yarn.lock', '**/pnpm-lock.yaml') }}" >> $GITHUB_OUTPUT
-
-  # Parallel linting jobs
   lint:
-    needs: setup
+    name: Lint
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        linter: [eslint, prettier, stylelint]
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-          
-      - name: Install dependencies
-        run: npm ci --prefer-offline --no-audit
-        
-      - name: Run ${{ matrix.linter }}
-        run: npm run lint:${{ matrix.linter }}
+          # The commit range and history scan steps read the whole history.
+          fetch-depth: 0
+          persist-credentials: false
 
-  # Security scanning
-  security:
-    runs-on: ubuntu-latest
-    permissions:
-      security-events: write
-    steps:
-      - uses: actions/checkout@v4
-      
-      - name: Run CodeQL Analysis
-        uses: github/codeql-action/analyze@v3
-        
-      - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@master
-        with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          format: 'sarif'
-          output: 'trivy-results.sarif'
-          
-      - name: Upload Trivy results
-        uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        with:
-          sarif_file: 'trivy-results.sarif'
+      - name: Install Nix
+        uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
 
-  # Test job with coverage
-  test:
-    needs: lint
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        node: [18, 20]
-    steps:
-      - uses: actions/checkout@v4
-      
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ matrix.node }}
-          cache: 'npm'
-          
-      - name: Install dependencies
-        run: npm ci
-        
-      - name: Run tests with coverage
-        run: npm run test:coverage
-        env:
-          CI: true
-          
-      - name: Upload coverage
-        uses: codecov/codecov-action@v3
-        if: matrix.os == 'ubuntu-latest' && matrix.node == '20'
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: true
+      - name: Cache Nix store
+        uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
 
-  # Build artifacts
-  build:
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      
-      - name: Setup build environment
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-          
-      - name: Install and build
+      - name: Run pre-commit hooks
         run: |
-          npm ci
-          npm run build
-          
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-artifacts
-          path: dist/
-          retention-days: 7
-          
-  # Deployment job (protected)
-  deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: [lint, security, test, build]
-    runs-on: ubuntu-latest
-    environment:
-      name: production
-      url: https://app.example.com
-    steps:
-      - uses: actions/checkout@v4
-      
-      - name: Download artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: build-artifacts
-          path: dist/
-          
-      - name: Deploy to production
-        run: |
-          echo "Deploying to production..."
-          # Actual deployment commands here
+          nix develop -c bash -euo pipefail -c '
+            if [ ! -L .pre-commit-config.yaml ]; then
+              echo "::error::The dev shell did not generate .pre-commit-config.yaml." >&2
+              exit 1
+            fi
+            pre-commit run --all-files --show-diff-on-failure
+          '
 ```
 
-### Local Testing Commands
+After the hook step the workflow has, when the matching hooks are enabled:
 
-```bash
-# List available workflows
-act -l
+| Step | Checks | Fails when |
+| --- | --- | --- |
+| `Lint commit messages (push)` | the commits of the push | a message breaks the commitlint rules; the clone is shallow |
+| `Lint commit messages (pull_request)` | every commit of the pull request | a message breaks the rules; the range is empty; the clone is shallow |
+| `Lint PR title` | the title, which becomes the squash subject | the title is empty or breaks the rules |
+| `Scan git history for secrets` | every commit, with gitleaks | a secret is found; the clone is shallow |
 
-# Run default push event
-act
+These steps are needed because `pre-commit run --all-files` runs only `pre-commit` stage
+hooks and has no staged changes to scan. Their content is owned by the `commitlint` and
+`secrets` components of `/setup-local-quality-loop`; do not write variants by hand.
 
-# Run specific workflow
-act -W .github/workflows/ci.yml
+A project without Nix uses the setup action of its language, pinned in the same way, then
+a frozen install and the gate commands of the language rule (`linter-policy-*.md`).
 
-# Run specific job
-act -j test
+### Vulnerability Scanning
 
-# Run with specific event
-act pull_request
+Trivy is the scanner for dependencies and configuration. The policy is the one of
+`linter-policy-terraform.md`:
 
-# Run with secrets file
-act --secret-file .secrets
+- HIGH and CRITICAL findings fail the job. MEDIUM and LOW do not.
+- `--scanners vuln,misconfig`. The secret scanner of Trivy stays off; gitleaks is the
+  secrets scanner.
+- Every ignore is an entry in `.trivyignore.yaml` with a `statement` that gives the reason
+  and, when it waits for a fix, an `expired_at` date. An expired entry no longer
+  suppresses the finding. A plain `.trivyignore` file is not used.
 
-# Run with debug output
-act --verbose
+In a Nix Flake project the scan is a hook or a `run:` step with Trivy from the dev shell:
 
-# Run specific job with matrix
-act -j test --matrix os:ubuntu-latest
-
-# Dry run (show what would run)
-act -n
-
-# Run with custom event payload
-act push -e event.json
-
-# Run with environment variables
-act --env-file .env.test
-```
-
-### Security Best Practices
-
-1. **Secrets Management**:
-   ```yaml
-   - name: Secure step
-     env:
-       SECRET_KEY: ${{ secrets.SECRET_KEY }}
-     run: |
-       # Never echo secrets
-       # Use masked values in logs
-       echo "::add-mask::$SECRET_KEY"
-   ```
-
-2. **Permissions Control**:
-   ```yaml
-   permissions:
-     contents: read
-     issues: write
-     pull-requests: write
-     security-events: write
-   ```
-
-3. **Third-party Actions**:
-   ```yaml
-   # Always pin to specific commit SHA
-   - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
-   ```
-
-### Reusable Workflows
-
-Create `.github/workflows/reusable-tests.yml`:
 ```yaml
-name: Reusable Test Workflow
-
-on:
-  workflow_call:
-    inputs:
-      node-version:
-        required: false
-        type: string
-        default: '20'
-    secrets:
-      npm-token:
-        required: true
-
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ inputs.node-version }}
-      - run: npm ci
-        env:
-          NPM_TOKEN: ${{ secrets.npm-token }}
-      - run: npm test
+- name: Scan dependencies and configuration with Trivy
+  run: >-
+    nix develop -c trivy fs --scanners vuln,misconfig --severity HIGH,CRITICAL
+    --exit-code 1 --ignorefile .trivyignore.yaml .
 ```
 
-Use in main workflow:
+Without Nix, use the action pinned to a commit and pin the Trivy release as well:
+
 ```yaml
-jobs:
-  test:
-    uses: ./.github/workflows/reusable-tests.yml
-    with:
-      node-version: '20'
-    secrets:
-      npm-token: ${{ secrets.NPM_TOKEN }}
+- name: Scan dependencies and configuration with Trivy
+  uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+  with:
+    version: v0.77.0
+    scan-type: fs
+    scan-ref: .
+    scanners: vuln,misconfig
+    severity: HIGH,CRITICAL
+    exit-code: "1"
+    trivyignores: .trivyignore.yaml
 ```
 
-### Optimization Strategies
+- `exit-code` must be set. Without it Trivy reports findings and exits 0.
+- `.trivyignore.yaml` must exist, if only as an empty file. Trivy stops with an error
+  when the named ignore file is missing.
+- The vulnerability database is downloaded at run time, so the same commit can fail on a
+  later day. That is intended for a vulnerability gate; fix or record the finding.
+- Do NOT add a second scanner for the same findings, and do NOT upload results with a
+  workflow-level `security-events: write`.
 
-1. **Dependency Caching**:
-   ```yaml
-   - name: Cache dependencies
-     uses: actions/cache@v4
-     with:
-       path: |
-         ~/.npm
-         ~/.cache
-         node_modules
-       key: ${{ runner.os }}-deps-${{ hashFiles('**/package-lock.json') }}
-       restore-keys: |
-         ${{ runner.os }}-deps-
-   ```
+### Keeping Pins Current
 
-2. **Docker Layer Caching**:
-   ```yaml
-   - name: Set up Docker Buildx
-     uses: docker/setup-buildx-action@v3
-     
-   - name: Build and cache
-     uses: docker/build-push-action@v5
-     with:
-       context: .
-       push: false
-       tags: myapp:latest
-       cache-from: type=gha
-       cache-to: type=gha,mode=max
-   ```
+Create `.github/dependabot.yml`, or the equivalent Renovate rule:
 
-3. **Conditional Steps**:
-   ```yaml
-   - name: Deploy only on main
-     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-     run: ./deploy.sh
-   ```
-
-### Debugging Workflows
-
-1. **Enable Debug Logging**:
-   ```yaml
-   - name: Enable debug logging
-     run: |
-       echo "ACTIONS_STEP_DEBUG=true" >> $GITHUB_ENV
-       echo "ACTIONS_RUNNER_DEBUG=true" >> $GITHUB_ENV
-   ```
-
-2. **Interactive Debugging**:
-   ```yaml
-   - name: Setup tmate session
-     if: ${{ github.event_name == 'workflow_dispatch' && inputs.debug_enabled }}
-     uses: mxschmitt/action-tmate@v3
-     timeout-minutes: 15
-   ```
-
-### Act Troubleshooting
-
-```bash
-# Common issues and solutions
-
-# Issue: Container not found
-act --pull
-
-# Issue: Secrets not working
-act --secret-file .secrets --insecure-secrets
-
-# Issue: Path not found
-act --bind
-
-# Issue: Network issues
-act --network host
-
-# Clean containers
-docker rm $(docker ps -a -q --filter="name=act-")
-
-# Use different platform
-act --platform ubuntu-latest=ghcr.io/catthehacker/ubuntu:act-latest
-```
-
-### Required Files
-
-Create `.github/dependabot.yml`:
 ```yaml
 version: 2
 updates:
@@ -410,30 +172,47 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-    reviewers:
-      - "team-name"
-    
-  - package-ecosystem: "npm"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-    versioning-strategy: increase
 ```
 
-Create `.github/workflows/security.yml`:
-```yaml
-name: Security Audit
+Review an action update like a dependency update: the SHA and the version comment change
+together.
 
-on:
-  schedule:
-    - cron: '0 0 * * 1'  # Weekly on Monday
-  workflow_dispatch:
+### Local Execution With act
 
-jobs:
-  audit:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: npm audit --production
-      - run: npx snyk test
+[act](https://github.com/nektos/act) runs a workflow in a local container. Use it to see
+that a workflow starts, that its `run:` steps work, and that a gate fails when it should.
+
+```shell
+# push event, with a payload that carries `before`, `after`, and the repository
+act push -W .github/workflows/lint.yml -e push.json \
+  -P ubuntu-latest=catthehacker/ubuntu:act-latest
+
+# pull request event: the payload supplies the title and the base branch
+act pull_request -W .github/workflows/lint.yml -e pull_request.json \
+  -P ubuntu-latest=catthehacker/ubuntu:act-latest
 ```
+
+On an arm64 machine add `--container-architecture linux/arm64`.
+
+act is not GitHub. It does not show that a workflow is correct in these respects:
+
+- `permissions` and the token: act has no `GITHUB_TOKEN` scopes and no `id-token`.
+- `actions/checkout`: act copies the working tree, with its local refs and without the
+  merge commit that GitHub creates for a pull request.
+- Caches and artifacts: the cache service of GitHub is absent, so cache actions do
+  nothing or warn.
+- `concurrency`, required checks, branch protection, and rulesets.
+- Runner images: the act images hold fewer tools than GitHub-hosted runners.
+- `services:` run as sibling containers; port mapping and health checks can differ.
+
+Do not commit an act secrets file. Do not weaken a workflow to make it run under act.
+
+### Do Not
+
+- Do NOT reference an action by a tag or a branch.
+- Do NOT grant write permissions at workflow level.
+- Do NOT add a debugging action that opens a remote shell (tmate and similar) to a
+  workflow in the default branch.
+- Do NOT run a self-hosted runner for a public repository.
+- Do NOT cache a directory whose content decides a gate (for example the `output/`
+  directory of a strict PureScript build).

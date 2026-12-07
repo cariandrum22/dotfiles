@@ -1,11 +1,19 @@
 # Setup SQL Lint
 
-Add SQLFluff linting and formatting checks for `.sql` files. This skill standardizes on SQLFluff and defaults to PostgreSQL unless a different dialect is provided.
+Add a check-only SQLFluff gate for the tracked `.sql` files: `sqlfluff lint`
+with an explicit dialect, run through a script that fails when a file was
+skipped instead of linted. It implements the SQL linter policy rule
+(`linter-policy-sql.md`).
+
+Passing the gate means that each file parses in the configured dialect and
+follows the enabled layout and convention rules. It says nothing about whether
+a query is correct, fast, or safe to run as a migration.
 
 **The argument `$ARGUMENTS` is an optional list of `key=value` pairs**:
 
 - `dialect`: SQLFluff dialect (default: `postgres`)
-- `templater`: SQLFluff templater (default: `raw`)
+- `templater`: SQLFluff templater (default: `raw`); see
+  [templating.md](references/templating.md) before choosing another one
 - `max_line_length`: Line length limit (default: `100`)
 
 If no argument is given, use the defaults above.
@@ -38,90 +46,158 @@ wait for approval before editing any of them.
 
 ## Prerequisites
 
-- `sqlfluff` must be available in the environment.
-- For Nix Flake projects: ensure `pkgs.sqlfluff` is listed in `devShells.default.packages` (or `buildInputs`).
-- For non-Nix projects: install SQLFluff with your Python package manager (do not run the command automatically).
+- The project must be a git work tree. The check script takes its file list
+  from `git ls-files`.
+- `sqlfluff` and `python3` must be on `PATH` where hooks and CI run.
+- One SQLFluff release for developers and CI. With the default `rules = all`,
+  a release that adds a rule can fail files that did not change.
+  - Nix Flake projects: `pkgs.sqlfluff` and `pkgs.python3` in
+    `devShells.default.packages`; `flake.lock` is the pin. `git-hooks.nix`
+    must be integrated in `flake.nix`. If the hooks wiring is missing, tell
+    the user to run `/setup-local-quality-loop components=git-hooks` first.
+  - Non-Nix projects: an exact version, for example `sqlfluff==4.5.0`, in the
+    project's Python development dependencies, installed into the project's
+    virtual environment. `pre-commit` must be installed, or the user handles
+    hook integration manually.
+- Do NOT run installation commands automatically. Tell the user which commands
+  to run.
 
 ## Steps
 
-### 1. Determine hook integration method
+### 1. Determine the hook integration method
 
-Check whether `flake.nix` exists in the project root **and** contains a `git-hooks` (or `pre-commit-hooks`) input.
+Check whether `flake.nix` exists in the project root and already contains a
+`git-hooks` or `pre-commit-hooks` input.
 
-- If **yes**: follow **Path A** (Nix git-hooks.nix).
-- If **no**: follow **Path B** (pre-commit local hooks).
+- If yes: use Path A (Nix `git-hooks.nix`).
+- If no: use Path B (pre-commit local hooks).
 
-Do NOT apply both paths. Choose exactly one.
-
----
-
-### Path A: Nix git-hooks.nix
-
-#### A-1. Add hooks to `flake.nix`
-
-Add the hook from [hooks.nix.template](assets/hooks.nix.template) into the `hooks = { ... }` block inside `git-hooks.lib.${system}.run`. Do NOT duplicate if it already exists.
-
-Hook added:
-
-- **sqlfluff-lint** — Runs `sqlfluff lint` (check-only, no auto-fix)
-
-#### A-2. Ensure SQLFluff is available in the dev shell
-
-Verify that `pkgs.sqlfluff` is listed in `devShells.default.packages` (or `buildInputs`). If not, add it.
-
----
-
-### Path B: Pre-commit local hooks
-
-#### B-1. Add hooks to `.pre-commit-config.yaml`
-
-If `.pre-commit-config.yaml` does not exist, create it.
-
-Add the hook from [pre-commit-hooks.yaml.template](assets/pre-commit-hooks.yaml.template) to the `repos` list. Do NOT duplicate if it already exists.
-
-Hook added:
-
-- **sqlfluff-lint** — Runs `sqlfluff lint` on staged `.sql` files
-
----
+Do NOT apply both paths.
 
 ### 2. Create `.sqlfluff`
 
 If `.sqlfluff` does not exist, create it in the project root using the template
-in [sqlfluff.template](assets/sqlfluff.template).
+in [sqlfluff.template](assets/sqlfluff.template). Replace `__DIALECT__`,
+`__TEMPLATER__`, and `__MAX_LINE_LENGTH__` with the arguments, or with the
+defaults when no argument was given.
 
 If `.sqlfluff` already exists, inspect it and ask the user before changing it.
 Merge only missing baseline values that are compatible with the current dialect,
 templater, and project-specific rule choices. Do not replace the file wholesale.
+If the SQLFluff settings live in `pyproject.toml`, `setup.cfg`, or `tox.ini`
+instead, keep them there and propose the same values.
 
-Replace the placeholders:
+What the file must provide:
 
-- `__DIALECT__`
-- `__TEMPLATER__`
-- `__MAX_LINE_LENGTH__`
+- `dialect`. SQLFluff has no default dialect and stops with an error without
+  one. Do NOT guess it: if the repository does not show which database the SQL
+  is for, ask.
+- `templater`. SQLFluff's own default is `jinja`; the template sets `raw`
+  unless the user chose another one.
+- `large_file_skip_fail = True`. SQLFluff skips a file over
+  `large_file_skip_byte_limit` (default 20000 bytes) with a warning and exits
+  0; this setting makes the skip a failure.
 
-Use the defaults if no argument is provided.
+Report these settings when an existing configuration has them, because each one
+turns findings off: `ignore`, `warnings`, `exclude_rules`, a `rules` list
+narrower than `all`, and `large_file_skip_byte_limit` together with
+`large_file_skip_fail = False`. Ask the user for the reason for each; do NOT
+remove them yourself.
 
-### 3. Strictness policy
+The capitalisation rules default to `consistent`, which SQLFluff judges per
+file. If the project has agreed on one style, propose an explicit policy, for
+example `capitalisation_policy = upper` under
+`[sqlfluff:rules:capitalisation.keywords]`. Do NOT choose a style for the
+project.
 
-- Do NOT add `exclude_rules` unless there is an explicit, documented exception.
-- Keep hooks check-only. Do NOT add `sqlfluff fix` to hooks or CI.
+### 3. Create `scripts/sqlfluff-check.py`
 
-### 4. Validate
+Create it from
+[sqlfluff-check.py.template](assets/sqlfluff-check.py.template) and make it
+executable. If the script already exists, inspect it and ask the user before
+replacing it.
 
-Run the following commands (or tell the user to run them):
+The script lints every tracked `.sql` file that `.sqlfluffignore` does not
+exclude, and fails when:
 
-1. `sqlfluff lint .`
-2. `sqlfluff fix .` (manual formatting only, never in hooks)
+- `sqlfluff` is missing, or no tracked SQL file is left to lint,
+- SQLFluff reports a finding, a parse error, or a templating error,
+- a file was passed to SQLFluff but is missing from its result (a skipped
+  file),
+- a finding was downgraded by `warnings = ...`,
+- a file contains a `-- noqa` comment without a rule code, or an in-file
+  `-- sqlfluff:` directive other than `dialect` or `templater`.
 
-If lint violations occur, fix them manually or with `sqlfluff fix` and review the diff.
+It passes `--ignore none`, so an `ignore = ...` entry in a configuration file
+does not hide parse or templating errors.
 
-## Optional templater guidance
+### 4. Add the hook
 
-If templating becomes necessary, set `templater` explicitly and add any required templater-specific configuration. If the project uses dbt or Jinja templating, configure SQLFluff accordingly before enabling lint enforcement in CI.
+- Path A: add the hook from [hooks.nix.template](assets/hooks.nix.template) to
+  the `hooks = { ... }` block inside `git-hooks.lib.${system}.run`. It uses the
+  `mkHook` helper from `/setup-local-quality-loop components=git-hooks`.
+- Path B: add the hook from
+  [pre-commit-hooks.yaml.template](assets/pre-commit-hooks.yaml.template) to
+  the `repos` list of `.pre-commit-config.yaml`. Create the file if it does not
+  exist.
+
+Do NOT duplicate a hook that already exists. The hook id is `sqlfluff-lint`. It
+runs `./scripts/sqlfluff-check.py` when a `.sql` file, `.sqlfluff`, or
+`.sqlfluffignore` is part of the commit, and always lints all tracked files.
+
+If the repository has the earlier hook, whose entry was `sqlfluff lint`,
+propose replacing the entry and tell the user what changes: all tracked SQL
+files are linted instead of the staged ones, and skipped files, downgraded
+findings, and blanket suppressions now fail.
+
+### 5. Exclude files that are not the project's SQL
+
+Generated dumps and vendored SQL belong in `.sqlfluffignore`, which uses the
+`.gitignore` syntax. Which files to exclude is the user's decision: list the
+candidates and ask. Do NOT add a file to make the gate pass.
+
+### 6. Wire the gate into CI
+
+The CI step is the same command, as a plain `run:` step on the pinned release:
+
+```yaml
+- name: SQLFluff check
+  run: ./scripts/sqlfluff-check.py
+```
+
+If the project already has a CI workflow, propose the step and ask before
+changing the workflow. If it has none, tell the user the command; do NOT invent
+a workflow file.
+
+### 7. Validate
+
+Run `./scripts/sqlfluff-check.py`, or tell the user to run it. If it cannot be
+run, say so; do NOT describe the gate as verified.
+
+- Findings: tell the user to run `sqlfluff fix <paths>` and review the diff.
+  Do NOT run it yourself as part of this setup.
+- Parse errors in files that are valid SQL for the project's database: the
+  dialect is wrong, or the files are templated. Report it; do NOT add
+  `ignore = parsing`.
+- "not linted" files: SQLFluff skipped the file, for example because it is
+  over `large_file_skip_byte_limit`. Whether to raise the limit or to exclude
+  the file is the user's decision.
+- No tracked SQL file: the gate has nothing to check. Report it; do NOT add a
+  placeholder file.
 
 ## Important Notes
 
-- Do NOT run `sqlfluff fix` in pre-commit or CI hooks.
-- Do NOT weaken rule enforcement by adding broad `exclude_rules` without explicit rationale.
-- Keep the dialect explicit and consistent across the team.
+- Keep hooks and CI check-only. Do NOT add `sqlfluff fix` or `sqlfluff format`
+  to hooks or CI.
+- Do NOT weaken the gate to make it pass: no `ignore`, `warnings`, or
+  `exclude_rules` entries, no `--nofail`, no bare `-- noqa`, and no entries in
+  `.sqlfluffignore` without the user's decision. Where one finding is accepted,
+  use `-- noqa: <rule code>` on that line and ask the user for the reason.
+- Keep one explicit dialect. A directory with SQL for another database gets
+  its own `.sqlfluff` with that dialect; do NOT loosen the root configuration.
+- The gate does not check whether a migration is safe to run. For a Rails
+  application, the `db-safety` component of `/setup-rails-project` adds
+  detection of unsafe migrations. For other stacks, tell the user that no gate
+  from this skill covers it.
+- Do NOT add a second SQL linter or formatter next to SQLFluff. One tool owns
+  the SQL layout rules.

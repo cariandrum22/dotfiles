@@ -45,7 +45,7 @@ Follow the pyramid: many micro tests, fewer integration tests, scarce full-stack
 
 ## Guardrails & Metrics
 - **Commit hygiene**: keep RED/GREEN/REFACTOR steps atomic. If forced to branch, annotate commits with the cycle phase.
-- **Mutation testing**: apply to critical domains to ensure assertions are strong. Track mutation score alongside coverage.
+- **Mutation testing**: apply to critical domains to ensure assertions are strong. It is a recommendation, not a gate (see `code-coverage-policy.md`).
 - **Coverage targets**: satisfy `code-coverage-policy.md`; missing lines must be justified with TODOs referencing a ticket.
 - **Test latency**: suite should execute fast enough (≤ 3 min) to run on every edit cycle; extract slow tests to targeted jobs if needed.
 - **Tooling**: integrate watch modes (`cargo watch`, `pytest --maxfail=1`, `vitest --watch`) to support tight cycles.

@@ -2,3 +2,6 @@
 dialect = __DIALECT__
 templater = __TEMPLATER__
 max_line_length = __MAX_LINE_LENGTH__
+# A file that sqlfluff skips, for example one over large_file_skip_byte_limit,
+# fails the run instead of passing unchecked.
+large_file_skip_fail = True

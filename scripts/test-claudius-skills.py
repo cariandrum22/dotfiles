@@ -216,6 +216,13 @@ def check_ci_skill(errors: list[str]) -> None:
     check_not_contains(errors, ci_template, '- "**"')
     check_contains(errors, ci_template, "timeout-minutes:")
     check_contains(errors, ci_template, "if [ ! -L .pre-commit-config.yaml ]; then")
+    check_contains(errors, ci_template, "fetch-depth: 0")
+    check_contains(errors, ci_template, "persist-credentials: false")
+    check_contains(
+        errors,
+        ci_template,
+        "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+    )
     check_max_line_length(errors, ci_template, 120)
 
     ci_instructions = f"{NIX_FLAKE}/references/ci-lint.md"
@@ -360,25 +367,22 @@ def check_commitlint_skill(errors: list[str]) -> None:
     )
     check_contains(errors, template, "BASE_REF: ${{ github.base_ref }}")
     check_contains(errors, template, "PR_TITLE: ${{ github.event.pull_request.title }}")
-    check_contains(errors, template, 'printf \'%s\\n\' "$PR_TITLE"')
+    # The title and a single pushed commit go to commitlint on stdin: `--edit`
+    # drops lines that start with `#`, so such a title would pass unlinted.
+    check_contains(
+        errors,
+        template,
+        "printf '%s\\n' \"$PR_TITLE\" | nix develop -c commitlint",
+    )
+    check_contains(errors, template, 'git log -1 --format=%B "$PUSH_SHA" | lint')
+    check_not_regex(errors, template, r"commitlint[^\n]*--edit")
+    # The steps read only the local clone: a shallow clone fails, and nothing
+    # is fetched, so the checkout can drop its credentials.
     check_contains(errors, template, "git rev-parse --is-shallow-repository")
-    check_contains(errors, template, "git fetch --no-tags --prune --unshallow origin")
-    check_contains(errors, template, 'git cat-file -e "$BEFORE_SHA^{commit}"')
-    check_contains(
-        errors,
-        template,
-        'git log -1 --format=%B "$PUSH_SHA" > "$tmp_msg"',
-    )
-    check_contains(
-        errors,
-        template,
-        '"+refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"',
-    )
-    check_contains(
-        errors,
-        template,
-        '"+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"',
-    )
+    check_contains(errors, template, "Check out with fetch-depth: 0.")
+    check_not_contains(errors, template, "git fetch")
+    check_contains(errors, template, 'git cat-file -e "${BEFORE_SHA}^{commit}"')
+    check_contains(errors, template, 'git show-ref --verify --quiet "$base_ref"')
     check_not_contains(errors, template, '--depth=1')
     check_not_contains(
         errors,
@@ -495,24 +499,62 @@ def check_lean_lint_skill(errors: list[str]) -> None:
     skill = "config/claudius/skills/setup-lean-lint/skill.yaml"
     profile = "config/claudius/skills/setup-quality-profile/references/polyglot-oss.md"
 
-    check_contains(errors, script, "lake build")
-    check_contains(errors, script, "lake lint")
-    check_contains(errors, script, "set +e")
-    check_contains(errors, script, "lint_status=$?")
-    check_contains(errors, script, "no lint driver configured")
-    check_contains(errors, script, "LEAN_LINT_REQUIRE_DRIVER")
+    references = "config/claudius/skills/setup-lean-lint/references"
+    rule = "config/claudius/rules/linter-policy-lean.md"
+
+    for needle in (
+        "lake build --wfail",
+        "lake check-build",
+        "lake check-lint",
+        "lake lint",
+        "lean-toolchain",
+        "lake-manifest.json",
+        "LEAN_LINT_ALLOW_NO_DRIVER",
+    ):
+        check_contains(errors, script, needle)
+    # The lint surface is queried with `lake check-lint`, not by matching the
+    # text of a `lake lint` error, and a missing surface is not a silent pass.
+    check_not_contains(errors, script, "no lint driver configured")
+    check_not_contains(errors, script, "grep -qi")
+    check_not_contains(errors, script, "LEAN_LINT_REQUIRE_DRIVER")
     check_not_contains(errors, script, "lake lint --clippy")
     check_not_contains(errors, script, "lake lint --lint-all")
     check_not_contains(errors, script, "LEAN_LINT_SCOPE")
 
     check_contains(errors, instructions, "Lake does not provide a universal")
     check_contains(errors, instructions, "`--clippy` or `--lint-all`")
-    check_contains(errors, instructions, "`LEAN_LINT_REQUIRE_DRIVER=1`")
-    check_contains(errors, skill, "Lake lint-driver checks")
+    check_contains(errors, instructions, "`env LEAN_LINT_ALLOW_NO_DRIVER=1`")
+    check_contains(errors, instructions, "`lake check-lint`")
+    check_contains(errors, instructions, "`linter-policy-lean.md`")
+    check_contains(errors, instructions, "(references/proof-gate.md)")
+    check_contains(errors, instructions, "(references/independent-validation.md)")
+    check_not_contains(errors, instructions, "LEAN_LINT_REQUIRE_DRIVER")
+    check_contains(errors, skill, "Lake lint checks")
+
+    check_contains(errors, f"{references}/proof-gate.md", "Lean.collectAxioms")
+    check_contains(errors, f"{references}/proof-gate.md", "lean-proof-gate.sh")
+    validation = f"{references}/independent-validation.md"
+    for needle in (
+        "TODO(user)",
+        "lake check-build",
+        "seccomp=unconfined",
+        "Do NOT pass `--inadvisably-no-sandbox`",
+        "Read the exit status, not the log",
+    ):
+        check_contains_normalized(errors, validation, needle)
+
+    for needle in (
+        "lake build --wfail",
+        "No gate runs `lake update`",
+        "LEAN_LINT_ALLOW_NO_DRIVER=1",
+        "It says nothing about whether the statement is the right one",
+        "is not a result about an implementation",
+    ):
+        check_contains_normalized(errors, rule, needle)
     check_contains(
         errors,
         profile,
-        "`lake lint` when a project lint driver is configured",
+        "`lake lint` (a lint driver or `builtinLint`; absence is a recorded opt-out)",
     )
     check_not_contains(errors, profile, "lake lint --clippy")
 
@@ -577,9 +619,29 @@ def check_profile_policy(errors: list[str]) -> None:
     check_contains(
         errors,
         guardrails,
-        "git ls-remote https://github.com/<owner>/<repo>.git 'refs/tags/<tag>^{}'",
+        "gh api repos/<owner>/<repo>/commits/refs/tags/<tag> --jq .sha",
     )
-    check_contains(errors, guardrails, "If the peeled ref is absent")
+    check_not_contains(errors, guardrails, "git ls-remote")
+    # Guardrails verifies the lint workflow; ci-lint is its only writer.
+    check_contains(
+        errors,
+        guardrails,
+        "`/setup-nix-flake components=ci-lint`, the only writer of the lint workflow",
+    )
+    check_contains(
+        errors,
+        guardrails,
+        "tell the user to run `/setup-nix-flake components=ci-lint`",
+    )
+    check_contains(errors, guardrails, "Do NOT add or\nrewrite these steps")
+    for needle in (
+        "persist-credentials: false",
+        "pull_request_target",
+        "workflow_run",
+        "timeout-minutes",
+        "unique across all workflows",
+    ):
+        check_contains(errors, guardrails, needle)
 
     local_loop = f"{LOCAL_LOOP}/instructions.md"
     check_contains(errors, local_loop, "CI does not skip local hooks by default")
@@ -716,7 +778,12 @@ def check_rails_ci_skill(errors: list[str]) -> None:
     check_contains(errors, template, "contents: read")
     check_contains(errors, template, '      - "**"')
     check_contains(errors, template, "  test:")
-    check_contains(errors, template, "name: Test")
+    # Display names are required-check names; `Lint` belongs to lint.yml.
+    check_contains(errors, template, "name: Rails Test")
+    check_contains(errors, template, "name: Rails Lint")
+    check_contains(errors, template, "name: Ruby Scan")
+    check_not_regex(errors, template, r"(?m)^    name: (Lint|Test)$")
+    check_contains(errors, instructions, "`bin/bundler-audit check --update`")
     check_contains(errors, template, "ruby-version: __RUBY_VERSION__")
     check_not_contains(errors, template, "branches: [ main ]")
     check_not_contains(errors, template, "ruby-version: .ruby-version")
@@ -1304,26 +1371,68 @@ def check_replaced_just_skills(errors: list[str]) -> None:
 
 
 def check_c_lint_skill(errors: list[str]) -> None:
-    instructions = "config/claudius/skills/setup-c-lint/instructions.md"
-    hooks = "config/claudius/skills/setup-c-lint/assets/hooks.nix.template"
-    precommit = (
-        "config/claudius/skills/setup-c-lint/assets/"
-        "pre-commit-hooks.yaml.template"
-    )
-    script = (
-        "config/claudius/skills/setup-c-lint/assets/"
-        "clang-tidy-check.sh.template"
-    )
+    skill = "config/claudius/skills/setup-c-lint"
+    base = f"{skill}/references/base.md"
+    hooks = f"{skill}/assets/hooks.nix.template"
+    precommit = f"{skill}/assets/pre-commit-hooks.yaml.template"
+    format_script = f"{skill}/assets/clang-format-check.sh.template"
+    tidy_script = f"{skill}/assets/clang-tidy-check.sh.template"
 
-    check_contains(errors, hooks, 'files = "\\\\.(c|cc|cpp|cxx|h|hh|hpp|hxx)$";')
-    check_contains(errors, hooks, "pass_filenames = true")
-    check_contains(errors, precommit, "\\.(c|cc|cpp|cxx|h|hh|hpp|hxx)$")
-    check_contains(errors, script, "git ls-files '*.c' '*.cc' '*.cpp' '*.cxx'")
-    check_contains(errors, script, 'exec clang-tidy -p "${build_dir}" "${files[@]}"')
-    check_not_contains(errors, script, "No input files provided to clang-tidy.")
-    check_contains(errors, instructions, "If `.clang-format` already exists")
-    check_contains(errors, instructions, "If `.clang-tidy` already exists")
-    check_contains(errors, instructions, "If the script already exists")
+    # Both gates check all tracked files; clang-tidy is a push hook.
+    for template in (hooks, precommit):
+        check_contains(errors, template, "./scripts/clang-format-check.sh")
+        check_contains(errors, template, "./scripts/clang-tidy-check.sh")
+        check_contains(errors, template, "pre-push")
+        check_not_contains(errors, template, "clang-format --dry-run")
+    check_contains(errors, hooks, 'mkHookWithStages "clang-tidy-check"')
+    check_not_contains(errors, hooks, "pass_filenames = true")
+    check_not_contains(errors, precommit, "pass_filenames: true")
+    # Fail closed: pinned release, required configuration, no empty input.
+    for script in (format_script, tidy_script):
+        check_contains(errors, script, 'required_major="{{LLVM_MAJOR}}"')
+        check_contains(errors, script, "git ls-files -z -- '*.c' '*.cc' '*.cpp'")
+    check_contains(errors, format_script, "--dry-run --Werror --style=file")
+    check_contains(errors, format_script, "if [ ! -f .clang-format ]; then")
+    check_contains(errors, format_script, "no tracked C or C++ files to check.")
+    check_contains(errors, tidy_script, "--config-file=.clang-tidy --verify-config")
+    check_contains(errors, tidy_script, "--warnings-as-errors='*'")
+    check_contains(errors, tidy_script, "missing compilation database")
+    check_contains(errors, tidy_script, "source files are missing from $database")
+    check_not_contains(errors, tidy_script, "exec clang-tidy -p")
+    for template in ("clang-tidy.template", "clang-tidy-cpp.template"):
+        config = f"{skill}/assets/{template}"
+        check_contains(errors, config, "clang-diagnostic-*,")
+        check_contains(errors, config, "WarningsAsErrors: '*'")
+        check_contains(errors, config, "HeaderFilterRegex: '.*'")
+    check_contains(errors, base, "If `.clang-format` already exists")
+    check_contains(errors, base, "If `.clang-tidy` already exists")
+    check_contains(errors, base, "If the script already exists")
+
+
+def check_sql_lint_skill(errors: list[str]) -> None:
+    skill = "config/claudius/skills/setup-sql-lint"
+    hooks = f"{skill}/assets/hooks.nix.template"
+    precommit = f"{skill}/assets/pre-commit-hooks.yaml.template"
+    script = f"{skill}/assets/sqlfluff-check.py.template"
+    config = f"{skill}/assets/sqlfluff.template"
+
+    # The hook runs the fail-closed script on all tracked files, check-only.
+    for template in (hooks, precommit):
+        check_contains(errors, template, "./scripts/sqlfluff-check.py")
+        check_not_contains(errors, template, "sqlfluff lint")
+        check_not_contains(errors, template, "sqlfluff fix")
+    check_contains(errors, precommit, "pass_filenames: false")
+    check_contains(errors, config, "dialect = __DIALECT__")
+    check_contains(errors, config, "large_file_skip_fail = True")
+    check_not_contains(errors, config, "ignore =")
+    check_not_contains(errors, config, "warnings =")
+    # A skipped file, a downgraded finding, and an empty input set all fail.
+    check_contains(errors, script, '"--ignore",\n        "none",')
+    check_contains(errors, script, "--exclude-per-directory=.sqlfluffignore")
+    check_contains(errors, script, "no tracked SQL file to lint")
+    check_contains(errors, script, "sqlfluff skipped")
+    check_contains(errors, script, 'violation.get("warning")')
+    check_not_contains(errors, script, '"fix"')
 
 
 def check_just_lint_skill(errors: list[str]) -> None:
@@ -1850,11 +1959,15 @@ def check_added_toolchain_lint_skills(errors: list[str]) -> None:
             "is not a proof for arbitrary sizes",
             "TODO(user)",
             "tla-models.txt",
+            "`linter-policy-tlaplus.md`",
         ],
         "setup-tamarin-lint": [
             "--quit-on-warning",
             "symbolic model only",
             "exists-trace",
+            "`linter-policy-tamarin.md`",
+            "LC_ALL=C.UTF-8",
+            "refuses to start Tamarin in any mode without a time limit",
         ],
         "setup-kani": [
             "kani-harnesses.txt",
@@ -1874,7 +1987,6 @@ def check_added_toolchain_lint_skills(errors: list[str]) -> None:
         ],
         "setup-lean-lint": [
             "lake build --wfail",
-            "Lean.collectAxioms",
             "sorryAx",
             "## Protected Files",
         ],
@@ -1883,6 +1995,27 @@ def check_added_toolchain_lint_skills(errors: list[str]) -> None:
         instructions = f"{skills}/{name}/instructions.md"
         for needle in needles:
             check_contains_normalized(errors, instructions, needle)
+    # The TLA+ and Tamarin rules state the policy their skills implement, and
+    # what a pass does not show.
+    rule_expectations = {
+        "linter-policy-tlaplus.md": [
+            "/setup-tlaplus-lint",
+            "./scripts/tlaplus-check.sh model",
+            "It is a bounded check, not a proof",
+            "is not a result about an implementation",
+        ],
+        "linter-policy-tamarin.md": [
+            "/setup-tamarin-lint",
+            "./scripts/tamarin-check.sh prove",
+            "is a result about the symbolic model",
+            "It is not a result about an implementation",
+            "It does not show that the lemma states the intended security property",
+        ],
+    }
+    for name, needles in rule_expectations.items():
+        for needle in needles:
+            check_contains_normalized(errors, f"config/claudius/rules/{name}", needle)
+        check_not_contains(errors, f"config/claudius/rules/{name}", "tla-format")
     profile = f"{skills}/setup-quality-profile/instructions.md"
     for name in expectations:
         check_contains(errors, profile, f"/{name}")
@@ -1907,13 +2040,41 @@ def check_python_lint_placeholders(errors: list[str]) -> None:
     check_contains(errors, instructions, "If `[tool.mypy]` is missing")
     check_not_contains(errors, instructions, 'e.g. `"py312"`')
     check_not_contains(errors, instructions, 'e.g. `"3.12"`')
-    check_not_contains(errors, instructions, 'e.g. `"myapp"`')
-    template = (
-        "config/claudius/skills/setup-python-lint/assets/"
-        "pyproject.ruff.toml.template"
+    check_not_contains(errors, instructions, 'e.g. `"0.17.6"`')
+    check_contains_normalized(
+        errors,
+        instructions,
+        "Do NOT use the `pre-commit/mirrors-mypy` hook",
     )
+    assets = "config/claudius/skills/setup-python-lint/assets"
+    template = f"{assets}/pyproject.ruff.toml.template"
     check_not_contains(errors, template, "ANN101")
     check_not_contains(errors, template, "ANN102")
+    check_not_contains(errors, template, '"TCH"')
+    check_not_contains(errors, template, "__PACKAGE_NAME__")
+    check_not_contains(errors, template, "ignore_missing_imports")
+    check_contains(errors, template, 'required-version = "==__RUFF_VERSION__"')
+    check_contains(errors, template, "warn_unused_configs = true")
+    script = f"{assets}/python-lint-check.sh.template"
+    for needle in [
+        "uv run --locked",
+        "poetry check --lock",
+        "ruff check --show-files",
+        "ruff check --no-fix",
+        "ruff format --check",
+        "'^warning: '",
+        "Unrecognized option|unused section",
+    ]:
+        check_contains(errors, script, needle)
+    for hooks in ["hooks.nix.template", "pre-commit-hooks.yaml.template"]:
+        for gate in ["ruff-check", "ruff-format-check", "mypy-check"]:
+            check_contains(
+                errors,
+                f"{assets}/{hooks}",
+                f"./scripts/python-lint-check.sh {gate}",
+            )
+        check_not_contains(errors, f"{assets}/{hooks}", "ruff-pre-commit")
+        check_not_contains(errors, f"{assets}/{hooks}", "mirrors-mypy")
 
 
 def check_existing_file_merge_policy_details(errors: list[str]) -> None:
@@ -1933,6 +2094,32 @@ def check_existing_file_merge_policy_details(errors: list[str]) -> None:
         "config/claudius/skills/setup-haskell-lint/instructions.md": [
             "If the script already exists",
             "Merge missing strict-check behavior",
+            "`program-options`, not `package *`",
+            "`-Werror -fforce-recomp`",
+            "| `ormolu-check` | `./scripts/haskell-format-check.sh` |",
+        ],
+        (
+            "config/claudius/skills/setup-haskell-lint/assets/"
+            "haskell-strict-check.sh.template"
+        ): [
+            "cabal build all --enable-tests --enable-benchmarks",
+            "--builddir=dist-newstyle/strict-check",
+            "stack --work-dir .stack-work-strict build",
+            "--test --no-run-tests --bench --no-run-benchmarks",
+            "--ghc-options=-Werror --ghc-options=-fforce-recomp",
+            "require_warning_set cabal.project",
+            "require_warning_set stack.yaml",
+        ],
+        (
+            "config/claudius/skills/setup-haskell-lint/assets/"
+            "haskell-format-check.sh.template"
+        ): [
+            'ormolu --mode check "${files[@]}"',
+            "no Haskell source files found",
+        ],
+        "config/claudius/skills/setup-haskell-lint/assets/cabal.project.template": [
+            "program-options",
+            "-Wall",
         ],
         "config/claudius/skills/setup-lean-lint/instructions.md": [
             "If the script already exists",
@@ -2018,6 +2205,7 @@ def main() -> int:
     check_nix_flake_skill(errors)
     check_replaced_nix_flake_skills(errors)
     check_c_lint_skill(errors)
+    check_sql_lint_skill(errors)
     check_just_skill(errors)
     check_replaced_just_skills(errors)
     check_just_lint_skill(errors)

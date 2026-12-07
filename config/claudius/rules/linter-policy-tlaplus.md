@@ -1,388 +1,176 @@
 ## Linter and Formatter Configuration Policy - TLA+
 
+> This document extends `linter-policy-common.md`. To apply it to a repository, run the
+> `/setup-tlaplus-lint` skill; this file states what is required and why.
+
+TLA+ has no linter or formatter in the usual sense. The quality gates for a specification
+are the parser and semantic analyser (SANY) and the model checker (TLC).
+
 ### Required Tools
 
-1. **TLA+ Toolbox** (REQUIRED - IDE)
-   - Official IDE with integrated model checker
-   - Download: https://lamport.azurewebsites.net/tla/toolbox.html
-   - Includes TLC model checker and PlusCal translator
+1. **SANY** (REQUIRED - Parser and Semantic Analyser)
+   - Part of the TLA+ tools (`tla2tools.jar`)
+   - Run: `tlasany Spec.tla`, or `java -cp tla2tools.jar tla2sany.SANY Spec.tla`
+   - SANY can exit with status 0 after reporting semantic errors. A gate MUST read its
+     output, not only its exit status.
 
-2. **tla-format** (RECOMMENDED - Formatter)
-   - Community formatter for TLA+ specifications
-   - Install: `cargo install tla-format`
-   - Run: `tla-format *.tla`
-   - Note: Still in development, may have limitations
+2. **TLC** (REQUIRED - Model Checker)
+   - Part of the same jar; explores the reachable states of one finite model
+   - Run: `tlc -config Model.cfg Spec.tla`, or
+     `java -cp tla2tools.jar tlc2.TLC -config Model.cfg Spec.tla`
+   - Exits non-zero when an invariant or property is violated. A run that exits 0 is
+     complete only when the output contains
+     `Model checking completed. No error has been found.`; simulation mode (`-simulate`)
+     exits 0 without it.
 
-3. **TLC** (REQUIRED - Model Checker)
-   - Validates specifications against properties
-   - Integrated in TLA+ Toolbox
-   - CLI: `java -jar tla2tools.jar -config Model.cfg Spec.tla`
+3. **PlusCal translator** (`pcal`, developer only)
+   - Rewrites the `.tla` file that contains the algorithm. It MUST NOT run in a hook or in
+     CI. Commit the translation together with the algorithm.
 
-4. **TLAPS** (OPTIONAL - Proof System)
-   - For mathematical proofs of correctness
-   - Install separately for advanced verification
+4. **Apalache** (OPTIONAL - Second Checker) - see "When Apalache Is Appropriate".
 
-### Project Structure
+5. **TLAPS** (OPTIONAL - Proof System) - outside this policy.
 
+No formatter is required. Do NOT hook a tool that rewrites `.tla` files.
+
+### Version Pinning
+
+- Take the TLA+ tools from the dev shell (in nixpkgs the `tlaplus` package provides
+  `tlasany`, `tlc` and `pcal`), or from one `tla2tools.jar` release whose location and
+  checksum are committed. Never fetch an unpinned "latest" jar in CI.
+- Upgrade the tools as a deliberate change and re-run every gate afterwards. The gates
+  read tool output, and the output is version-specific.
+
+### Required Gates
+
+| Gate | Command | Where |
+| --- | --- | --- |
+| Parse and semantic check of every `.tla` file | `./scripts/tlaplus-check.sh parse` | pre-commit hook, CI |
+| Model checking of every registered model | `./scripts/tlaplus-check.sh model` | CI or manual; never a hook |
+
+Both gates fail closed:
+
+1. **Nothing to check is a failure.** No `.tla` file, a missing or empty model manifest,
+   and a missing tool all fail.
+2. **A zero exit status is not a pass by itself.** The parse gate fails when SANY reports
+   errors or does not report semantic processing of the module. The model gate fails when
+   TLC does not print its completion line.
+3. **A timeout is a failure with an unknown result.** TLC runs under a time limit
+   (`TLAPLUS_TLC_TIMEOUT_SECONDS`). Do NOT raise the limit silently to get a run green.
+4. **Model checking is not a hook.** It can take minutes or hours. The hook runs the parse
+   gate only.
+
+### Model Manifest and Assumptions Records
+
+- `tla-models.txt` in the repository root lists every gated model, one
+  `<spec.tla> <model.cfg>` pair per line. A model that is not listed is not checked.
+- Each listed `<model.cfg>` has a record `<model.cfg>.assumptions.md` next to it. The
+  record states, in the user's words:
+  - the finite bounds: values assigned to `CONSTANTS`, queue and counter sizes, and every
+    exploration restriction (`CONSTRAINT`, `ACTION_CONSTRAINT`, `SYMMETRY`, `VIEW`,
+    overridden `INIT` or `NEXT`, disabled deadlock checking)
+  - the fairness assumptions in the checked specification and why they hold for the
+    modelled system
+  - which safety properties (`INVARIANTS`) and liveness properties (`PROPERTIES`) the model
+    covers, and which it intentionally does not
+- The model gate fails while a record is missing or still contains `TODO(user)`. An agent
+  MUST NOT fill a record in from the `.cfg` or the specification; the bounds and their
+  justification are the author's statement.
+
+### What a Pass Does and Does Not Show
+
+- A passing parse gate shows that the modules are syntactically and semantically well
+  formed. It shows nothing about behaviour.
+- A completed TLC run shows that no listed invariant or property is violated in the
+  reachable states of that one finite model. It is a bounded check, not a proof: it says
+  nothing about larger constants, about states that a `CONSTRAINT` cut off, or about
+  behaviours that `SYMMETRY` or `VIEW` merged incorrectly.
+- Safety and liveness are separate obligations. A model with only `INVARIANTS` says nothing
+  about progress, and a liveness result holds only under the fairness conditions written in
+  the specification.
+- A result about the specification is not a result about an implementation. Whether the
+  code refines the specification is a separate argument.
+- A property that passes may be weaker than intended. Whether the invariants and
+  properties state the right requirements is decided by review, not by TLC.
+- Report results as "checked for the recorded bounds", never as "verified" or "proven".
+
+### Changes That Are Not Fixes
+
+When a gate fails, fix the specification or report the failure. Do NOT make it pass by:
+
+- removing an invariant or property from a `.cfg`, or weakening its definition
+- shrinking `CONSTANTS`, or adding a `CONSTRAINT`, `SYMMETRY` or `VIEW`
+- adding or strengthening a fairness condition
+- disabling deadlock checking
+- removing a model from `tla-models.txt`, editing an assumptions record to match, or
+  weakening the gate script
+
+Each of these changes what was checked. It is a decision for the specification's author
+and MUST be reflected in the assumptions record.
+
+### Specification Conventions
+
+1. One module per file, with the file named after the module. SANY rejects a mismatch.
+2. Define a type invariant (conventionally `TypeOK`) and list it under `INVARIANTS` in
+   every model.
+3. Keep safety properties (state predicates checked as `INVARIANTS`) and liveness
+   properties (temporal formulas checked as `PROPERTIES`) in separately named definitions.
+4. Write fairness explicitly in the specification formula (`WF_vars(...)`, `SF_vars(...)`).
+   A liveness property checked without fairness usually fails by stuttering; one checked
+   with unjustified fairness passes for the wrong reason.
+5. State assumptions about constants with `ASSUME`. TLC checks them for each model.
+6. Use a separate model-checking module (`<Name>MC.tla`) for definitions that exist only to
+   make a model finite, so that the specification itself stays unbounded.
+7. Comment every operator that carries a design decision. Explain why, not what.
+
+Minimal specification and model that pass both gates:
+
+```tla
+---- MODULE Counter ----
+EXTENDS Naturals
+VARIABLE x
+Init == x = 0
+Next == x' = (x + 1) % 3
+Spec == Init /\ [][Next]_x /\ WF_x(Next)
+TypeOK == x \in 0..2
+Live == []<>(x = 2)
+====
 ```
-tla-project/
-├── Specification.tla       # Main specification
-├── Specification.cfg       # TLC model configuration
-├── SpecificationMC.tla    # Model checking instance (if needed)
-├── Invariants.tla         # Reusable invariants module
-├── Properties.tla         # Temporal properties module
-├── TypeInvariants.tla     # Type checking predicates
-├── Tests/                 # Test scenarios
-│   ├── TestScenario1.cfg
-│   └── TestScenario2.cfg
-└── README.md              # Specification documentation
-```
-
-### TLA+ Style Guidelines
-
-1. **Module Structure**:
-   ```tla
-   ----------------------------- MODULE SpecName -----------------------------
-   (**************************************************************************)
-   (* Purpose: Brief description of what this specification models           *)
-   (* Author: Your Name                                                      *)
-   (* Date: 2024-01-01                                                      *)
-   (**************************************************************************)
-   
-   EXTENDS Integers, Sequences, FiniteSets, TLC
-   
-   ---- Module Parameters ----
-   CONSTANTS 
-       Nodes,          \* Set of nodes in the system
-       Values,         \* Set of possible values
-       MaxRetries      \* Maximum retry attempts
-   
-   ASSUME
-       /\ Cardinality(Nodes) > 0
-       /\ Cardinality(Values) > 0
-       /\ MaxRetries \in Nat
-       /\ MaxRetries > 0
-   
-   ---- State Variables ----
-   VARIABLES
-       state,          \* Current state of each node
-       messages,       \* Messages in transit
-       history         \* Event history for debugging
-   
-   vars == <<state, messages, history>>
-   
-   ---- Type Invariant ----
-   TypeOK ==
-       /\ state \in [Nodes -> States]
-       /\ messages \subseteq Messages
-       /\ history \in Seq(Events)
-   ```
-
-2. **Naming Conventions**:
-   ```tla
-   \* Constants: UpperCamelCase
-   CONSTANT MaxValue, TimeoutDuration
-   
-   \* Variables: lowerCamelCase
-   VARIABLE currentState, messageQueue
-   
-   \* Operators: UpperCamelCase for main logic
-   Init == ...
-   Next == ...
-   
-   \* Helper operators: lowerCamelCase
-   isValid(msg) == ...
-   canProgress(node) == ...
-   
-   \* Sets and predicates: descriptive names
-   ValidMessages == ...
-   SafetyInvariant == ...
-   ```
-
-3. **Documentation Standards**:
-   ```tla
-   (***************************************************************************
-    This operator models the state transition when a node receives a message.
-    
-    Parameters:
-      - n: The node receiving the message
-      - m: The message being processed
-      
-    Preconditions:
-      - The message must be addressed to node n
-      - The node must be in a state that can handle this message type
-      
-    Effects:
-      - Updates the node's state
-      - May generate response messages
-      - Records the event in history
-    ***************************************************************************)
-   ProcessMessage(n, m) ==
-       /\ m.dest = n
-       /\ state[n].status = "ready"
-       /\ state' = [state EXCEPT ![n] = ...]
-       /\ messages' = messages \ {m} \union ResponseMessages(n, m)
-       /\ history' = Append(history, [type |-> "process", node |-> n, msg |-> m])
-   ```
-
-### Specification Best Practices
-
-1. **Separate Concerns**:
-   ```tla
-   ---- Safety Properties ----
-   NoDoubleDelivery ==
-       \A m \in DeliveredMessages :
-           Cardinality({e \in history : e.type = "deliver" /\ e.msg = m}) <= 1
-   
-   Consistency ==
-       \A n1, n2 \in Nodes :
-           Agreed(n1) /\ Agreed(n2) => state[n1].value = state[n2].value
-   
-   ---- Liveness Properties ----
-   EventuallyDelivered ==
-       \A m \in SentMessages :
-           <>[](m \in DeliveredMessages)
-   
-   Progress ==
-       \A n \in Nodes :
-           [](state[n].status = "waiting" => <>(state[n].status = "done"))
-   ```
-
-2. **Type Safety**:
-   ```tla
-   ---- Type Definitions ----
-   States == [
-       status: {"init", "ready", "processing", "done", "failed"},
-       value: Values \union {Null},
-       timestamp: Nat
-   ]
-   
-   Messages == [
-       type: {"request", "response", "heartbeat"},
-       src: Nodes,
-       dest: Nodes,
-       payload: Values,
-       id: Nat
-   ]
-   
-   ---- Type Checking ----
-   MessageTypeOK(m) ==
-       /\ m.type \in {"request", "response", "heartbeat"}
-       /\ m.src \in Nodes
-       /\ m.dest \in Nodes
-       /\ m.src # m.dest
-       /\ m.payload \in Values
-       /\ m.id \in 1..MaxMessageId
-   ```
-
-3. **State Space Management**:
-   ```tla
-   ---- Symmetry and State Reduction ----
-   Symmetry == Permutations(Nodes)
-   
-   ---- View for State Deduplication ----
-   View == <<
-       [n \in Nodes |-> state[n].status],
-       Cardinality(messages),
-       Len(history)
-   >>
-   
-   ---- State Constraints ----
-   StateConstraint ==
-       /\ Len(history) <= MaxHistoryLength
-       /\ Cardinality(messages) <= MaxMessages
-       /\ \A n \in Nodes : state[n].timestamp <= MaxTimestamp
-   ```
-
-### Model Configuration (.cfg files)
 
 ```cfg
 SPECIFICATION Spec
-CONSTANTS
-    Nodes = {n1, n2, n3}
-    Values = {v1, v2}
-    MaxRetries = 3
-    Null = Null
-    
-INVARIANTS
-    TypeOK
-    NoDoubleDelivery
-    Consistency
-    
-PROPERTIES
-    EventuallyDelivered
-    Progress
-    
-SYMMETRY
-    Symmetry
-    
-CONSTRAINT
-    StateConstraint
-    
-VIEW
-    View
-    
-\* Check specific scenarios
-INIT
-    InitWithFailure
-    
-\* Limit state space for initial testing
-CHECK_DEADLOCK
-    FALSE
+INVARIANTS TypeOK
+PROPERTIES Live
 ```
 
-### PlusCal Usage (When Appropriate)
+### When Apalache Is Appropriate
 
-```tla
---algorithm DistributedConsensus {
-    variables
-        state = [n \in Nodes |-> "init"],
-        messages = {},
-        decided = [n \in Nodes |-> FALSE];
-        
-    define {
-        AllDecided == \A n \in Nodes : decided[n]
-        Agreement == \A n1, n2 \in Nodes : 
-            decided[n1] /\ decided[n2] => state[n1] = state[n2]
-    }
-    
-    macro send(msg) {
-        messages := messages \union {msg}
-    }
-    
-    macro receive(msg) {
-        messages := messages \ {msg}
-    }
-    
-    process (node \in Nodes)
-    variable proposal = CHOOSE v \in Values : TRUE;
-    {
-        Propose:
-            send([type |-> "propose", src |-> self, value |-> proposal]);
-            
-        Collect:
-            while (~decided[self]) {
-                with (msg \in {m \in messages : m.dest = self}) {
-                    receive(msg);
-                    \* Process message logic
-                }
-            }
-    }
-}
-```
+Apalache is a symbolic, bounded model checker for TLA+. It does not replace TLC in this
+policy. Consider it as a second checker when:
 
-### Testing Strategies
+- TLC cannot enumerate the state space of the smallest meaningful model, typically
+  because of large integer ranges or large sets, and
+- the specification is, or can be, annotated with Apalache's type annotations
+  (`apalache-mc typecheck` fails on an unannotated specification), and
+- a result bounded by execution length is useful: `apalache-mc check --length=<n>` reports
+  no error only for executions of up to `<n>` steps.
 
-1. **Small Model Testing**:
-   ```cfg
-   \* Start with minimal configuration
-   CONSTANTS
-       Nodes = {n1, n2}
-       Values = {v1}
-       MaxRetries = 1
-   ```
+If a project adopts it, the `--length` bound and the checked invariants belong in the
+model's assumptions record, the tool version is pinned like the TLA+ tools, its output
+directory (`_apalache-out/`) is ignored by git, and its results are reported with the
+same wording as TLC's. Liveness checking stays with TLC unless the project has confirmed
+what its Apalache version supports. `/setup-tlaplus-lint` does not set Apalache up.
 
-2. **Incremental Complexity**:
-   ```cfg
-   \* Gradually increase complexity
-   CONSTANTS
-       Nodes = {n1, n2, n3, n4}
-       Values = {v1, v2, v3}
-       MaxRetries = 5
-   ```
+### CI/CD Integration
 
-3. **Error Injection**:
-   ```tla
-   \* Model failures explicitly
-   NodeFailure(n) ==
-       /\ state[n].status # "failed"
-       /\ state' = [state EXCEPT ![n].status = "failed"]
-       /\ messages' = messages \ {m \in messages : m.src = n}
-       /\ UNCHANGED history
-   ```
-
-### Common Patterns
-
-1. **Request-Response Pattern**:
-   ```tla
-   SendRequest(client, server, value) ==
-       /\ messages' = messages \union {[
-              type |-> "request",
-              src |-> client,
-              dest |-> server,
-              payload |-> value,
-              id |-> NextId()
-          ]}
-       /\ UNCHANGED <<state, history>>
-       
-   HandleResponse(client, response) ==
-       /\ response.dest = client
-       /\ response.type = "response"
-       /\ state' = [state EXCEPT ![client] = ProcessResponse(response)]
-       /\ messages' = messages \ {response}
-       /\ RecordEvent("response_received", client, response)
-   ```
-
-2. **Leader Election Pattern**:
-   ```tla
-   BecomeCandidate(n) ==
-       /\ state[n].role = "follower"
-       /\ state' = [state EXCEPT 
-              ![n].role = "candidate",
-              ![n].term = state[n].term + 1]
-       /\ SendVoteRequests(n)
-       
-   ElectLeader(n) ==
-       /\ state[n].role = "candidate"
-       /\ HasMajority(n)
-       /\ state' = [state EXCEPT ![n].role = "leader"]
-       /\ AnnounceLeadership(n)
-   ```
-
-### Verification Checklist
-
-- [ ] Type invariants defined and checked
-- [ ] Safety properties explicitly stated
-- [ ] Liveness properties under fairness assumptions
-- [ ] State constraints to bound model checking
-- [ ] Symmetry reduction where applicable
-- [ ] Documentation for all major operators
-- [ ] Test configurations for different scenarios
-- [ ] Error states and recovery modeled
-- [ ] Fairness constraints specified
+- CI runs `./scripts/tlaplus-check.sh parse` and `./scripts/tlaplus-check.sh model` as
+  separate steps, using the same tools version as the dev shell.
+- The model step's own timeout MUST be longer than `TLAPLUS_TLC_TIMEOUT_SECONDS`, so that
+  the script, not the runner, reports the timeout.
+- Without CI, the model gate runs only when someone invokes it. Do NOT move it into a
+  commit hook to compensate.
 
 ### Editor Integration
 
-**VSCode**:
-- Install "TLA+" extension by alygin
-- Provides syntax highlighting and basic checking
-- Integrates with TLA+ Toolbox
-
-**Configuration**:
-```json
-{
-  "tlaplus.tlc.modelChecker.options": ["-deadlock", "-coverage", "1"],
-  "tlaplus.pluscal.options": ["-nocfg"],
-  "[tlaplus]": {
-    "editor.tabSize": 4,
-    "editor.insertSpaces": true
-  }
-}
-```
-
-### Learning Path
-
-1. Start with simple specifications (mutual exclusion, producer-consumer)
-2. Use PlusCal for algorithm-style thinking initially
-3. Transition to pure TLA+ for more complex temporal properties
-4. Master refinement mappings for implementation verification
-5. Learn TLAPS for critical correctness proofs
-
-### Common Pitfalls to Avoid
-
-- Over-specifying implementation details
-- Unbounded state spaces without constraints
-- Missing fairness assumptions for liveness
-- Incorrect initial state specifications
-- Forgetting to check type invariants
-- Not using symmetry reduction for identical processes
+The TLA+ Toolbox and the TLA+ extension for VS Code are editor conveniences. No gate
+depends on either, and a result obtained only in an editor does not count as a gate run.
