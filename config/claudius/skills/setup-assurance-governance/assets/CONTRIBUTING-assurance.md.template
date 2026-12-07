@@ -12,6 +12,24 @@
 - Record design decisions in `docs/adr/` and tracked properties in
   `docs/invariants.md`. An ADR or a register row is not an approval and is
   not evidence that a property holds.
+- Claims live in `docs/claims/` and human decisions in `docs/decisions/`.
+  Name the Claims a change touches (`CLM-NNN`) in the pull request. Only the
+  holder of the relevant authority changes a Claim status or records a
+  decision.
+- The files listed in `docs/assurance/protected-inputs.sha256`, the files
+  under the directories it declares protected, the manifest itself, and its
+  check script change only in a separate pull request that names the human
+  decision it needs. Never regenerate the manifest to make a failing check
+  pass; restore the approved file or propose the change for review.
+- When a change adds or alters a path by which the verified core's decisions
+  reach the outside world, or by which outside input reaches it, update
+  `docs/assurance/effect-boundaries.md` and report the affected Claims for
+  reassessment. Keep `docs/assurance/assumptions.md` in step when a
+  connection between specification, model, proof, build, and deployment
+  changes.
+- Keep negative controls (`docs/assurance/negative-controls.txt`) for each
+  acceptance checker. A checker that accepts a known-bad input blocks the
+  change.
 - Describe a property as verified only within the scope, assumptions, and
   exclusions of the evidence that exists for the version described.
 - Request an exception to an unmet assurance requirement through the

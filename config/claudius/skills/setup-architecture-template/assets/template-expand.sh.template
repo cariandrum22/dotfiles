@@ -1,0 +1,356 @@
+#!/usr/bin/env bash
+# Expands an approved template directory into a destination, byte for byte.
+#
+# 1. Verifies every source file against a SHA-256 manifest. A mismatch, a
+#    missing file, or a source file that the manifest does not list stops
+#    the run before anything is copied.
+# 2. Copies the listed files without transformation and never overwrites an
+#    existing path in the destination.
+# 3. Verifies the copies against the same manifest and prints their
+#    identities as candidate lines for a protected-input manifest.
+#
+# Usage:
+#   template-expand.sh --source DIR --manifest FILE --dest DIR [--prefix PATH]
+#   template-expand.sh --source DIR --manifest FILE --verify-only [--prefix PATH]
+#
+# Manifest lines are `<64 lowercase hex>  <path>`, as written by sha256sum or
+# `shasum -a 256`. With --prefix, only entries under PATH/ are used and PATH/
+# is removed from them; other entries are ignored and counted.
+set -euo pipefail
+export LC_ALL=C
+
+source_dir=""
+manifest=""
+dest=""
+prefix=""
+verify_only=0
+
+fail() {
+  echo "template-expand: FAIL: $*" >&2
+}
+
+abort() {
+  fail "$*"
+  echo "template-expand: nothing was copied." >&2
+  exit 1
+}
+
+need_value() {
+  if [ "$2" -lt 2 ]; then
+    abort "$1 needs a value."
+  fi
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+  --source)
+    need_value "$1" "$#"
+    source_dir="$2"
+    shift 2
+    ;;
+  --manifest)
+    need_value "$1" "$#"
+    manifest="$2"
+    shift 2
+    ;;
+  --dest)
+    need_value "$1" "$#"
+    dest="$2"
+    shift 2
+    ;;
+  --prefix)
+    need_value "$1" "$#"
+    prefix="${2%/}"
+    shift 2
+    ;;
+  --verify-only)
+    verify_only=1
+    shift
+    ;;
+  *)
+    abort "unknown argument: $1"
+    ;;
+  esac
+done
+
+if [ -z "$source_dir" ] || [ -z "$manifest" ]; then
+  abort "--source and --manifest are required."
+fi
+while [ "${#source_dir}" -gt 1 ] && [ "${source_dir%/}" != "$source_dir" ]; do
+  source_dir="${source_dir%/}"
+done
+while [ "${#dest}" -gt 1 ] && [ "${dest%/}" != "$dest" ]; do
+  dest="${dest%/}"
+done
+if [ "$verify_only" -eq 0 ] && [ -z "$dest" ]; then
+  abort "--dest is required unless --verify-only is given."
+fi
+if [ -L "$source_dir" ] || [ ! -d "$source_dir" ]; then
+  abort "source $source_dir is not a directory."
+fi
+if [ ! -f "$manifest" ]; then
+  abort "manifest $manifest not found."
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+  hash_tool="sha256sum"
+elif command -v shasum >/dev/null 2>&1; then
+  hash_tool="shasum"
+else
+  abort "neither sha256sum nor shasum found on PATH."
+fi
+
+# Prints the SHA-256 of file $1, read through stdin.
+digest_of() {
+  local out
+  if [ "$hash_tool" = "sha256sum" ]; then
+    out="$(sha256sum <"$1")" || return 1
+  else
+    out="$(shasum -a 256 <"$1")" || return 1
+  fi
+  printf '%s\n' "${out%% *}"
+}
+
+# Succeeds when $1 is a plain relative path that stays inside its root.
+is_canonical_relative() {
+  case "$1" in
+  "" | /* | ./* | */ | *//* | *\\*) return 1 ;;
+  . | .. | ../* | */.. | */../* | */. | */./*) return 1 ;;
+  esac
+  return 0
+}
+
+newline='
+'
+entry='^([0-9a-f]{64}) [ *](.+)$'
+paths=()
+digests=()
+listed="$newline"
+ignored=0
+errors=0
+line_no=0
+
+while IFS= read -r line || [ -n "$line" ]; do
+  line_no=$((line_no + 1))
+  case "$line" in
+  *$'\r'*)
+    fail "$manifest:$line_no: carriage return in line; use LF line endings."
+    errors=$((errors + 1))
+    continue
+    ;;
+  "" | "#"*) continue ;;
+  "\\"*)
+    fail "$manifest:$line_no: escaped file name; names with a backslash or newline are not supported."
+    errors=$((errors + 1))
+    continue
+    ;;
+  esac
+  if ! [[ $line =~ $entry ]]; then
+    fail "$manifest:$line_no: malformed line; expected '<64 lowercase hex>  <path>'."
+    errors=$((errors + 1))
+    continue
+  fi
+  want="${BASH_REMATCH[1]}"
+  path="${BASH_REMATCH[2]}"
+  if [ -n "$prefix" ]; then
+    case "$path" in
+    "$prefix"/*) path="${path#"$prefix"/}" ;;
+    *)
+      ignored=$((ignored + 1))
+      continue
+      ;;
+    esac
+  fi
+  if ! is_canonical_relative "$path"; then
+    fail "$manifest:$line_no: path is absolute, leaves the template, or is not canonical: $path"
+    errors=$((errors + 1))
+    continue
+  fi
+  case "$listed" in
+  *"$newline$path$newline"*)
+    fail "$manifest:$line_no: $path is listed more than once."
+    errors=$((errors + 1))
+    continue
+    ;;
+  esac
+  listed="$listed$path$newline"
+  paths+=("$path")
+  digests+=("$want")
+done <"$manifest"
+
+if [ "$errors" -gt 0 ]; then
+  abort "$errors manifest error(s); no file was verified."
+fi
+if [ "${#paths[@]}" -eq 0 ]; then
+  abort "the manifest selects no entries (ignored $ignored outside the prefix); nothing was checked."
+fi
+
+# Step 1: verify the source tree against the manifest.
+listing="$(mktemp)"
+trap 'rm -f "$listing"' EXIT
+if ! (cd "$source_dir" && find . -path ./.git -prune -o ! -type d -print0) >"$listing"; then
+  abort "cannot list every file under $source_dir."
+fi
+while IFS= read -r -d '' found; do
+  rel="${found#./}"
+  case "$rel" in
+  *"$newline"*)
+    fail "source file name contains a newline: $rel"
+    errors=$((errors + 1))
+    continue
+    ;;
+  esac
+  if [ -L "$source_dir/$rel" ] || [ ! -f "$source_dir/$rel" ]; then
+    fail "$rel is not a regular file (symbolic link or special file)."
+    errors=$((errors + 1))
+    continue
+  fi
+  case "$listed" in
+  *"$newline$rel$newline"*) ;;
+  *)
+    fail "$rel is in the source but not in the manifest."
+    errors=$((errors + 1))
+    ;;
+  esac
+done <"$listing"
+
+if [ -e "$source_dir/.git" ]; then
+  echo "template-expand: note: $source_dir/.git is not part of the template and was skipped."
+fi
+
+i=0
+while [ "$i" -lt "${#paths[@]}" ]; do
+  path="${paths[$i]}"
+  src="$source_dir/$path"
+  if [ -L "$src" ] || [ ! -f "$src" ]; then
+    fail "$path is listed in the manifest and is missing from the source."
+    errors=$((errors + 1))
+  elif ! got="$(digest_of "$src")"; then
+    fail "cannot hash $src."
+    errors=$((errors + 1))
+  elif [ "$got" != "${digests[$i]}" ]; then
+    fail "$path does not match the manifest (recorded ${digests[$i]}, found $got)."
+    errors=$((errors + 1))
+  fi
+  i=$((i + 1))
+done
+
+if [ "$errors" -gt 0 ]; then
+  abort "$errors source verification failure(s)."
+fi
+echo "template-expand: verified ${#paths[@]} source file(s) against $manifest ($ignored entries outside the prefix ignored)."
+if [ "$verify_only" -eq 1 ]; then
+  exit 0
+fi
+
+# Step 2: refuse before copying if any destination path or ancestor is taken.
+if [ -L "$dest" ] || [ ! -d "$dest" ]; then
+  abort "destination $dest is not an existing directory."
+fi
+
+# Prints the first missing ancestor directory of $1 under $dest, if any.
+first_missing_dir() {
+  local rest="$1" at="$dest" part
+  while :; do
+    case "$rest" in
+    */*) part="${rest%%/*}" rest="${rest#*/}" ;;
+    *) return 0 ;;
+    esac
+    at="$at/$part"
+    if [ ! -e "$at" ] && [ ! -L "$at" ]; then
+      printf '%s\n' "$at"
+      return 0
+    fi
+  done
+}
+
+# Succeeds when every existing ancestor of $1 under $dest is a real directory.
+ancestors_ok() {
+  local rest="$1" at="$dest" part
+  while :; do
+    case "$rest" in
+    */*) part="${rest%%/*}" rest="${rest#*/}" ;;
+    *) return 0 ;;
+    esac
+    at="$at/$part"
+    if [ -L "$at" ]; then
+      return 1
+    fi
+    if [ -e "$at" ] && [ ! -d "$at" ]; then
+      return 1
+    fi
+  done
+}
+
+for path in "${paths[@]}"; do
+  if [ -e "$dest/$path" ] || [ -L "$dest/$path" ]; then
+    fail "$dest/$path already exists; it is never overwritten."
+    errors=$((errors + 1))
+  elif ! ancestors_ok "$path"; then
+    fail "a parent of $dest/$path is a symbolic link or not a directory."
+    errors=$((errors + 1))
+  fi
+done
+if [ "$errors" -gt 0 ]; then
+  abort "$errors destination conflict(s)."
+fi
+
+# Step 3: copy. On any failure, remove what this run created.
+created=()
+created_dirs=()
+rollback() {
+  local f d
+  for f in ${created[@]+"${created[@]}"}; do
+    rm -f -- "$f"
+  done
+  for d in ${created_dirs[@]+"${created_dirs[@]}"}; do
+    if [ -d "$d" ]; then
+      find "$d" -depth -type d -empty -exec rmdir {} \;
+    fi
+  done
+}
+
+for path in "${paths[@]}"; do
+  src="$source_dir/$path"
+  dst="$dest/$path"
+  top="$(first_missing_dir "$path")"
+  if [ -n "$top" ]; then
+    created_dirs+=("$top")
+  fi
+  case "$path" in
+  */*) parent="$dest/${path%/*}" ;;
+  *) parent="$dest" ;;
+  esac
+  if ! mkdir -p "$parent" || ! (set -C && cat -- "$src" >"$dst"); then
+    rollback
+    abort "copying $path failed; files created by this run were removed."
+  fi
+  created+=("$dst")
+  if [ -x "$src" ]; then
+    chmod +x "$dst"
+  fi
+done
+
+# Step 4: verify the copies.
+i=0
+while [ "$i" -lt "${#paths[@]}" ]; do
+  path="${paths[$i]}"
+  if ! got="$(digest_of "$dest/$path")" || [ "$got" != "${digests[$i]}" ]; then
+    fail "$dest/$path does not match the manifest after copying."
+    errors=$((errors + 1))
+  fi
+  i=$((i + 1))
+done
+if [ "$errors" -gt 0 ]; then
+  rollback
+  abort "$errors copied file(s) failed verification; files created by this run were removed."
+fi
+
+echo "template-expand: copied and verified ${#paths[@]} file(s) into $dest."
+echo "# Candidate protected-input identities, relative to $dest."
+echo "# Proposal only: review before adding to a protected-input manifest."
+i=0
+while [ "$i" -lt "${#paths[@]}" ]; do
+  printf '%s  %s\n' "${digests[$i]}" "${paths[$i]}"
+  i=$((i + 1))
+done

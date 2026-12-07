@@ -1943,6 +1943,353 @@ def check_assurance_governance_skills(errors: list[str]) -> None:
     )
 
 
+def check_assurance_evidence_components(errors: list[str]) -> None:
+    setup = "config/claudius/skills/setup-assurance-governance"
+    assets = f"{setup}/assets"
+    refs = f"{setup}/references"
+    components = [
+        "protected-inputs",
+        "effect-boundaries",
+        "assumptions",
+        "spec-examples",
+        "negative-controls",
+    ]
+    normalized = {
+        f"{setup}/instructions.md": [
+            "`base` (always)",
+            "It creates no Claim",
+            "stays `TODO(user)`",
+            "/claim",
+            "/decision-record",
+            "Never add entries to `docs/assurance/protected-inputs.sha256`",
+            "never regenerate it to make a failing check pass",
+            *(f"`{name}`" for name in components),
+            *(f"references/{name}.md" for name in components),
+        ],
+        f"{refs}/protected-inputs.md": [
+            "The skill never adds an entry to the manifest",
+            "candidate list",
+            "A check cannot vouch for itself",
+            "What a pass shows and does not show",
+            "Never regenerate the manifest",
+            "protection against them is procedural",
+        ],
+        f"{refs}/spec-examples.md": ["no rejected example, or no boundary example"],
+        f"{refs}/assumptions.md": ["connections with no classification"],
+        f"{refs}/effect-boundaries.md": ["Never mark a row `reviewed`"],
+        f"{refs}/negative-controls.md": ["Do not delete the control"],
+    }
+    exact = {
+        f"{setup}/skill.yaml": [f"[components={','.join(components)}]"],
+        f"{assets}/protected-inputs/protected-inputs-check.sh.template": [
+            "sha256sum",
+            "shasum -a 256",
+            "nothing was verified.",
+            '"#@protected-dir "*)',
+            "lists no files, so no identity was checked",
+            "is listed in the manifest and is missing",
+            "and is not in the manifest",
+            "malformed line",
+            "leaves the repository",
+            "resolves outside the repository",
+            "--expect-manifest-sha256",
+            "cannot record its own digest",
+        ],
+        f"{assets}/protected-inputs/ci-steps.yml.template": [
+            "vars.PROTECTED_INPUTS_CHECK_SHA256",
+            "vars.PROTECTED_INPUTS_MANIFEST_SHA256",
+            "sha256sum -c -",
+            '--expect-manifest-sha256 "$MANIFEST_SHA256"',
+        ],
+        f"{assets}/protected-inputs/protected-inputs.sha256.template": [
+            "Never regenerate it to make a failing check pass.",
+        ],
+        f"{assets}/protected-inputs/hooks.nix.template": [
+            'mkHook "protected-inputs-check"',
+        ],
+        f"{assets}/negative-controls/negative-controls-check.sh.template": [
+            "NEGATIVE_CONTROLS_TIMEOUT",
+            "nothing was checked.",
+            "lists no controls",
+            "ACCEPTED a known-bad input (exit 0)",
+            "a timeout is not a rejection",
+            "could not run",
+            "terminated by a signal",
+            "without the expected diagnostic",
+            'kill -TERM -- "-$pid"',
+        ],
+        f"{assets}/negative-controls/pre-push-hooks.yaml.template": [
+            "stages: [pre-push]",
+        ],
+        f"{assets}/negative-controls/negative-controls.txt.template": [
+            "<id> | <checker it controls> | <expected diagnostic> | <command>",
+        ],
+        f"{assets}/effect-boundaries/effect-boundaries.md.template": [
+            "## Outbound paths",
+            "## Inbound paths",
+            "## Production invocation",
+            "## Closure",
+            "## Configuration correspondence",
+            "Completeness decision (who, when, under which authority) | TODO(user)",
+        ],
+        f"{assets}/assumptions/assumptions.md.template": [
+            "`proved`, `tested`, `reviewed`, or `assumed`",
+            "| Built artifact | Deployed configuration |",
+            "## Unclosed connections and residual trust",
+        ],
+        f"{assets}/spec-examples/spec-examples.md.template": [
+            "### Accepted",
+            "### Rejected",
+            "### Boundary",
+            "## Specification placed in the code or proof",
+            "(who, when, under which authority) | TODO(user)",
+        ],
+        f"{assets}/pull_request_assurance.md.template": [
+            "`CLM-NNN` in `docs/claims/`",
+            "`docs/assurance/protected-inputs.sha256`",
+        ],
+    }
+    for relative_path, needles in normalized.items():
+        for needle in needles:
+            check_contains_normalized(errors, relative_path, needle)
+    for relative_path, needles in exact.items():
+        for needle in needles:
+            check_contains(errors, relative_path, needle)
+    check_not_regex(
+        errors,
+        f"{assets}/protected-inputs/protected-inputs-check.sh.template",
+        r'>>?\s*"\$manifest',
+    )
+    ci_steps = f"{assets}/protected-inputs/ci-steps.yml.template"
+    check_not_contains(errors, ci_steps, "uses:")
+    for path in sorted((ROOT / setup).rglob("*.*")):
+        relative_path = str(path.relative_to(ROOT))
+        # Records stay generic: projects supply their own clause references.
+        check_not_regex(errors, relative_path, r"\b[PVGQ]\d{2}\b")
+        if path.name.endswith((".yml.template", ".yaml.template")):
+            check_max_line_length(errors, relative_path, 120)
+
+
+def check_assurance_record_skills(errors: list[str]) -> None:
+    skills = "config/claudius/skills"
+    claim = f"{skills}/claim"
+    decision = f"{skills}/decision-record"
+    template = f"{claim}/assets/claim.md.template"
+    readme = f"{decision}/assets/decisions-README.md.template"
+    needles = {
+        f"{claim}/instructions.md": [
+            "never sets or changes a Claim status",
+            "never fills a `TODO(user)` field from inference",
+            "that copy governs",
+            "is a protected input",
+            "It does not show that a Claim holds",
+            "Leave `Status: Draft`",
+            "assets/claim.md.template",
+            "assets/claim-record-check.py.template",
+            "assets/claims-README.md.template",
+            "references/criticality.md",
+            "references/statement-audit.md",
+            "--require-claims",
+        ],
+        f"{decision}/instructions.md": [
+            "never inferred",
+            "A draft is not a decision",
+            "that copy governs",
+            "is a protected input",
+            "It approves nothing",
+            "`/adr`",
+            "assets/decision.md.template",
+            "assets/decision-record-check.py.template",
+            "assets/decisions-README.md.template",
+        ],
+        f"{claim}/references/statement-audit.md": ["cannot find"],
+        template: [
+            "- Status: Draft",
+            "Determination: TODO(user)",
+            "| Link | Basis | Evidence |",
+        ],
+        readme: ["## Authority functions", "- TODO(user):"],
+    }
+    for relative_path, items in needles.items():
+        for needle in items:
+            check_contains_normalized(errors, relative_path, needle)
+    for skill in (claim, decision):
+        check_not_contains(errors, f"{skill}/skill.yaml", "invocation: manual")
+        check_max_line_length(errors, f"{skill}/skill.yaml", 120)
+        for path in sorted((ROOT / skill).rglob("*.*")):
+            # Records stay generic: projects supply their own clause references.
+            check_not_regex(errors, str(path.relative_to(ROOT)), r"\b[PVGQ]\d{2}\b")
+
+    # Run both checks: no records fails closed only when records are
+    # required; a fresh draft is complete in form but open; a decision
+    # check needs the project's own authority functions.
+    claim_check = f"{claim}/assets/claim-record-check.py.template"
+    decision_check = f"{decision}/assets/decision-record-check.py.template"
+    dec = "docs/decisions/DEC-2026-01-02-draft.md"
+    claim_draft = read(template).replace("CLM-NNN: <short title>", "CLM-001: Draft")
+    decision_draft = read(f"{decision}/assets/decision.md.template").replace(
+        "DEC-YYYY-MM-DD-<slug>: <title>",
+        "DEC-2026-01-02-draft: Draft",
+    )
+    steps: list[tuple[dict[str, str], str, list[str], int, str]] = [
+        ({}, claim_check, ["--require-claims"], 2, "nothing was checked"),
+        ({"docs/claims/CLM-001-draft.md": claim_draft}, claim_check, [], 0, "OPEN"),
+        ({}, claim_check, ["CLM-002"], 2, "nothing was checked"),
+        (
+            {dec: decision_draft, "docs/decisions/README.md": read(readme)},
+            decision_check,
+            ["--allow-open"],
+            2,
+            "lists no authority",
+        ),
+        (
+            {"docs/decisions/README.md": "## Authority functions\n\n- Acceptance: x\n"},
+            decision_check,
+            [],
+            1,
+            "OPEN",
+        ),
+        ({}, decision_check, ["--allow-open"], 0, "OPEN"),
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for files, script, args, want, needle in steps:
+            for relative_path, text in files.items():
+                (root / relative_path).parent.mkdir(parents=True, exist_ok=True)
+                (root / relative_path).write_text(text, encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(ROOT / script), *args],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            found = needle in result.stdout + result.stderr
+            if (result.returncode, found) != (want, True):
+                errors.append(f"{script} {args}: exit {result.returncode}, want {want}")
+
+
+def check_assurance_route_skills(errors: list[str]) -> None:
+    skills = "config/claudius/skills"
+    qualify = f"{skills}/qualify-toolchain"
+    expand = f"{skills}/setup-architecture-template"
+    profile = f"{skills}/setup-quality-profile"
+    trial = f"{qualify}/assets/trial.md.template"
+    expectations = {
+        f"{qualify}/instructions.md": [
+            "never writes a verdict",
+            "that copy governs",
+            "is not qualification",
+            "never the reproduction by another person",
+            "Never reuse a",
+            "/decision-record",
+            "references/verification-route.md",
+            "Do not copy that checklist here",
+            'Do not write "qualified"',
+            "assets/qualification-README.md.template",
+            "assets/trial.md.template",
+            "assets/comparison.md.template",
+            "assets/qualification-check.py.template",
+        ],
+        trial: [
+            "| Run by kind |",
+            "| Directed by |",
+            "| Reviewed by | TODO(user) |",
+            "| Limits of independence | TODO(user) |",
+            "| Decision record | TODO(user) |",
+            "## Trusted boundary",
+            "## Exit conditions",
+            "## Negative controls",
+            "## Earlier failures carried as regression cases",
+            "It records no qualification",
+        ],
+        f"{qualify}/assets/qualification-README.md.template": [
+            "is not qualification",
+            "## What invalidates a qualification",
+        ],
+        f"{qualify}/references/gates.md": [
+            "`exact-source`",
+            "`independent-reproduction`",
+            "`release-binding`",
+            "/setup-lean-lint",
+            "/setup-kani",
+            "/setup-tlaplus-lint",
+            "/setup-tamarin-lint",
+            "/setup-rust-lint",
+            "None of these is a verdict",
+        ],
+        f"{expand}/instructions.md": [
+            "never search the user's home directory",
+            "Do not convert them into",
+            "Never overwrite an existing file",
+            "components=protected-inputs",
+            "Do not merge manifests yourself",
+            "assets/template-expand.sh.template",
+            "`/add-invariant`",
+            "`/check-tcb`",
+            "its own `AGENTS.md`",
+        ],
+        f"{expand}/assets/template-expand.sh.template": [
+            "nothing was copied",
+            "is in the source but not in the manifest",
+            "it is never overwritten",
+            "is not canonical",
+            "set -C",
+            "shasum -a 256",
+        ],
+        f"{profile}/references/assured-rust-backend.md": [
+            "scaffolding and gates, not an assured system",
+            "/setup-architecture-template",
+            "components=protected-inputs,effect-boundaries,assumptions",
+            "/setup-rust-lint components=deny,no-std,crate-deps",
+            "/setup-lean-lint proof_gate=true",
+            "/qualify-toolchain new-trial",
+            "/claim new",
+            "Never add entries in the same change",
+        ],
+        f"{profile}/instructions.md": ["references/assured-rust-backend.md"],
+        f"{profile}/skill.yaml": ["assured-rust-backend"],
+    }
+    for relative_path, needles in expectations.items():
+        for needle in needles:
+            check_contains_normalized(errors, relative_path, needle)
+    check_not_contains(errors, f"{qualify}/skill.yaml", "invocation: manual")
+    # Records stay generic: projects supply their own clause references.
+    for path in sorted(
+        file for skill in (qualify, expand) for file in (ROOT / skill).rglob("*.*")
+    ):
+        check_not_regex(errors, str(path.relative_to(ROOT)), r"\b[PVGQ]\d{2}\b")
+    check_not_regex(
+        errors,
+        f"{profile}/references/assured-rust-backend.md",
+        r"\b[PVGQ]\d{2}\b",
+    )
+
+    # The record check fails closed: a fresh draft has findings (1), and an
+    # unknown route means nothing was checked (2).
+    with tempfile.TemporaryDirectory(prefix="qualification-check-") as tmp:
+        draft_dir = Path(tmp) / "docs/qualification/example"
+        draft_dir.mkdir(parents=True)
+        draft = read(trial).replace("__ROUTE__", "example")
+        (draft_dir / "trial-001.md").write_text(
+            draft.replace("__TRIAL__", "001"),
+            encoding="utf-8",
+        )
+        script = ROOT / qualify / "assets/qualification-check.py.template"
+        for args, expected in (([], 1), (["missing-route"], 2)):
+            result = subprocess.run(
+                [sys.executable, str(script), "--root", tmp, *args],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if result.returncode != expected:
+                errors.append(
+                    f"{qualify}: qualification check exited {result.returncode} "
+                    f"for {args or 'a draft record'}, expected {expected}",
+                )
+
+
 def check_added_toolchain_lint_skills(errors: list[str]) -> None:
     skills = "config/claudius/skills"
     expectations = {
@@ -2221,6 +2568,9 @@ def main() -> int:
     check_ruby_lint_skill(errors)
     check_command_style_skills(errors)
     check_assurance_governance_skills(errors)
+    check_assurance_evidence_components(errors)
+    check_assurance_record_skills(errors)
+    check_assurance_route_skills(errors)
     check_added_toolchain_lint_skills(errors)
     check_python_lint_placeholders(errors)
     check_existing_file_merge_policy_details(errors)

@@ -1,0 +1,1 @@
+negative-controls-check = mkHookWithStages "negative-controls-check" "./scripts/negative-controls-check.sh" [ "pre-push" ];

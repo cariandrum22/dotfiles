@@ -1,0 +1,120 @@
+# Specification Examples: <spec>
+
+Examples that a person responsible for the requirement checks against this
+specification before any proof against it is trusted. A proof shows that
+the code meets the specification; only examples like these test whether the
+specification says what was meant.
+
+## Specification
+
+| Field | Value |
+| --- | --- |
+| Specification (path and revision or digest) | TODO(user) |
+| Governing requirement | TODO(user) |
+| Claims governed (`CLM-NNN`) | TODO(user) |
+| Requirement owner | TODO(user) |
+| Technical reviewer | TODO(user) |
+| Same person in both roles? (disclose; counts as one assessment) | TODO(user) |
+
+## Agreed meaning
+
+Where the specification states each of these, or "not stated".
+
+| Item | Where stated |
+| --- | --- |
+| Vocabulary | |
+| States and initial state | |
+| Operations | |
+| Invariants | |
+| Successful outcomes | |
+| Rejection rules | |
+| Threats considered | |
+| Environmental assumptions | |
+| Obligation: the initial state is valid | |
+| Obligation: each operation preserves the invariants | |
+
+## Examples
+
+Status: `candidate` (drafted, not reviewed) or `reviewed`. Link the
+executable form where one exists.
+
+### Accepted
+
+Inputs and states the specification must accept. These show that the
+specification does not reject what the requirement allows.
+
+| ID | State and input | Expected outcome | Requirement trace | Executable form | Status |
+| --- | --- | --- | --- | --- | --- |
+
+### Rejected
+
+Inputs and states the specification must reject or forbid.
+
+| ID | State and input | Expected rejection | Requirement trace | Executable form | Status |
+| --- | --- | --- | --- | --- | --- |
+
+### Boundary
+
+Values at, just below, and just above each limit; empty and maximal inputs;
+expiry and version edges.
+
+| ID | State and input | Expected outcome | Requirement trace | Executable form | Status |
+| --- | --- | --- | --- | --- | --- |
+
+### Failure histories
+
+Representative sequences that include failures, retries, duplicates,
+reordering, or revocation, with the expected end state.
+
+| ID | Sequence | Expected end state | Requirement trace | Executable form | Status |
+| --- | --- | --- | --- | --- | --- |
+
+## Challenges
+
+Deliberately wrong rule changes that must break at least one obligation or
+example above. Each can become a negative control.
+
+| ID | Wrong change | Obligation or example expected to fail | Negative control ID | Status |
+| --- | --- | --- | --- | --- |
+
+## Assumption review
+
+For each assumption the specification makes: can it be satisfied, is it
+enforced in the system, and does it agree with the other models of the
+route.
+
+| Assumption | Satisfiable | Enforced by | Consistent with other models | Reviewer |
+| --- | --- | --- | --- | --- |
+
+## Specification placed in the code or proof
+
+Fill this section only when the specification is written in the notation of
+a tool that checks the implementation source and lives in or is compiled
+with that source. Where it is, and whether it is in a separate file, does
+not settle any item below.
+
+- [ ] Its meaning is written from the requirement and can be reviewed
+      without reading the implementation; it is not copied from or fitted to
+      the implementation's behavior. Evidence: TODO(user)
+- [ ] It was checked against the requirement as a specification, apart
+      from any proof that the code satisfies it. Evidence: TODO(user)
+- [ ] A change to it shows up as a specification change, is reviewed on its
+      own, and is listed as a protected input. Evidence: TODO(user)
+- [ ] Each item that supports a Claim traces to a requirement, and each
+      requirement in the Claim's scope traces to the items that express it.
+      Evidence: TODO(user)
+- [ ] The code checked against it is the production code, and the evidence
+      explains how the tool treats specification-only code and code removed
+      before compilation. Evidence: TODO(user)
+
+If another specification states the same meaning, record which one governs
+each Claim and the relationship between them in `docs/assurance/assumptions.md`.
+
+## Review
+
+| Field | Value |
+| --- | --- |
+| Examples drafted by (person, and any tool or AI system directed) | TODO(user) |
+| Reviewed by (person) and date | TODO(user) |
+| Limits of independence | TODO(user) |
+| Acceptance of the specification (who, when, under which authority) | TODO(user) |

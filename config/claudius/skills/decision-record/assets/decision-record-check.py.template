@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""Check decision records under docs/decisions/ for completeness.
+
+Usage: decision-record-check.py [--allow-open] [DEC-YYYY-MM-DD-<slug>]
+
+Reports, per record:
+  ERROR  a missing or empty field, section, or table; an authority function
+         not listed in docs/decisions/README.md; a date that is not the
+         file's date; an unknown producer kind; an exception without its
+         release, owner, expiry, or other required field; a CLM, INV, or DEC
+         reference that does not resolve
+  OPEN   a value still marked TODO; the decider, the date, the function and
+         the decision text are never filled in by an agent
+
+Exit 0: no ERROR and no OPEN (OPEN is allowed with --allow-open, which is
+for drafting). Exit 1: findings. Exit 2: nothing was checked (README or its
+function list missing, unknown record id, bad arguments).
+
+A pass shows that each record is complete in form. It does not show that the
+decision was made, that the decider held the function, or that it was right.
+Read-only. Run from the repository root.
+"""
+
+from __future__ import annotations
+
+import datetime
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+PREFIX = "decision-record-check"
+DECISIONS = Path("docs/decisions")
+USAGE = "usage: decision-record-check.py [--allow-open] [DEC-YYYY-MM-DD-<slug>]"
+PREAMBLE = (
+    "Authority function",
+    "Subject",
+    "Decided by",
+    "Date",
+    "Governing requirement",
+    "Related records",
+)
+SECTIONS = {
+    "Decision": (),
+    "Evidence considered": (),
+    "Review and independence": (
+        "Reviewed by",
+        "Assessed by a person other than the decider",
+        "Roles held by the decider",
+        "Limits of independence",
+    ),
+    "Dissent": ("Dissent and objections",),
+    "Exception": ("Exception granted",),
+    "Reopen when": ("Reopen when",),
+    "Not decided here": ("Not decided here",),
+}
+EVIDENCE_COLUMNS = ("Evidence", "Location", "Produced by", "Producer kind")
+PRODUCER_KINDS = ("person", "ai system", "tool")
+EXCEPTION_FIELDS = (
+    "Affected release",
+    "Unmet requirement",
+    "Affected claims",
+    "Impact",
+    "Compensating measures",
+    "Accountable owner",
+    "Expiry",
+    "Reassessment conditions",
+    "Disposition at expiry",
+)
+
+COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+HEADING = re.compile(r"^## (.+?)\s*$")
+FIELD = re.compile(r"^- ([A-Z][A-Za-z -]*): ?(.*)$")
+SEPARATOR = re.compile(r"^\|[\s|:-]+\|$")
+NAME = re.compile(r"^(DEC-(\d{4}-\d{2}-\d{2})-[a-z0-9]+(?:-[a-z0-9]+)*)\.md$")
+OPEN = re.compile(r"\bTODO\b|^<[^>]*>$")
+DEC_ID = re.compile(r"\bDEC-\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*")
+CLM_ID = re.compile(r"\bCLM-\d{3,}\b")
+INV_ID = re.compile(r"\bINV-\d{3,}\b")
+
+
+class UnusableError(Exception):
+    """Raised when nothing could be checked."""
+
+
+@dataclass
+class Record:
+    """One parsed decision record."""
+
+    path: Path
+    ident: str
+    text: str
+    title: str = ""
+    fields: dict[str, dict[str, str]] = field(default_factory=dict)
+    prose: dict[str, list[str]] = field(default_factory=dict)
+    rows: list[dict[str, str]] = field(default_factory=list)
+    header: list[str] = field(default_factory=list)
+    findings: list[str] = field(default_factory=list)
+
+    def get(self, section: str, name: str) -> str:
+        """Return one field value, or an empty string."""
+        return self.fields.get(section, {}).get(name, "").strip()
+
+    def add_table_line(self, line: str) -> None:
+        """Take an evidence table line as the header, a separator, or a row."""
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if not self.header:
+            self.header = cells
+        elif not SEPARATOR.match(line.strip()):
+            self.rows.append(dict(zip(self.header, cells, strict=False)))
+
+    def add(self, kind: str, message: str) -> None:
+        """Record one finding."""
+        self.findings.append(f"{kind} {self.path}: {message}")
+
+
+def is_open(value: str) -> bool:
+    """Return whether a value is still a placeholder."""
+    return OPEN.search(value.strip()) is not None
+
+
+def parse(path: Path, ident: str) -> Record:
+    """Read a record into fields and prose per section, and its evidence table."""
+    text = COMMENT.sub("", path.read_text(encoding="utf-8"))
+    record = Record(path, ident, text)
+    section, last = "", ""
+    for line in text.splitlines():
+        item, heading = FIELD.match(line), HEADING.match(line)
+        if last and line.startswith("  ") and line.strip():
+            fields = record.fields[section]
+            fields[last] = f"{fields[last]} {line.strip()}"
+            continue
+        last = item.group(1) if item else ""
+        if item:
+            record.fields.setdefault(section, {})[last] = item.group(2).strip()
+        elif line.startswith("# ") and not record.title:
+            record.title = line[2:].strip()
+        elif heading:
+            section = heading.group(1)
+            record.prose.setdefault(section, [])
+        elif line.startswith("|") and section == "Evidence considered":
+            record.add_table_line(line)
+        elif line.strip():
+            record.prose.setdefault(section, []).append(line.strip())
+    return record
+
+
+def check_value(record: Record, where: str, value: str) -> None:
+    """Report an empty or placeholder value."""
+    if not value.strip():
+        record.add("ERROR", f"{where} is empty")
+    elif is_open(value):
+        record.add("OPEN", f"{where} is not filled in")
+
+
+def check_fields(record: Record, section: str, names: tuple[str, ...]) -> None:
+    """Report missing, empty, and unfilled fields of one section."""
+    where = section or "preamble"
+    for name in names:
+        if name not in record.fields.get(section, {}):
+            record.add("ERROR", f"{where}: field '{name}' is missing")
+        else:
+            check_value(record, f"{where}: {name}", record.get(section, name))
+
+
+def check_form(record: Record) -> None:
+    """Check that every required section, field, and evidence row is present."""
+    if not record.title.startswith(f"{record.ident}:"):
+        record.add("ERROR", f"title must start with '# {record.ident}:'")
+    check_fields(record, "", PREAMBLE)
+    for section, names in SECTIONS.items():
+        if section not in record.prose:
+            record.add("ERROR", f"section '## {section}' is missing")
+        check_fields(record, section, names)
+    check_value(record, "Decision", " ".join(record.prose.get("Decision", [])))
+    missing = [name for name in EVIDENCE_COLUMNS if name not in record.header]
+    if missing or not record.rows:
+        record.add(
+            "ERROR",
+            f"Evidence considered: needs a table with {EVIDENCE_COLUMNS}",
+        )
+    for number, row in enumerate(record.rows, 1):
+        for column in EVIDENCE_COLUMNS:
+            where = f"Evidence considered row {number}: {column}"
+            check_value(record, where, row.get(column, ""))
+        kinds = re.split(r"\s*(?:,|\+|/|\band\b)\s*", row.get("Producer kind", ""))
+        unknown = [
+            k for k in kinds if not is_open(k) and k.lower() not in PRODUCER_KINDS
+        ]
+        if unknown:
+            record.add(
+                "ERROR",
+                f"row {number}: producer kind {unknown} not in {PRODUCER_KINDS}",
+            )
+
+
+def check_date(record: Record, where: str, value: str) -> None:
+    """Report a filled-in value that is not a calendar date."""
+    if is_open(value) or not value:
+        return
+    try:
+        datetime.date.fromisoformat(value)
+    except ValueError:
+        record.add("ERROR", f"{where} '{value}' is not a YYYY-MM-DD date")
+
+
+def check_meaning(record: Record, functions: set[str], file_date: str) -> None:
+    """Check the function, the date, and the exception fields."""
+    function = record.get("", "Authority function")
+    if function and not is_open(function) and function.lower() not in functions:
+        record.add(
+            "ERROR",
+            f"authority function '{function}' is not listed in the README",
+        )
+    date = record.get("", "Date")
+    check_date(record, "Date", date)
+    if date and not is_open(date) and date != file_date:
+        record.add("ERROR", f"Date {date} differs from the file name date {file_date}")
+    granted = record.get("Exception", "Exception granted")
+    if granted and not is_open(granted) and granted not in {"yes", "no"}:
+        record.add("ERROR", "Exception granted must be 'yes' or 'no'")
+    if granted == "yes":
+        check_fields(record, "Exception", EXCEPTION_FIELDS)
+        check_date(record, "Expiry", record.get("Exception", "Expiry"))
+
+
+def check_references(record: Record, root: Path) -> None:
+    """Report CLM, INV, and DEC identifiers that do not resolve."""
+    register = root / "docs/invariants.md"
+    rows = register.read_text(encoding="utf-8") if register.is_file() else ""
+    for ident in sorted(set(INV_ID.findall(record.text))):
+        if not re.search(rf"^\|\s*{ident}\s*\|", rows, re.MULTILINE):
+            record.add("ERROR", f"{ident} is not a row of docs/invariants.md")
+    for ident in sorted(set(CLM_ID.findall(record.text))):
+        if not list((root / "docs/claims").glob(f"{ident}-*.md")):
+            record.add("ERROR", f"{ident} has no record in docs/claims")
+    for ident in sorted(set(DEC_ID.findall(record.text)) - {record.ident}):
+        if not (root / DECISIONS / f"{ident}.md").is_file():
+            record.add("ERROR", f"{ident} has no file in {DECISIONS}")
+
+
+def read_functions(root: Path) -> set[str]:
+    """Return the authority function names listed in the README."""
+    readme = root / DECISIONS / "README.md"
+    if not readme.is_file():
+        message = f"{readme} is missing, so no authority function is defined"
+        raise UnusableError(message)
+    text = COMMENT.sub("", readme.read_text(encoding="utf-8"))
+    part = text.split("## Authority functions", 1)[-1].split("\n## ", 1)[0]
+    names = {
+        match.group(1).strip().lower()
+        for match in re.finditer(r"^- ([^:\n]+):", part, re.MULTILINE)
+        if not is_open(match.group(1))
+    }
+    if "## Authority functions" not in text or not names:
+        message = f"{readme} lists no authority function under '## Authority functions'"
+        raise UnusableError(message)
+    return names
+
+
+def run(arguments: list[str]) -> int:
+    """Check the selected records and print the findings."""
+    flags = {arg for arg in arguments if arg.startswith("--")}
+    targets = [arg for arg in arguments if not arg.startswith("--")]
+    if flags - {"--allow-open"} or len(targets) > 1:
+        raise UnusableError(USAGE)
+    root = Path()
+    folder = root / DECISIONS
+    paths = sorted(folder.glob("DEC-*.md")) if folder.is_dir() else []
+    if targets:
+        paths = [path for path in paths if path.stem == targets[0]]
+        if not paths:
+            message = f"no decision record has the id {targets[0]}"
+            raise UnusableError(message)
+    if not paths:
+        sys.stdout.write(f"{PREFIX}: NOTICE no decision records; nothing was checked\n")
+        return 0
+    functions = read_functions(root)
+    findings: list[str] = []
+    for path in paths:
+        match = NAME.match(path.name)
+        record = parse(path, match.group(1) if match else path.stem)
+        if match:
+            check_form(record)
+            check_meaning(record, functions, match.group(2))
+            check_references(record, root)
+        else:
+            record.add("ERROR", "file name must be DEC-YYYY-MM-DD-<slug>.md")
+        findings += record.findings
+    for finding in findings:
+        sys.stdout.write(f"{PREFIX}: {finding}\n")
+    errors = sum(finding.startswith("ERROR") for finding in findings)
+    opens = sum(finding.startswith("OPEN") for finding in findings)
+    sys.stdout.write(
+        f"{PREFIX}: {len(paths)} record(s): {errors} error(s), {opens} open."
+        " This checks form only; it shows no decision to have been made.\n",
+    )
+    return 1 if errors or (opens and "--allow-open" not in flags) else 0
+
+
+def main() -> int:
+    """Run the check; exit 2 when nothing could be checked."""
+    try:
+        return run(sys.argv[1:])
+    except (UnusableError, OSError, UnicodeDecodeError) as problem:
+        sys.stderr.write(f"{PREFIX}: FAIL: {problem}\n{PREFIX}: nothing was checked.\n")
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

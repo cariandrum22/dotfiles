@@ -122,6 +122,18 @@ skills:
   check-tcb:
     category: assurance-governance
     kind: utility
+  claim:
+    category: assurance-governance
+    kind: utility
+  decision-record:
+    category: assurance-governance
+    kind: utility
+  qualify-toolchain:
+    category: assurance-governance
+    kind: utility
+  setup-architecture-template:
+    category: assurance-governance
+    kind: bootstrap
   setup-assurance-governance:
     category: assurance-governance
     kind: bootstrap

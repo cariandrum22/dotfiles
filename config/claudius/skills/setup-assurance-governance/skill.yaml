@@ -2,13 +2,18 @@ version: 1
 name: setup-assurance-governance
 description: >-
   Add assurance-oriented collaboration rules to a repository that already has
-  a baseline: pull-request fields for change class, affected Claims and
+  a baseline: pull-request fields for change class, Claims touched,
   invariants, producer and reviewer disclosure; issue forms for invariants,
   ADR proposals, Claim reassessment, and assurance exception requests; an ADR
-  directory and an invariant register. Use after setup-repository-baseline.
+  directory and an invariant register. Opt-in components add verification
+  evidence scaffolding: a protected-inputs identity manifest and check, an
+  effect-boundary inventory, an assumption and connection map, specification
+  example records, and a negative-controls gate. It produces formats,
+  candidates, and open items; it decides nothing and records no approval.
+  Use after setup-repository-baseline.
 targets:
   claude-code:
     invocation: manual
-    argument-hint: (no arguments required)
+    argument-hint: '[components=protected-inputs,effect-boundaries,assumptions,spec-examples,negative-controls]'
   codex:
     allow-implicit-invocation: false

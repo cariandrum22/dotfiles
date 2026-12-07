@@ -1,0 +1,12 @@
+version: 1
+name: decision-record
+description: >-
+  Draft a decision record for the exercise of an authority (accepting a
+  Claim, approving acceptance inputs, granting an exception, qualifying a
+  toolchain, authorizing a release, amending governing rules) or check
+  decision records for completeness. Use when a person has decided or is
+  about to decide. Never writes the decision, the decider, the function or
+  the date; an ADR records a design choice instead.
+targets:
+  claude-code:
+    argument-hint: '[new "<title>" | check [DEC-YYYY-MM-DD-<slug>]]'

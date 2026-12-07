@@ -151,11 +151,16 @@ project protects the skills that select its checks.
 
 Open follow-ups:
 
-1. Add an assured Rust backend profile to `setup-quality-profile` that
-   composes repository baseline, assurance governance, the local quality
-   loop, Rust and Lean gates, and GitHub guardrails.
-2. Add a template skill that expands the approved architecture template and
-   verifies its file identities, once the revised template is approved.
+1. The assurance record skills exist: `claim`, `decision-record`,
+   `qualify-toolchain`, the evidence components of
+   `setup-assurance-governance`, `setup-architecture-template`, and the
+   `assured-rust-backend` profile. Not covered by any skill: mechanical
+   detection of a change that mixes protected inputs with other files,
+   detection of deleted claim records, separate execution credentials per
+   context, and checking that a status change was decided by the person who
+   holds the authority.
+2. The architecture template is not stored here. Expanding it needs one
+   SHA-256 manifest that records the current approved set of files.
 3. Keep `suggest-commit` as a standalone utility. It is invoked implicitly
    when writing a commit message, which a manual setup skill cannot do.
 4. The per-ecosystem consolidation and improvement pass is done for every

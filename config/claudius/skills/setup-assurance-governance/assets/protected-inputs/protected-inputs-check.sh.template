@@ -1,0 +1,265 @@
+#!/usr/bin/env bash
+# Verifies that the protected acceptance inputs listed in the manifest have
+# the recorded SHA-256 identities, and that every file under a directory the
+# manifest declares protected is listed. Run it from the repository root.
+#
+# Check-only: it never writes the manifest. A failure is resolved by
+# restoring the approved file or by a separately reviewed change to the
+# manifest, never by regenerating the manifest to match the files.
+#
+# This script cannot show that the manifest it reads, or the script itself,
+# is the approved one. Pass --expect-manifest-sha256 with a digest kept where
+# the producer of the change cannot alter it, and verify this script's own
+# digest before running it.
+set -euo pipefail
+
+manifest="${PROTECTED_INPUTS_MANIFEST:-docs/assurance/protected-inputs.sha256}"
+expected_manifest_digest=""
+anchor_requested=0
+
+fail() {
+  echo "protected-inputs-check: FAIL: $*" >&2
+}
+
+abort() {
+  fail "$*"
+  echo "protected-inputs-check: nothing was verified." >&2
+  exit 1
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+  --expect-manifest-sha256)
+    if [ "$#" -lt 2 ]; then
+      abort "--expect-manifest-sha256 needs a value."
+    fi
+    expected_manifest_digest="$2"
+    anchor_requested=1
+    shift 2
+    ;;
+  *)
+    abort "unknown argument: $1"
+    ;;
+  esac
+done
+
+if command -v sha256sum >/dev/null 2>&1; then
+  hash_tool="sha256sum"
+elif command -v shasum >/dev/null 2>&1; then
+  hash_tool="shasum"
+else
+  abort "neither sha256sum nor shasum found on PATH."
+fi
+if ! command -v find >/dev/null 2>&1; then
+  abort "find not found on PATH."
+fi
+
+# Prints the SHA-256 of file $1. Reads through stdin so that no file name
+# reaches the hashing tool.
+digest_of() {
+  local out
+  if [ "$hash_tool" = "sha256sum" ]; then
+    out="$(sha256sum <"$1")" || return 1
+  else
+    out="$(shasum -a 256 <"$1")" || return 1
+  fi
+  printf '%s\n' "${out%% *}"
+}
+
+# Succeeds when $1 is a plain path relative to the repository root: not
+# absolute, without `.` or `..` segments, empty segments, backslashes, or a
+# leading dash.
+is_canonical_relative() {
+  case "$1" in
+  "" | -* | /* | ./* | */ | *//* | *\\*) return 1 ;;
+  . | .. | ../* | */.. | */../* | */. | */./*) return 1 ;;
+  esac
+  return 0
+}
+
+# Succeeds when the directory holding $1 resolves, with symbolic links
+# followed, to a location inside the repository root.
+resolves_inside_root() {
+  local dir physical
+  case "$1" in
+  */*) dir="${1%/*}" ;;
+  *) dir="." ;;
+  esac
+  physical="$(cd "$dir" 2>/dev/null && pwd -P)" || return 1
+  case "$physical/" in
+  "$root"/*) return 0 ;;
+  esac
+  return 1
+}
+
+root="$(pwd -P)"
+hex64='^[0-9a-f]{64}$'
+entry='^([0-9a-f]{64}) [ *](.+)$'
+newline='
+'
+
+if [ "$anchor_requested" -eq 1 ] && ! [[ $expected_manifest_digest =~ $hex64 ]]; then
+  abort "the expected manifest digest is empty or is not 64 lowercase hex digits."
+fi
+if ! is_canonical_relative "$manifest"; then
+  abort "manifest path $manifest is not a plain path relative to the repository root."
+fi
+if [ -L "$manifest" ] || [ ! -f "$manifest" ]; then
+  abort "manifest $manifest not found, or it is not a regular file."
+fi
+if ! resolves_inside_root "$manifest"; then
+  abort "manifest $manifest resolves outside the repository."
+fi
+if ! manifest_digest="$(digest_of "$manifest")"; then
+  abort "cannot hash $manifest."
+fi
+
+manifest_path="$manifest"
+failures=0
+entries=0
+verified=0
+listed="$newline"
+dirs=()
+line_no=0
+
+while IFS= read -r line || [ -n "$line" ]; do
+  line_no=$((line_no + 1))
+  case "$line" in
+  *$'\r'*)
+    fail "$manifest:$line_no: carriage return in line; use LF line endings."
+    failures=$((failures + 1))
+    continue
+    ;;
+  "#@protected-dir "*)
+    dir="${line#"#@protected-dir "}"
+    if ! is_canonical_relative "$dir"; then
+      fail "$manifest:$line_no: protected directory is not a plain relative path: $dir"
+      failures=$((failures + 1))
+      continue
+    fi
+    dirs+=("$dir")
+    continue
+    ;;
+  "#@"*)
+    fail "$manifest:$line_no: unknown directive: $line"
+    failures=$((failures + 1))
+    continue
+    ;;
+  "" | "#"*)
+    continue
+    ;;
+  esac
+
+  if ! [[ $line =~ $entry ]]; then
+    fail "$manifest:$line_no: malformed line; expected '<64 lowercase hex>  <path>'."
+    failures=$((failures + 1))
+    continue
+  fi
+  want="${BASH_REMATCH[1]}"
+  path="${BASH_REMATCH[2]}"
+  entries=$((entries + 1))
+
+  if ! is_canonical_relative "$path"; then
+    fail "$manifest:$line_no: path is absolute, leaves the repository, or is not canonical: $path"
+    failures=$((failures + 1))
+    continue
+  fi
+  if [ "$path" = "$manifest_path" ]; then
+    fail "$manifest:$line_no: the manifest cannot record its own digest."
+    failures=$((failures + 1))
+    continue
+  fi
+  case "$listed" in
+  *"$newline$path$newline"*)
+    fail "$manifest:$line_no: $path is listed more than once."
+    failures=$((failures + 1))
+    continue
+    ;;
+  esac
+  listed="$listed$path$newline"
+
+  if [ -L "$path" ]; then
+    fail "$path is a symbolic link; list the regular file it points to."
+    failures=$((failures + 1))
+    continue
+  fi
+  if [ ! -f "$path" ]; then
+    fail "$path is listed in the manifest and is missing."
+    failures=$((failures + 1))
+    continue
+  fi
+  if ! resolves_inside_root "$path"; then
+    fail "$path resolves outside the repository."
+    failures=$((failures + 1))
+    continue
+  fi
+  if ! got="$(digest_of "$path")"; then
+    fail "cannot hash $path."
+    failures=$((failures + 1))
+    continue
+  fi
+  if [ "$got" != "$want" ]; then
+    fail "$path does not match the manifest (recorded $want, found $got)."
+    failures=$((failures + 1))
+    continue
+  fi
+  verified=$((verified + 1))
+done <"$manifest"
+
+# Coverage: every file under a declared protected directory must be listed,
+# so that a new, unreviewed file there (such as an added gate script) fails.
+for dir in ${dirs[@]+"${dirs[@]}"}; do
+  if [ -L "$dir" ] || [ ! -d "$dir" ]; then
+    fail "protected directory $dir is missing or is not a directory."
+    failures=$((failures + 1))
+    continue
+  fi
+  if ! resolves_inside_root "$dir/x"; then
+    fail "protected directory $dir resolves outside the repository."
+    failures=$((failures + 1))
+    continue
+  fi
+  if ! found="$(find "$dir" ! -type d -print)"; then
+    fail "cannot list protected directory $dir."
+    failures=$((failures + 1))
+    continue
+  fi
+  while IFS= read -r file; do
+    if [ -z "$file" ] || [ "$file" = "$manifest_path" ]; then
+      continue
+    fi
+    case "$listed" in
+    *"$newline$file$newline"*) ;;
+    *)
+      fail "$file is under protected directory $dir and is not in the manifest."
+      failures=$((failures + 1))
+      ;;
+    esac
+  done <<<"$found"
+done
+
+if [ "$entries" -eq 0 ]; then
+  fail "$manifest lists no files, so no identity was checked."
+  failures=$((failures + 1))
+fi
+
+echo "protected-inputs-check: manifest $manifest sha256 $manifest_digest"
+if [ "$anchor_requested" -eq 1 ]; then
+  if [ "$manifest_digest" = "$expected_manifest_digest" ]; then
+    echo "protected-inputs-check: the manifest matches the expected digest given to this run."
+  else
+    fail "the manifest does not match the expected digest $expected_manifest_digest."
+    failures=$((failures + 1))
+  fi
+else
+  echo "protected-inputs-check: no expected manifest digest was given;" \
+    "this run does not show that the manifest is the approved one."
+fi
+
+if [ "$failures" -gt 0 ]; then
+  echo "protected-inputs-check: $failures problem(s); the protected inputs are NOT verified." >&2
+  exit 1
+fi
+
+echo "protected-inputs-check: $verified file(s) match the manifest;" \
+  "${#dirs[@]} protected director(ies) fully listed."

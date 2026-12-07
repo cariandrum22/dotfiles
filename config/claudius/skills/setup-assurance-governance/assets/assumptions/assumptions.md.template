@@ -1,0 +1,64 @@
+# Assumptions and Connections
+
+A map of the connections in each verification route on which a Claim
+relies, from the requirement to the deployed system. Each connection is
+classified as proved, tested, reviewed, or assumed. A connection marked
+`assumed` is trusted without evidence and stays visible as such. Two
+artifacts using the same names or passing in the same CI job is not evidence
+that they mean the same thing.
+
+## Route
+
+| Field | Value |
+| --- | --- |
+| Route name | TODO(user) |
+| Claims relying on it (`CLM-NNN`) | TODO(user) |
+| Governing requirement | TODO(user) |
+| Source revision and configuration | TODO(user) |
+| Map drafted by (person, and any tool or AI system directed) | TODO(user) |
+| Reviewed by, and limits of independence | TODO(user) |
+
+## Connections
+
+| ID | From | To | What must agree | Classification | Evidence and its domain | Owner | Enforcement or review | Detection and response |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| CON-001 | Requirement | Specification | Meaning of states, operations, acceptance, and rejection | TODO(user) | | TODO(user) | | |
+| CON-002 | Specification | Proved statement | The statement proved is the approved one, with the approved definitions | TODO(user) | | TODO(user) | | |
+| CON-003 | Source | Extracted or translated model | Translation fidelity, erased and specification-only code, library models | TODO(user) | | TODO(user) | | |
+| CON-004 | Model | Proof | Proof checked with no unapproved axioms or placeholders | TODO(user) | | TODO(user) | | |
+| CON-005 | Verified configuration | Release configuration | Features, conditional compilation, target, settings that change meaning | TODO(user) | | TODO(user) | | |
+| CON-006 | Source | Built artifact | Compiler, code generation, platform, runtime | TODO(user) | | TODO(user) | | |
+| CON-007 | Built artifact | Deployed configuration | Provenance, deployment conditions, operational assumptions | TODO(user) | | TODO(user) | | |
+
+Delete rows that the route does not have and add rows for the connections
+it does have: between models, between a model and a protocol analysis,
+external or opaque library models, storage atomicity, clocks and time,
+revocation, identities and bytes on the wire.
+
+- Classification: `proved`, `tested`, `reviewed`, or `assumed`. Leave
+  `TODO(user)` until a person classifies it.
+- Evidence and its domain: the link, and for `tested` the inputs, bounds,
+  and configuration covered. Evidence closes a connection only if it covers
+  everything the other side relies on: the whole input domain, equal or
+  larger bounds, and an attacker at least as capable. Anything less leaves
+  the connection open.
+- Enforcement or review: required for `assumed`; who checks it and how.
+- Detection and response: for an assumption that can be observed, how a
+  violation is detected and what the system does then.
+
+## Composition
+
+How the guarantees of the components cover each other's assumptions to
+give the end-to-end property. Listing results from separate tools side by
+side is not an end-to-end argument.
+
+TODO(user)
+
+## Unclosed connections and residual trust
+
+Connections whose guarantee falls short of the assumption it should
+discharge, and trust that cannot be observed (compilers, operating systems,
+cryptography, timing, allocation).
+
+| Connection | Shortfall or residual trust | Owner | Accepted where (decision record) |
+| --- | --- | --- | --- |

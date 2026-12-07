@@ -1,0 +1,15 @@
+version: 1
+name: setup-architecture-template
+description: >-
+  Expand an approved architecture template into a new or existing repository
+  byte for byte: verify every template file against its SHA-256 manifest
+  before copying, never overwrite, verify the copies, and propose their
+  identities as protected inputs. Use when starting a project from an
+  approved template. The template and manifest are supplied by the user;
+  the skill approves nothing.
+targets:
+  claude-code:
+    invocation: manual
+    argument-hint: 'source=<template dir> manifest=<sha256 file> [prefix=<manifest path prefix>]'
+  codex:
+    allow-implicit-invocation: false

@@ -1,0 +1,27 @@
+# Steps for one CI job, after the repository checkout. Check-only. The steps
+# use only `run:`, so there is no action to pin.
+#
+# The expected digests are repository variables that only the acceptance
+# authority sets (Settings > Secrets and variables > Actions > Variables).
+# A commit cannot change them, so the producer of a change cannot approve
+# its own manifest. An empty variable fails the step.
+#
+# PROTECTED_INPUTS_CHECK_SHA256     sha256 of scripts/protected-inputs-check.sh
+# PROTECTED_INPUTS_MANIFEST_SHA256  sha256 of docs/assurance/protected-inputs.sha256
+
+# Verifies the check script before running it, so that a changed script
+# cannot vouch for itself.
+- name: Verify the protected-inputs check script
+  env:
+    CHECK_SHA256: ${{ vars.PROTECTED_INPUTS_CHECK_SHA256 }}
+  run: |
+    if [ -z "$CHECK_SHA256" ]; then
+      echo "PROTECTED_INPUTS_CHECK_SHA256 is not set; nothing was verified." >&2
+      exit 1
+    fi
+    printf '%s  %s\n' "$CHECK_SHA256" scripts/protected-inputs-check.sh | sha256sum -c -
+
+- name: Protected inputs identity check
+  env:
+    MANIFEST_SHA256: ${{ vars.PROTECTED_INPUTS_MANIFEST_SHA256 }}
+  run: bash scripts/protected-inputs-check.sh --expect-manifest-sha256 "$MANIFEST_SHA256"

@@ -8,12 +8,14 @@ and GitHub-guardrails layers with profile-specific stack guidance.
 - `rails-monorepo`
 - `tofu-infra`
 - `polyglot-oss`
+- `assured-rust-backend`
 
 An optional suffix may provide `<primary-owner>[,<security-contact>]`, for example:
 
 - `rails-monorepo,@example/platform,@example/security`
 - `tofu-infra,@example/infrastructure`
 - `polyglot-oss,@example/maintainers,@example/security`
+- `assured-rust-backend,@example/maintainers,@example/security`
 
 ## Existing Configuration Policy
 
@@ -48,6 +50,8 @@ Read the matching profile reference before changing anything:
 - `rails-monorepo`: [references/rails-monorepo.md](references/rails-monorepo.md)
 - `tofu-infra`: [references/tofu-infra.md](references/tofu-infra.md)
 - `polyglot-oss`: [references/polyglot-oss.md](references/polyglot-oss.md)
+- `assured-rust-backend`:
+  [references/assured-rust-backend.md](references/assured-rust-backend.md)
 
 Extract these values from the reference:
 
@@ -73,8 +77,19 @@ Use `polyglot-oss` when the repository mixes one or more general-purpose
 language surfaces such as Rust, Haskell, Lean, Python, Ruby, or TypeScript and
 does not clearly fit the Rails-monorepo or OpenTofu-infra archetypes.
 
+Use `assured-rust-backend` when the repository is, or will be, a Rust backend
+whose critical properties are to be backed by Lean specifications and proofs
+and bounded checks, and the user asks for that assurance scaffolding. Do not
+choose it only because the repository contains Rust and Lean; that is
+`polyglot-oss`.
+
 If the repository does not clearly fit any profile, stop and tell the user
 which assumptions failed.
+
+For `assured-rust-backend`, follow the composition order in its reference
+instead of steps 2 to 5 below. It runs `/setup-local-quality-loop` and
+`/setup-github-guardrails` with `polyglot-oss` and adds its own naming. It
+produces scaffolding and gates, not an assured system: say so in the summary.
 
 ### 2. Apply the repository policy baseline
 

@@ -1,0 +1,45 @@
+# Route comparison: `__ROUTE_A__` and `__ROUTE_B__`
+
+This file holds measurements and links to evidence. It selects no route,
+qualifies neither, and establishes no claim. The choice is recorded in an ADR
+(`/adr new`), which answers the verification-route checklist of `/adr` and
+cites this file.
+
+| Field | Value |
+| --- | --- |
+| Obligation or unmet guarantee | TODO(user) |
+| Production slice measured | TODO (crate, module, public API, source revision) |
+| Same obligations on both routes | TODO (list, or the differences) |
+| Prepared by | TODO (person, or AI system and the person who directed it) |
+| Date | TODO |
+
+A route is not preferred because a small mirror of the code passes. Both
+routes are measured on the same production slice and the same obligations;
+write "not measured" where a trial does not exist.
+
+## Measurements
+
+| Aspect | `__ROUTE_A__` | `__ROUTE_B__` | Evidence |
+| --- | --- | --- | --- |
+| Trials | TODO | TODO | TODO |
+| Guarantee boundary on this slice | TODO | TODO | TODO |
+| Correspondence with the shipped source | TODO | TODO | TODO |
+| Language subset needed and unsupported constructs met | TODO | TODO | TODO |
+| Trusted dependencies (translators, solvers, models, axioms) | TODO | TODO | TODO |
+| Where the governing specification is held | TODO | TODO | TODO |
+| Proof or annotation effort | TODO | TODO | TODO |
+| Repair effort after a representative change | TODO | TODO | TODO |
+| Review effort | TODO | TODO | TODO |
+| CI time | TODO | TODO | TODO |
+| Unresolved assumptions | TODO | TODO | TODO |
+| Maintainers and specialist dependency | TODO | TODO | TODO |
+| Migration cost from the current route | TODO | TODO | TODO |
+
+## Gaps
+
+TODO: aspects that could not be measured and why.
+
+## For the ADR
+
+- ADR: TODO(user) (path once drafted)
+- Decision: left to the person who decides; this file records none.

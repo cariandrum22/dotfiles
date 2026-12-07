@@ -1,0 +1,99 @@
+# Effect Boundary Inventory
+
+Every path by which the verified core's decisions reach the outside world or
+change protected state, and every path by which outside input reaches the
+core. Verifying a decision says nothing about an effect that can happen
+without it. Each path either goes through the verified decision or carries
+its own evidence or recorded assumption, and something must stop effects by
+paths that are not listed.
+
+A path found later that is not listed here is new information: report the
+affected Claims for reassessment.
+
+## Scope
+
+| Field | Value |
+| --- | --- |
+| Verified core (crate, module, or component) | TODO(user) |
+| Claims relying on this inventory (`CLM-NNN`) | TODO(user) |
+| Governing requirement | TODO(user) |
+| Source revision inventoried | TODO(user) |
+| Inventory drafted by (person, and any tool or AI system directed) | TODO(user) |
+| Reviewed by, and limits of independence | TODO(user) |
+| Completeness decision (who, when, under which authority) | TODO(user) |
+
+## Outbound paths
+
+Effects and protected state changes, including administrative, migration,
+restoration, and direct data-store paths.
+
+| ID | Effect or protected state | Path (entry point to sink) | Kind | Passes through the verified decision | Bypass prevention | Evidence or assumption | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+
+- Kind: `operation`, `administrative`, `migration`, `restoration`,
+  `direct-store`, `restatement`, `other`.
+- Passes through the verified decision: `yes`, `no`, `unknown`. For `no`,
+  link the evidence that the path preserves the claimed property, or the
+  connection in `docs/assurance/assumptions.md` that records it as assumed.
+- Status: `candidate` (found, not reviewed) or `reviewed` (with reviewer).
+
+## Inbound paths
+
+Outside input reaching the core: requests, messages, deserialization,
+database restoration, cache reads, configuration, environment, clocks,
+randomness, and foreign functions.
+
+| ID | Source | Ingress point | Validation or checked construction | Evidence | Status |
+| --- | --- | --- | --- | --- | --- |
+
+## Production invocation
+
+For each operation in scope, the evidence that the production path executes
+the verified code and not a copy or another implementation. Mutating the
+verified code and seeing the result change is evidence only for the paths
+that test ran.
+
+| Operation | Production entry point | Evidence | Paths not exercised |
+| --- | --- | --- | --- |
+
+## Restatements of the decision rule
+
+Places outside the verified code that state or implement the same rule
+again (client-side checks, database constraints, policy files, a second
+service).
+
+| Location | What it restates | Relationship to the verified rule (connection ID in `assumptions.md`) |
+| --- | --- | --- |
+
+## Closure
+
+The enforcement that prevents effects and state changes by paths outside
+this inventory (process, credential, network, and data-store permission
+boundaries), and the evidence that it is in force in the release
+configuration.
+
+| Enforcement | What it prevents | Evidence it is in force for the release | Status |
+| --- | --- | --- | --- |
+
+## Configuration correspondence
+
+| Field | Verified | Release |
+| --- | --- | --- |
+| Source revision | TODO(user) | TODO(user) |
+| Features and conditional compilation | TODO(user) | TODO(user) |
+| Target | TODO(user) | TODO(user) |
+| Build profile settings that change meaning (overflow, panic, optimization) | TODO(user) | TODO(user) |
+
+| Difference | Can it affect the claimed property? | Basis or evidence |
+| --- | --- | --- |
+
+If a difference could change the property, it cannot be carried as an
+assumption: obtain evidence under the release configuration, or treat the
+Claim as not established for that release. Matching settings are not by
+themselves evidence that the released artifact behaves like the verified
+source.
+
+## Open items
+
+Candidates not yet reviewed, paths with `unknown` treatment, missing bypass
+prevention, and missing evidence.

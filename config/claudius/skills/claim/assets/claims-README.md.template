@@ -1,0 +1,54 @@
+# Claim records
+
+A Claim names a piece of software or a model, a property it is said to
+have, and the conditions and configuration under which it is said to have
+it. Each Claim has one record in this directory.
+
+Governing requirement: TODO(user) <!-- the project's adopted standard and clauses -->
+
+## Identifiers
+
+Records are named `CLM-NNN-<slug>.md`, numbered from `CLM-001`. A number is
+never reused, even after a Claim is withdrawn. A record applies to the
+source revision, configuration and scope it identifies; the same property
+for another revision, configuration or scope is not covered by its status.
+
+## Status
+
+| Status | Meaning |
+| --- | --- |
+| Draft | Written down; nobody has accepted it yet. Every new record starts here. |
+| Active | Accepted by a recorded decision, on the evidence the record names, for the scope it names. |
+| Suspended | Was Active; reliance is on hold while something it depends on is in question. Says nothing about whether the property holds. |
+| Withdrawn | No longer asserted. Reason: disproved, unsupportable, superseded (successor named), or no longer required. |
+
+Every change of status is a decision of the acceptance authority, recorded
+in `docs/decisions/` and in the record's status history. Only a Claim that
+is Active may be relied on as established. Records of Suspended and
+Withdrawn Claims are kept. An exception granted for a release changes no
+status.
+
+A Claim whose evidence, assumptions or property have been called into
+question by new information (a tool defect, a counterexample, an assumption
+that no longer holds) is not used for new acceptances, releases or
+statements until the assessment of it is recorded.
+
+## What agents do and do not do
+
+An agent may draft a record in Draft status, fill in what the repository
+shows, answer the criticality questions with a proposed classification,
+run the record check, and list assurance statements that no Active Claim
+backs. It never sets or changes a status, records a criticality
+determination, approves acceptance inputs or grants an exception, and it
+does not count its own output as human review.
+
+## Checks
+
+```sh
+python3 scripts/claim-record-check.py                 # all records
+python3 scripts/claim-record-check.py CLM-001         # one record
+python3 scripts/claim-record-check.py main..HEAD      # records a change touches
+```
+
+The check confirms that records are complete in form and that their
+references resolve. It does not confirm that any Claim holds.

@@ -1,0 +1,458 @@
+#!/usr/bin/env python3
+"""Check verification-route trial records against the repository.
+
+Reads `docs/qualification/<route>/trial-NNN.md` and reports, as facts:
+required fields that are empty or `TODO`, evidence paths that do not exist,
+input digests that no longer match, and tool versions that no longer appear in
+the pin file the record names. It then prints, per route and gate, which
+trials carry evidence and the worst status among them.
+
+A clean run shows that the records are complete and consistent with the
+repository. It does not show that a route is qualified; that is a recorded
+human decision. The script is read-only.
+
+Exit status: 0 no finding, 1 findings, 2 nothing could be checked.
+Run from the repository root, or pass --root.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import re
+import sys
+from pathlib import Path
+from typing import NamedTuple
+
+PREFIX = "qualification-check"
+QUAL_DIR = "docs/qualification"
+DECISIONS_DIR = "docs/decisions"
+GATES = (
+    "exact-source",
+    "meaning",
+    "proof-validation",
+    "boundaries",
+    "negative-controls",
+    "maintenance",
+    "independent-reproduction",
+    "release-binding",
+)
+TRIAL_RE = re.compile(r"^trial-\d{3}\.md$")
+ROUTE_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+PIPE_RE = re.compile(r"(?<!\\)\|")
+LINK_RE = re.compile(r"^\[[^\]]*\]\(([^)]+)\)$")
+FIELD_SECTIONS = {
+    "Trial": (
+        "Trial",
+        "Route",
+        "Purpose",
+        "Gates addressed",
+        "Acceptance criteria",
+        "Governing requirement",
+        "Claims in scope",
+        "Date run",
+        "Run by",
+        "Run by kind",
+        "Directed by",
+        "Responsible developer",
+    ),
+    "Scope and configuration": (
+        "Source revision",
+        "Source content digest",
+        "Reachable public API",
+        "Host triple",
+        "Target triple",
+        "CPU features",
+        "Cargo features",
+        "cfg settings",
+        "Overflow and panic settings",
+        "Extraction compiler",
+        "Production compiler",
+        "Isolation environment",
+        "Differences from production configuration",
+        "Treatment of each difference",
+    ),
+}
+PERSON_SECTIONS = {
+    "Review": (
+        "Reviewed by",
+        "Review date",
+        "Reviewer produced or directed this work",
+        "What the review examined",
+        "Limits of independence",
+    ),
+    "Decision": (
+        "Decision record",
+        "State recorded by that decision",
+        "Scope recorded by that decision",
+    ),
+}
+# Table sections: (section, header, minimum rows, evidence column or None).
+TABLES = (
+    (
+        "Tool identities",
+        ("Tool", "Role", "Version", "Immutable identity", "Pin file"),
+        1,
+        None,
+    ),
+    ("Inputs", ("Input", "Path", "SHA-256"), 1, None),
+    (
+        "Trusted boundary",
+        (
+            "Item",
+            "Kind",
+            "Purpose",
+            "Semantic contract",
+            "Owner",
+            "Correspondence evidence or assumption",
+        ),
+        1,
+        None,
+    ),
+    (
+        "Observed results",
+        ("Step", "Command", "Exit status", "Result", "Evidence"),
+        1,
+        "Evidence",
+    ),
+    ("Exit conditions", ("Condition", "Observed", "Evidence"), 8, "Evidence"),
+    (
+        "Negative controls",
+        ("Control", "Expected outcome", "Observed outcome", "Evidence"),
+        1,
+        "Evidence",
+    ),
+    (
+        "Gate evidence",
+        ("Gate", "Evidence", "What it shows", "What it does not show"),
+        1,
+        "Evidence",
+    ),
+    (
+        "Earlier failures carried as regression cases",
+        ("Barrier", "From trial", "State", "Evidence"),
+        0,
+        "Evidence",
+    ),
+)
+PROSE = ("Procedure", "Deviations", "Limits")
+REGRESSION_STATES = ("resolved", "retained as reviewed assumption", "open")
+RANK = {"ok": 0, "external": 1, "stale": 2, "missing": 3}
+
+
+class Fact(NamedTuple):
+    """One reported fact about a record."""
+
+    record: str
+    status: str
+    item: str
+    detail: str
+
+
+def is_todo(value: str) -> bool:
+    """Return whether a cell is empty or still a placeholder."""
+    return not value.strip() or "TODO" in value
+
+
+def split_row(line: str) -> list[str]:
+    """Split one Markdown table row into stripped cells."""
+    body = line.strip()
+    body = body.removeprefix("|").removesuffix("|")
+    return [cell.strip().replace("\\|", "|") for cell in PIPE_RE.split(body)]
+
+
+def parse_sections(text: str) -> dict[str, list[str]]:
+    """Map each `## ` heading to the lines below it."""
+    sections: dict[str, list[str]] = {}
+    current: list[str] | None = None
+    for line in text.splitlines():
+        if line.startswith("## "):
+            current = sections.setdefault(line[3:].strip(), [])
+        elif current is not None:
+            current.append(line)
+    return sections
+
+
+def parse_table(lines: list[str]) -> tuple[list[str], list[list[str]]]:
+    """Return the header and rows of the first table in a section."""
+    rows = [split_row(line) for line in lines if line.strip().startswith("|")]
+    if len(rows) < 2:  # noqa: PLR2004 - header and separator
+        return [], []
+    return rows[0], rows[2:]
+
+
+def clean_path(value: str) -> str:
+    """Strip backticks and Markdown link syntax from a path cell."""
+    value = value.strip().strip("`")
+    match = LINK_RE.match(value)
+    return match.group(1).strip() if match else value
+
+
+def safe_path(root: Path, value: str) -> Path | None:
+    """Return the path inside root, or None when it escapes or is absolute."""
+    candidate = Path(value)
+    if candidate.is_absolute() or ".." in candidate.parts:
+        return None
+    resolved = (root / candidate).resolve()
+    if not resolved.is_relative_to(root.resolve()):
+        return None
+    return resolved
+
+
+def sha256_of(path: Path) -> str:
+    """Return the hex SHA-256 of a file."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+class RecordChecker:
+    """Checks one trial record and collects facts."""
+
+    def __init__(self, root: Path, path: Path) -> None:
+        """Read the record at path, relative to root."""
+        self.root = root
+        self.name = path.relative_to(root).as_posix()
+        self.sections = parse_sections(path.read_text(encoding="utf-8"))
+        self.facts: list[Fact] = []
+        self.gates: dict[str, str] = {}
+
+    def add(self, status: str, item: str, detail: str = "") -> str:
+        """Record one fact and return its status."""
+        self.facts.append(Fact(self.name, status, item, detail))
+        return status
+
+    def evidence(self, item: str, value: str, *, allow_dash: bool = True) -> str:
+        """Check one evidence cell and return its status."""
+        value = clean_path(value)
+        if allow_dash and value in {"-", "n/a"}:
+            return "ok"
+        if is_todo(value) or value in {"-", "n/a"}:
+            return self.add("missing", item, "no evidence recorded")
+        if value.startswith(("https://", "http://")):
+            return self.add("external", item, value)
+        target = safe_path(self.root, value)
+        if target is None:
+            return self.add("missing", item, f"path leaves the repository: {value}")
+        if not target.exists():
+            return self.add("missing", item, f"evidence not found: {value}")
+        return self.add("ok", item, value)
+
+    def fields(self, section: str, names: tuple[str, ...], *, person: bool) -> None:
+        """Check a Field/Value table."""
+        lines = self.sections.get(section)
+        if lines is None:
+            self.add("missing", f"section {section}", "section not found")
+            return
+        _, rows = parse_table(lines)
+        values = {row[0]: row[1] for row in rows if len(row) >= 2}  # noqa: PLR2004
+        for name in names:
+            value = values.get(name, "")
+            if person and "TODO(user)" in value:
+                self.add("open", f"{section}: {name}", "left for a person")
+            elif is_todo(value):
+                self.add("missing", f"{section}: {name}", "empty or TODO")
+            elif person and name == "Decision record" and value != "-":
+                self.evidence(f"{section}: {name}", value)
+            else:
+                self.add("ok", f"{section}: {name}")
+
+    def table(self, spec: tuple) -> list[dict[str, str]]:
+        """Check a table's header, row count, and filled cells."""
+        section, header, minimum, evidence_col = spec
+        lines = self.sections.get(section)
+        if lines is None:
+            self.add("missing", f"section {section}", "section not found")
+            return []
+        found, rows = parse_table(lines)
+        if tuple(found) != header:
+            self.add("missing", f"section {section}", "table header differs")
+            return []
+        records = [dict(zip(header, row, strict=False)) for row in rows]
+        if len(records) < minimum:
+            self.add("missing", f"section {section}", f"fewer than {minimum} rows")
+        for index, row in enumerate(records, start=1):
+            for column in header:
+                if column != evidence_col and is_todo(row.get(column, "")):
+                    self.add("missing", f"{section} row {index}: {column}", "empty")
+            if evidence_col and section != "Gate evidence":
+                self.evidence(f"{section} row {index}", row.get(evidence_col, ""))
+        return records
+
+    def tools(self, rows: list[dict[str, str]]) -> None:
+        """Compare recorded versions with the named pin files."""
+        for row in rows:
+            item = f"tool {row.get('Tool', '?')}"
+            pin = clean_path(row.get("Pin file", ""))
+            version = row.get("Version", "").strip().strip("`")
+            if pin == "-" or is_todo(pin) or is_todo(version):
+                continue
+            target = safe_path(self.root, pin)
+            if target is None or not target.is_file():
+                self.add("missing", item, f"pin file not found: {pin}")
+            elif version not in target.read_text(encoding="utf-8", errors="replace"):
+                self.add("stale", item, f"{version} no longer appears in {pin}")
+            else:
+                self.add("ok", item, f"{version} pinned in {pin}")
+
+    def inputs(self, rows: list[dict[str, str]]) -> None:
+        """Compare recorded input digests with the files."""
+        for row in rows:
+            item = f"input {row.get('Input', '?')}"
+            path = clean_path(row.get("Path", ""))
+            want = row.get("SHA-256", "").strip().strip("`").lower()
+            if is_todo(path) or is_todo(want):
+                continue
+            target = safe_path(self.root, path)
+            if not SHA_RE.match(want):
+                self.add("missing", item, "SHA-256 is not 64 hex digits")
+            elif target is None or not target.is_file():
+                self.add("missing", item, f"input not found: {path}")
+            elif sha256_of(target) != want:
+                self.add("stale", item, f"{path} changed since the trial")
+            else:
+                self.add("ok", item, path)
+
+    def gate_rows(self, rows: list[dict[str, str]]) -> None:
+        """Check gate keys and their evidence."""
+        for index, row in enumerate(rows, start=1):
+            gate = row.get("Gate", "").strip().strip("`")
+            if gate not in GATES:
+                self.add(
+                    "missing",
+                    f"Gate evidence row {index}",
+                    f"unknown gate {gate}",
+                )
+                continue
+            status = self.evidence(
+                f"gate {gate}",
+                row.get("Evidence", ""),
+                allow_dash=False,
+            )
+            previous = self.gates.get(gate, "ok")
+            self.gates[gate] = max(previous, status, key=RANK.__getitem__)
+
+    def regressions(self, rows: list[dict[str, str]]) -> None:
+        """Check the state vocabulary of carried failures."""
+        for index, row in enumerate(rows, start=1):
+            state = row.get("State", "").strip()
+            if state not in REGRESSION_STATES:
+                self.add(
+                    "missing",
+                    f"regression row {index}",
+                    f"state must be one of {', '.join(REGRESSION_STATES)}",
+                )
+
+    def run(self) -> None:
+        """Run every check on the record."""
+        for section, names in FIELD_SECTIONS.items():
+            self.fields(section, names, person=False)
+        for section, names in PERSON_SECTIONS.items():
+            self.fields(section, names, person=True)
+        for section in PROSE:
+            body = "\n".join(self.sections.get(section, []))
+            if is_todo(body):
+                self.add("missing", f"section {section}", "empty or TODO")
+        tables = {spec[0]: self.table(spec) for spec in TABLES}
+        self.tools(tables["Tool identities"])
+        self.inputs(tables["Inputs"])
+        self.gate_rows(tables["Gate evidence"])
+        self.regressions(tables["Earlier failures carried as regression cases"])
+
+
+def decision_refs(root: Path, route: str) -> int:
+    """Count decision records that mention the route's directory."""
+    needle = f"{QUAL_DIR}/{route}/"
+    folder = root / DECISIONS_DIR
+    if not folder.is_dir():
+        return 0
+    return sum(
+        needle in path.read_text(encoding="utf-8", errors="replace")
+        for path in sorted(folder.glob("*.md"))
+    )
+
+
+def write(line: str) -> None:
+    """Write one line to standard output."""
+    sys.stdout.write(f"{line}\n")
+
+
+def report_route(root: Path, route: str, trials: list[RecordChecker]) -> None:
+    """Print the per-gate summary of one route."""
+    write("")
+    write(
+        f"Route {route}: {len(trials)} trial(s); decision records referencing it: "
+        f"{decision_refs(root, route)}",
+    )
+    write("| Gate | Trials with evidence | Worst status |")
+    write("| --- | --- | --- |")
+    for gate in GATES:
+        names = [t.name.rsplit("/", 1)[-1] for t in trials if gate in t.gates]
+        worst = max(
+            (t.gates[gate] for t in trials if gate in t.gates),
+            key=RANK.__getitem__,
+            default="none",
+        )
+        write(f"| {gate} | {', '.join(names) or '-'} | {worst} |")
+
+
+def select_routes(root: Path, wanted: list[str]) -> list[Path] | None:
+    """Return the route directories to check, or None on a usage error."""
+    base = root / QUAL_DIR
+    if not base.is_dir():
+        sys.stderr.write(f"{PREFIX}: {QUAL_DIR} not found; nothing was checked.\n")
+        return None
+    if not wanted:
+        return sorted(
+            p for p in base.iterdir() if p.is_dir() and ROUTE_RE.match(p.name)
+        )
+    chosen = []
+    for route in wanted:
+        if not ROUTE_RE.match(route) or not (base / route).is_dir():
+            sys.stderr.write(
+                f"{PREFIX}: route {route} not found; nothing was checked.\n",
+            )
+            return None
+        chosen.append(base / route)
+    return chosen
+
+
+def main() -> int:
+    """Run the check and return the exit status."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("routes", nargs="*", help="route slugs (default: all)")
+    parser.add_argument("--root", default=".", help="repository root")
+    args = parser.parse_args()
+    root = Path(args.root).resolve()
+    routes = select_routes(root, args.routes)
+    if routes is None:
+        return 2
+    checkers: dict[str, list[RecordChecker]] = {}
+    for route_dir in routes:
+        for path in sorted(route_dir.iterdir()):
+            if TRIAL_RE.match(path.name) and path.is_file():
+                checker = RecordChecker(root, path)
+                checker.run()
+                checkers.setdefault(route_dir.name, []).append(checker)
+    if not checkers:
+        sys.stderr.write(f"{PREFIX}: no trial records found; nothing was checked.\n")
+        return 2
+    facts = [fact for group in checkers.values() for c in group for fact in c.facts]
+    for fact in facts:
+        write(f"{fact.status}\t{fact.record}\t{fact.item}\t{fact.detail}".rstrip())
+    for route, trials in checkers.items():
+        report_route(root, route, trials)
+    findings = sum(fact.status in {"missing", "stale"} for fact in facts)
+    write("")
+    write(
+        f"{PREFIX}: {findings} finding(s) in {sum(map(len, checkers.values()))} "
+        "record(s). This is not a qualification verdict.",
+    )
+    return 1 if findings else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

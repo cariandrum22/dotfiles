@@ -1,0 +1,56 @@
+# Decision records
+
+Each file records one decision made by one authority function:
+`DEC-YYYY-MM-DD-<slug>.md`, dated with the day of the decision.
+
+## Authority functions
+
+<!--
+TODO(user): list each decision function this project recognizes, one per
+line, as "- <Name>: <what it decides>; held by <person or role>". The check
+accepts only the names listed here. A typical set separates:
+  adopting or amending the project's governing rules;
+  qualifying a verification toolchain configuration for a stated scope;
+  accepting a Claim on its evidence, including criticality determinations
+    and approval of protected acceptance inputs;
+  authorizing an identified release or deployment;
+  accepting an identified risk as an exception for one release.
+One person may hold several functions; each decision still names one.
+-->
+
+- TODO(user): <what it decides>; held by <person or role>
+
+## What a record states
+
+- the function exercised, the subject, the outcome, who decided, and when
+- the evidence considered and who or what produced it, including AI systems
+- who reviewed it, whether someone other than the decider assessed it, and
+  the limits of that independence
+- dissent, and for an exception: the release, affected Claims, impact,
+  compensating measures, accountable owner, expiry, reassessment conditions
+  and the disposition at expiry
+- what would reopen it, and which decisions under other functions it does
+  not make
+
+Each record exercises one function, and settles nothing under another:
+accepting a Claim does not authorize a release, and granting an exception
+accepts no Claim and supplies no missing evidence. A record that names one
+person as producer, reviewer and decider says so; it is not an independent
+approval.
+
+## Decision records and ADRs
+
+An ADR (`docs/adr/`) records why a design was chosen. It approves nothing.
+A decision record records the exercise of an authority: accepting a Claim,
+approving acceptance inputs, granting an exception, qualifying a toolchain,
+authorizing a release. An ADR may be evidence for a decision; a decision may
+cite an ADR.
+
+## What agents do and do not do
+
+An agent may draft a record from the template, list the evidence and its
+producers, and check that a record is complete and its references resolve.
+It never writes the decision text, the function exercised, the decider, or
+the date, and never presents a draft as a decision.
+
+Check the records with `python3 scripts/decision-record-check.py`.

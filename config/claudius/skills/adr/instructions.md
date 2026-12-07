@@ -14,7 +14,8 @@ already exist.
 - An ADR preserves why a design was chosen under the constraints of the time
   and why the alternatives were rejected. It is not an approval. Writing or
   finding an ADR never authorizes an exception, a release, or a statement that
-  a property is verified.
+  a property is verified. To record an approval, an exception, or another
+  exercise of authority, use `/decision-record`.
 - You produce a draft or a report. A person decides. Do not set a status that
   records a decision (`Accepted`, `Approved`, `Superseded`) unless the user
   tells you that the decision was made and by whom.

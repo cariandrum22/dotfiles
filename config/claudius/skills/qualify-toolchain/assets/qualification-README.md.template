@@ -1,0 +1,83 @@
+# Verification route qualification
+
+This directory holds trial records for the verification routes this project
+uses or evaluates. A route is the chain of tools that turns source into a
+checked result: translators, proof libraries, checkers, solvers, and the
+environment they run in.
+
+Governing procedure: TODO(user) (the project's adopted qualification
+procedure and the edition in force)
+
+Qualification authority: TODO(user) (who decides; one person may hold this
+and other functions, and that overlap is stated in every decision)
+
+## What qualification is, and what it is not
+
+- Qualification is a recorded decision of the qualification authority that a
+  route satisfies the applicable gates for a stated scope: source, configuration,
+  tool identities, and use. It is recorded under `docs/decisions/` and links
+  the trials it rests on.
+- A route with no such decision is a candidate, whatever its trials show.
+- A trial record is evidence. Passing a lint, a gate, or a CI job is not
+  qualification, and a zero exit status alone is not a pass.
+- A qualified route is qualified for its recorded scope only. It is never
+  described as sound in general, as supporting all of a language, or as
+  sufficient for the assurance of a whole product.
+- Qualifying a route establishes no claim. Claims are accepted separately
+  under `docs/claims/`.
+
+State vocabulary: TODO(user) (for example: candidate, qualified for scope,
+suspended, rejected for scope)
+
+## Gates
+
+Each line says what must be shown and what evidence counts. A gate that does
+not apply needs a recorded reason in the decision.
+
+| Gate | What must be shown | Evidence that counts |
+| --- | --- | --- |
+| `exact-source` | The verified artifact was generated from the actual product source and configuration | regeneration at a recorded revision; reachable items and model boundaries listed; stale or edited output rejected |
+| `meaning` | The independent specification states what the requirement means | a person's review of obligations, accepted and rejected cases, preconditions, ranges, panic and termination scope |
+| `proof-validation` | Required proofs or checks are present and accepted with no unapproved assumption | build log, assumption audit, statements compared with a trusted copy, independent checker run |
+| `boundaries` | Assumptions at the edges of the route hold for the claim | claim-specific evidence on codecs, inputs, dependency models, atomicity, cancellation, recovery |
+| `negative-controls` | The route and its acceptance checker reject what they must | expected failures for mutants, missing obligations, stale output, prohibited assumptions; known-valid controls |
+| `maintenance` | The route survives realistic change | executed specification-change and toolchain-update exercises with measured effort and CI time |
+| `independent-reproduction` | Someone else reproduces the results and judges their boundary | reproduction by a person who neither produced nor directed the results; tool or AI reruns only support it |
+| `release-binding` | The verified source and configuration are the ones released | match with build inputs, provenance, and artifact identifiers; treatment of each relevant configuration difference |
+
+Mapping to the governing procedure's own gate identifiers: TODO(user)
+
+## Trial records
+
+- Path: `docs/qualification/<route>/trial-NNN.md`. `<route>` is a lowercase
+  slug; `NNN` is a three-digit number, sequential per route, never reused.
+- Failed and abandoned trials are kept. A failed trial keeps its scope, its
+  diagnostics, and the last valid evidence.
+- Each trial records who ran it (a person, or an AI system or tool and the
+  person who directed it), who reviewed it, and the limits of that review's
+  independence. Work a person directs is counted as that person's work.
+- Changing a setting, an assumption, or the set of obligations makes a new
+  trial. Assumptions are never widened inside a trial to obtain a pass.
+- Choosing another route after a failure is a recorded decision.
+
+## What invalidates a qualification
+
+Reliance on a qualified route stops until the qualification authority records
+an assessment when any of these happens:
+
+- a pinned tool, library, solver, or environment identity changes
+- an input recorded in a trial changes, or the source or configuration in the
+  qualified scope changes
+- new information puts a component in question, such as a reported soundness
+  defect in a translator, checker, or model
+- evidence a gate rested on is found invalid
+
+When a route is suspended, every claim whose accepted evidence depends on it
+is reassessed.
+
+## Requalification
+
+Each applicable gate is classified as rerun, carried forward, or newly
+required. A carried-forward gate names its accepted evidence and argues why
+the changes do not invalidate it; the reviewer assesses that argument. A gate
+affected by an unresolved change is not carried forward.

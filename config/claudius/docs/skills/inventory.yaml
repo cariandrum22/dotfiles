@@ -327,7 +327,7 @@ skills:
     future_action: keep-standalone
     successor: []
     rationale: >-
-      Drafts and checks decision records in any repository. It reports missing or
+      Drafts and checks architecture decision records in any repository. It reports missing or
       outdated rationale and never records an approval. A project-local copy of
       the procedure governs when one exists.
 
@@ -341,6 +341,28 @@ skills:
       Registers counterexample-refutable properties in a project's invariant
       register. The meaning of a requirement stays with its human owner, so the
       skill returns a candidate row when it has no authority to decide.
+
+  claim:
+    topic: assurance-governance
+    role: utility
+    exposure: primary
+    future_action: keep-standalone
+    successor: []
+    rationale: >-
+      Drafts Claim records in Draft status, checks them with a fail-closed
+      script, and lists assurance statements that no Active Claim backs. It
+      never sets a status or records a criticality determination.
+
+  decision-record:
+    topic: assurance-governance
+    role: utility
+    exposure: primary
+    future_action: keep-standalone
+    successor: []
+    rationale: >-
+      Drafts and checks records of decisions made under a named authority
+      function. It never writes the decision, the decider, the function, or
+      the date. Distinct from adr, which records design rationale.
 
   check-tcb:
     topic: assurance-governance
@@ -362,8 +384,34 @@ skills:
     successor: []
     rationale: >-
       Layers assurance-oriented pull-request fields, issue forms, an ADR
-      directory, and an invariant register on top of the repository baseline.
-      It should be composed by a future assured-project profile.
+      directory, and an invariant register on top of the repository baseline,
+      with opt-in verification evidence scaffolding: a protected-inputs
+      identity manifest and check, an effect-boundary inventory, an
+      assumption and connection map, specification example records, and a
+      negative-controls gate. The assured-rust-backend profile composes it.
+
+  qualify-toolchain:
+    topic: assurance-governance
+    role: utility
+    exposure: primary
+    future_action: keep-standalone
+    successor: []
+    rationale: >-
+      Drafts trial records for a verification route, reports per gate which
+      evidence is recorded, missing, or stale, and drafts route comparisons for
+      an ADR. It never records a qualification verdict.
+
+  setup-architecture-template:
+    topic: assurance-governance
+    role: bootstrap
+    exposure: primary
+    future_action: keep-standalone-and-compose-into-assured-profile
+    successor: []
+    rationale: >-
+      Expands a user-supplied approved template byte for byte after verifying it
+      against its SHA-256 manifest, never overwrites, and proposes the copied
+      identities as protected inputs. The template is not stored in this
+      repository.
 
   setup-go-lint:
     topic: go

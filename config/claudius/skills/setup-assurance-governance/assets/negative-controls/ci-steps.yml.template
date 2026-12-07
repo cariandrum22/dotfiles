@@ -1,0 +1,7 @@
+# Step for the CI job that runs the acceptance checkers, after they are
+# built. Check-only; uses only `run:`, so there is no action to pin.
+# NEGATIVE_CONTROLS_TIMEOUT is the limit per control, in seconds.
+- name: Negative controls
+  env:
+    NEGATIVE_CONTROLS_TIMEOUT: "300"
+  run: bash scripts/negative-controls-check.sh
