@@ -86,6 +86,18 @@ def sync(source: Path, target: Path) -> None:
             raise TypeError(message)
         remove_managed(local, previous)
     merge_settings(local, managed)
+    # Older API Daybreak profiles can contain this tool approval without the
+    # server transport. The base config now provides both. Remove only the
+    # redundant stub so a profile edit can pass Codex's transport validation.
+    if target.name == "daybreak.config.toml":
+        servers = local.get("mcp_servers")
+        aws_docs = "awslabs_aws-documentation-mcp-server"
+        if isinstance(servers, dict) and servers.get(aws_docs) == {
+            "tools": {"read_documentation": {"approval_mode": "approve"}},
+        }:
+            del servers[aws_docs]
+            if not servers:
+                del local["mcp_servers"]
     rendered = tomli_w.dumps(sorted_tables(local))
 
     # Record both generations before replacing the config. If interrupted, the

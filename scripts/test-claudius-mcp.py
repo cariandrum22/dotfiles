@@ -232,6 +232,14 @@ class McpRegressionTests(unittest.TestCase):
             self.assertEqual(rendered["github"]["args"], self.servers["github"]["args"])
             self.assertIn("--isolated", rendered["playwright"]["args"])
         self.assert_opencode_servers()
+        aws_docs = "awslabs_aws-documentation-mcp-server"
+        aws_server = codex["mcp_servers"][aws_docs]
+        self.assertEqual(aws_server["command"], "uvx")
+        self.assertEqual(aws_server["args"], self.servers[aws_docs]["args"])
+        self.assertEqual(
+            aws_server["tools"],
+            {"read_documentation": {"approval_mode": "approve"}},
+        )
         policy = codex["mcp_servers"]["playwright"]
         for name, server in self.servers.items():
             if "url" in server:
@@ -516,6 +524,39 @@ class CodexConfigSyncTests(unittest.TestCase):
             "trusted",
         )
         self.assertNotIn("mcp_servers", settings)
+
+    def test_daybreak_sync_removes_only_the_inherited_aws_approval(self) -> None:
+        source = SOURCE / "codex-profiles/openai-daybreak.config.toml"
+        target = self.root / "daybreak.config.toml"
+        aws_docs = "mcp_servers.awslabs_aws-documentation-mcp-server"
+        approval = f'[{aws_docs}.tools.read_documentation]\napproval_mode = "approve"\n'
+        target.write_text(
+            '[projects."/fixture/project"]\ntrust_level = "trusted"\n'
+            '[mcp_servers.local]\ncommand = "local-command"\n' + approval,
+        )
+        self._sync_codex_config(source, target)
+        first = target.read_bytes()
+        self._sync_codex_config(source, target)
+        self.assertEqual(target.read_bytes(), first)
+        settings = tomllib.loads(target.read_text())
+        self.assertEqual(
+            settings["mcp_servers"], {"local": {"command": "local-command"}},
+        )
+        self.assertEqual(
+            settings["projects"]["/fixture/project"]["trust_level"], "trusted",
+        )
+
+        for extra in (
+            f'[{aws_docs}]\ncommand = "custom-command"\n',
+            f'[{aws_docs}.tools.search_documentation]\napproval_mode = "prompt"\n',
+        ):
+            with self.subTest(extra=extra):
+                target.write_text(extra + approval)
+                original = tomllib.loads(target.read_text())["mcp_servers"]
+                self._sync_codex_config(source, target)
+                self.assertEqual(
+                    tomllib.loads(target.read_text())["mcp_servers"], original,
+                )
 
     def test_codex_config_sync_seeds_missing_file(self) -> None:
         source = self.root / "managed api.toml"

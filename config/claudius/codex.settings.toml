@@ -10,6 +10,9 @@ approval_policy = "on-request"
 default_permissions = ":danger-full-access"
 web_search = "live"
 
+[mcp_servers.awslabs_aws-documentation-mcp-server.tools.read_documentation]
+approval_mode = "approve"
+
 [mcp_servers.playwright]
 disabled_tools = ["browser_run_code_unsafe", "browser_run_code"]
 default_tools_approval_mode = "prompt"
