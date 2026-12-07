@@ -65,10 +65,13 @@ nix build github:AeneasVerif/aeneas/<aeneas_rev>#aeneas
 Pin it as a flake input of the project (`github:AeneasVerif/aeneas/<rev>`)
 and put the package in the dev shell or the CI job. The Nix-built `charon` is
 a wrapper that sets `CHARON_TOOLCHAIN_IS_IN_PATH` and does not use `rustup`.
-The build compiles Charon, its Rust nightly toolchain derivations, and
-Aeneas from source; the flake declares no binary cache. Expect a long first
-build and several gigabytes in the Nix store. Use a recent Nix: Charon's
-`Cargo.lock` fetches a Git dependency at a revision that is no longer on the
+The flake declares no binary cache, so Charon and Aeneas are compiled from
+source. The Rust nightly is not compiled: `rust-overlay` downloads it, and
+Charon's `rust-toolchain` adds the compiler and `rustc-dev` for several cross
+targets (Windows, macOS, 32-bit and PowerPC Linux among them). On Linux
+aarch64 from a fresh `nixos/nix` container, the build took about 10 minutes
+on 10 cores and left about 22 GB in the store; check free disk before the
+first build. Use a recent Nix: Charon's `Cargo.lock` fetches a Git dependency at a revision that is no longer on the
 branch it names, and Nix 2.18 rejected it (`Cannot find Git revision ... in
 ref`), while Nix 2.36 fetched it.
 
@@ -109,9 +112,19 @@ With the release archive `nightly-2026.12.07-7d2dc39`: Aeneas
 `nightly-2026-11-25`, Aeneas Lean library on Lean `v4.36.0` with Mathlib
 `v4.36.0`:
 
-- the gate and every failure case on macOS (arm64)
-- regeneration on Linux (aarch64, container) with identical Lean output
+- the gate and every failure case on macOS (arm64, bash 3.2 and 5) and on
+  Linux (aarch64 container, bash 5) with the release archive
+- `nix build` of the Aeneas flake at that revision on Linux (aarch64); its
+  tools regenerated a Lean model byte-identical to the one the macOS release
+  archive produced, and the gate passed with them on the unchanged model and
+  failed on a hand-edited model and on a Rust change without regeneration
+- `lake exe cache get` and `lake build` of the generated model with the
+  Aeneas Lean library on Linux (aarch64): the build succeeded, compiling only
+  the model (the Aeneas library and Mathlib arrived pre-built). The project's
+  `.lake` took about 8 GB and the Lean toolchain about 3 GB. A Git fetch in
+  `cache get` failed once and succeeded on retry; after a failed
+  `cache get`, retry it rather than run `lake build`, which would compile
+  Mathlib from source.
 
-Not run: a Nix build of these revisions to completion, the gate on Linux, and
-`lake build` of the generated model. Run them on the project's own runner
-before relying on the route.
+Not run: the Nix build on macOS or x86_64, and proofs about the model. Run
+the route on the project's own runner before relying on it.
