@@ -4,31 +4,8 @@ Add Biome as the unified linter and formatter for JavaScript, TypeScript, JSX, T
 
 Biome replaces both ESLint and Prettier with a single tool. This skill configures the **strictest practical ruleset** suitable for production projects.
 
-## Existing Configuration Policy
-
-Before changing an existing repository file, inspect the current content and ask the user to confirm the proposed change. This applies even when the change is additive, such as merging config keys, appending CI steps, adding package scripts, normalizing workflow names, or updating tool versions.
-
-Do not ask when creating a missing file from this skill's template or when the user explicitly requested applying all changes without confirmation. Preserve project-specific settings and avoid replacing entire files unless the user approves that replacement.
-
-When an existing file is involved, present a concise change plan before editing:
-
-- `file`: target path
-- `current_state`: what exists and whether this skill owns it
-- `operation`: `skip`, `merge`, `update`, `replace`, or `create-adjacent`
-- `proposed_delta`: exact setting, block, command, or path change to add or modify
-- `risk`: compatibility, policy, or behavior risk
-- `question`: the approval needed from the user
-
-Default to `skip` or `merge`. Use `replace` only when the user explicitly
-approves replacing that file.
-
-If the user explicitly requested applying all changes without confirmation, do
-not wait for approval after presenting the plan. Still follow the plan, preserve
-project-specific settings, and do not use `replace` unless the user explicitly
-allowed replacement.
-
-Otherwise, if multiple existing files are affected, batch them in one plan and
-wait for approval before editing any of them.
+Component `biome` of `/setup-typescript-quality`. The Existing Configuration Policy in
+the skill's `instructions.md` applies to every step below.
 
 ## Prerequisites
 
@@ -60,7 +37,7 @@ Do NOT run this command automatically — the user must choose their package man
 
 If `biome.json` (or `biome.jsonc`) already exists, go to Step 3.
 
-Create `biome.json` in the project root from [biome.json.template](assets/biome.json.template). Replace `__BIOME_VERSION__` with the installed Biome version (e.g. `2.3.14`). Determine the version from:
+Create `biome.json` in the project root from [biome.json.template](../assets/biome/biome.json.template). Replace `__BIOME_VERSION__` with the installed Biome version (e.g. `2.3.14`). Determine the version from:
 
 - Nix: `biome --version` in the dev shell
 - npm: the version in `package.json` `devDependencies`
@@ -117,7 +94,7 @@ Determine the hook integration method (same logic as `/setup-just-lint` Step 1).
 
 #### Path A: Nix git-hooks.nix
 
-Add the hook from [hooks.nix.template](assets/hooks.nix.template) into the `hooks = { ... }` block. Do NOT duplicate if it already exists.
+Add the hook from [hooks.nix.template](../assets/biome/hooks.nix.template) into the `hooks = { ... }` block. Do NOT duplicate if it already exists.
 
 Hook added:
 
@@ -125,7 +102,7 @@ Hook added:
 
 #### Path B: Pre-commit local hooks
 
-Add the hook from [pre-commit-hooks.yaml.template](assets/pre-commit-hooks.yaml.template) to `.pre-commit-config.yaml`. Do NOT duplicate if a `biome-ci` hook already exists.
+Add the hook from [pre-commit-hooks.yaml.template](../assets/biome/pre-commit-hooks.yaml.template) to `.pre-commit-config.yaml`. Do NOT duplicate if a `biome-ci` hook already exists.
 
 ### 6. Remove conflicting tools (conditional)
 
@@ -163,5 +140,5 @@ These relaxations apply **only** to test files. Production code is unaffected.
 - Do NOT add `biome.json` to `.gitignore`. It MUST be committed so all team members use the same configuration.
 - The `--save-exact` flag for npm install is non-negotiable. Biome introduces breaking changes in minor versions.
 - If the project uses Vue, Svelte, or Astro: Biome's support for these frameworks is experimental (as of v2.3). Warn the user and suggest framework-specific lint plugins as supplements if needed.
-- Type checking (`tsc --noEmit`) is NOT provided by this skill. For TypeScript type validation, use `/setup-ts-typecheck`.
+- Type checking (`tsc --noEmit`) is NOT provided by this skill. For TypeScript type validation, use `/setup-typescript-quality components=typecheck` ([typecheck.md](typecheck.md)).
 - This skill does NOT configure code coverage. For coverage setup, integrate with the relevant testing framework skill.

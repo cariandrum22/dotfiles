@@ -111,7 +111,7 @@ Prefer typed ESLint when the repo needs any of the following:
 - security plugins
 - functional-programming rules that Biome cannot express precisely
 
-Use `/setup-typed-eslint-monorepo` for those richer surfaces.
+Use `/setup-typescript-quality components=eslint` for those richer surfaces.
 
 Use Biome selectively for plain JS or TS packages that do not need those specialized checks.
 

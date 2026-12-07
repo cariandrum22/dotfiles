@@ -96,11 +96,12 @@ naming surface for the core `CI - Lint` workflow.
 
 Run `/setup-rails-project`.
 
-Then run `/setup-typed-eslint-monorepo` for the frontend and package surfaces that need more than
-Biome, passing `profile=rails-monorepo`.
+Then run `/setup-typescript-quality components=eslint` for the frontend and package surfaces that need
+more than Biome, passing `profile=rails-monorepo`.
 
 If the repo also has plain TypeScript packages without framework-specific linting needs, use
-`/setup-ts-typecheck` and optionally `/setup-biome` selectively for those simpler surfaces.
+`/setup-typescript-quality components=typecheck`, optionally adding the `biome` component,
+selectively for those simpler surfaces.
 
 #### `tofu-infra`
 
@@ -137,9 +138,10 @@ Apply the matching skills only for real surfaces:
 - Tamarin (`.spthy` theories):
   `/setup-tamarin-lint`
 - TypeScript:
-  use `/setup-typed-eslint-monorepo profile=polyglot-oss` for framework-heavy,
+  use `/setup-typescript-quality components=eslint profile=polyglot-oss` for framework-heavy,
   browser-extension, GraphQL, security-sensitive, or functional-rule-heavy
-  surfaces; otherwise use `/setup-ts-typecheck` and optionally `/setup-biome`
+  surfaces; otherwise use `/setup-typescript-quality components=typecheck`, optionally
+  adding the `biome` component
 
 If the Ruby surface also uses Sorbet, layer
 `/setup-rails-project components=sorbet` after `/setup-ruby-lint`.

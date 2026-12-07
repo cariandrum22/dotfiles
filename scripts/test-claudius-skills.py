@@ -38,6 +38,30 @@ REPLACED_RAILS_SKILLS = [
     "setup-rails-testing",
     "setup-rails-ci",
 ]
+TS_QUALITY = "config/claudius/skills/setup-typescript-quality"
+TS_QUALITY_COMPONENTS = {
+    "eslint": [],
+    "typecheck": ["hooks.nix.template", "pre-commit-hooks.yaml.template"],
+    "biome": [
+        "biome.json.template",
+        "hooks.nix.template",
+        "pre-commit-hooks.yaml.template",
+    ],
+    "stylelint": ["stylelintrc.yml.template"],
+    "pandacss": [
+        "panda-practices-check.mjs.template",
+        "hooks.nix.template",
+        "pre-commit-hooks.yaml.template",
+    ],
+}
+TS_QUALITY_ESLINT_REFERENCES = ["surface-selection.md", "rule-patterns.md"]
+REPLACED_TS_QUALITY_SKILLS = [
+    "setup-biome",
+    "setup-ts-typecheck",
+    "setup-typed-eslint-monorepo",
+    "setup-stylelint",
+    "setup-pandacss",
+]
 
 
 def read(relative_path: str) -> str:
@@ -235,8 +259,8 @@ def check_tftpl_lint_skill(errors: list[str]) -> None:
 
 
 def check_biome_skill(errors: list[str]) -> None:
-    template = "config/claudius/skills/setup-biome/assets/biome.json.template"
-    instructions = "config/claudius/skills/setup-biome/instructions.md"
+    template = f"{TS_QUALITY}/assets/biome/biome.json.template"
+    instructions = f"{TS_QUALITY}/references/biome.md"
 
     try:
         config = json.loads(read(template))
@@ -375,19 +399,14 @@ def check_profile_policy(errors: list[str]) -> None:
 
 
 def check_pandacss_skill(errors: list[str]) -> None:
-    skill = "config/claudius/skills/setup-pandacss/skill.yaml"
-    instructions = "config/claudius/skills/setup-pandacss/instructions.md"
-    checker = (
-        "config/claudius/skills/setup-pandacss/assets/"
-        "panda-practices-check.mjs.template"
-    )
-    nix_hook = "config/claudius/skills/setup-pandacss/assets/hooks.nix.template"
-    precommit_hook = (
-        "config/claudius/skills/setup-pandacss/assets/"
-        "pre-commit-hooks.yaml.template"
-    )
+    skill = f"{TS_QUALITY}/skill.yaml"
+    instructions = f"{TS_QUALITY}/references/pandacss.md"
+    checker = f"{TS_QUALITY}/assets/pandacss/panda-practices-check.mjs.template"
+    nix_hook = f"{TS_QUALITY}/assets/pandacss/hooks.nix.template"
+    precommit_hook = f"{TS_QUALITY}/assets/pandacss/pre-commit-hooks.yaml.template"
 
-    check_contains(errors, skill, "name: setup-pandacss")
+    check_contains(errors, skill, "name: setup-typescript-quality")
+    check_contains(errors, skill, "PandaCSS")
     check_contains(errors, skill, "React Router 7")
     check_contains(errors, instructions, "strictTokens: true")
     check_contains(errors, instructions, "jsxFramework: 'react'")
@@ -515,28 +534,24 @@ def check_rails_ci_skill(errors: list[str]) -> None:
     check_contains(errors, instructions, "merge/update it in place")
 
 
-def check_rails_project_skill(errors: list[str]) -> None:
-    instructions = f"{RAILS_PROJECT}/instructions.md"
-    skill = f"{RAILS_PROJECT}/skill.yaml"
+def check_component_skill(
+    errors: list[str],
+    skill_dir: str,
+    components: dict[str, list[str]],
+) -> None:
+    instructions = f"{skill_dir}/instructions.md"
+    skill = f"{skill_dir}/skill.yaml"
 
-    check_contains(errors, skill, "name: setup-rails-project")
+    check_contains(errors, skill, f"name: {Path(skill_dir).name}")
     check_contains(errors, skill, "invocation: manual")
-    check_contains(
-        errors,
-        skill,
-        "components=" + ",".join(RAILS_PROJECT_COMPONENTS),
-    )
+    check_contains(errors, skill, "components=" + ",".join(components))
     check_contains(errors, instructions, "`components=...`")
     check_contains(errors, instructions, "Every component is opt-in")
     check_contains(errors, instructions, "Do NOT apply all components blindly")
     check_contains(errors, instructions, "Set up only the components")
-    check_contains(errors, instructions, "`ci` must run last")
-    check_contains(errors, instructions, "/setup-repository-baseline")
-    check_contains(errors, instructions, "/setup-local-quality-loop")
-    check_contains(errors, instructions, "/setup-github-guardrails")
 
-    for component, assets in RAILS_PROJECT_COMPONENTS.items():
-        reference = f"{RAILS_PROJECT}/references/{component}.md"
+    for component, assets in components.items():
+        reference = f"{skill_dir}/references/{component}.md"
         check_contains(errors, instructions, f"`{component}`")
         check_contains(errors, instructions, f"(references/{component}.md)")
         if not (ROOT / reference).is_file():
@@ -550,20 +565,24 @@ def check_rails_project_skill(errors: list[str]) -> None:
         for asset in assets:
             asset_path = f"assets/{component}/{asset}"
             check_contains(errors, reference, f"(../{asset_path})")
-            if not (ROOT / RAILS_PROJECT / asset_path).is_file():
-                errors.append(f"{RAILS_PROJECT}/{asset_path}: missing asset")
+            if not (ROOT / skill_dir / asset_path).is_file():
+                errors.append(f"{skill_dir}/{asset_path}: missing asset")
 
 
-def check_replaced_rails_skills(errors: list[str]) -> None:
-    instructions = f"{RAILS_PROJECT}/instructions.md"
+def check_replaced_skills(
+    errors: list[str],
+    skill_dir: str,
+    replaced: list[str],
+) -> None:
+    instructions = f"{skill_dir}/instructions.md"
     skills_dir = ROOT / "config/claudius/skills"
     errors.extend(
-        f"{name}: replaced by setup-rails-project"
-        for name in REPLACED_RAILS_SKILLS
+        f"{name}: replaced by {Path(skill_dir).name}"
+        for name in replaced
         if (skills_dir / name).exists()
     )
     pattern = re.compile(
-        "/(?:" + "|".join(REPLACED_RAILS_SKILLS) + r")(?![A-Za-z0-9_-])",
+        "/(?:" + "|".join(replaced) + r")(?![A-Za-z0-9_-])",
     )
     for path in sorted(skills_dir.rglob("*.md")):
         relative_path = str(path.relative_to(ROOT))
@@ -574,6 +593,50 @@ def check_replaced_rails_skills(errors: list[str]) -> None:
             errors.append(
                 f"{relative_path}: refers to replaced skill {match.group(0)}",
             )
+
+
+def check_rails_project_skill(errors: list[str]) -> None:
+    instructions = f"{RAILS_PROJECT}/instructions.md"
+
+    check_component_skill(errors, RAILS_PROJECT, RAILS_PROJECT_COMPONENTS)
+    check_contains(errors, instructions, "`ci` must run last")
+    check_contains(errors, instructions, "/setup-repository-baseline")
+    check_contains(errors, instructions, "/setup-local-quality-loop")
+    check_contains(errors, instructions, "/setup-github-guardrails")
+
+
+def check_replaced_rails_skills(errors: list[str]) -> None:
+    check_replaced_skills(errors, RAILS_PROJECT, REPLACED_RAILS_SKILLS)
+
+
+def check_typescript_quality_skill(errors: list[str]) -> None:
+    instructions = f"{TS_QUALITY}/instructions.md"
+    skill = f"{TS_QUALITY}/skill.yaml"
+    eslint = f"{TS_QUALITY}/references/eslint.md"
+
+    check_component_skill(errors, TS_QUALITY, TS_QUALITY_COMPONENTS)
+    check_contains(errors, skill, "allow-implicit-invocation: false")
+    check_contains(errors, instructions, "`pandacss` must run last")
+    check_contains(errors, instructions, "`eslint` runs first")
+    check_contains(errors, instructions, "### 2. Check overlaps and conflicts")
+    check_contains(errors, instructions, "do not set up both for one surface")
+    check_contains(errors, instructions, "Do NOT remove anything")
+    check_contains(errors, instructions, "/setup-git-hooks")
+    for name in TS_QUALITY_ESLINT_REFERENCES:
+        check_contains(errors, eslint, f"(eslint/{name})")
+        if not (ROOT / TS_QUALITY / "references/eslint" / name).is_file():
+            errors.append(f"{TS_QUALITY}/references/eslint/{name}: missing reference")
+    check_not_contains(errors, eslint, "](references/")
+    check_not_contains(errors, eslint, "](../setup-quality-profile/")
+    for profile in ["rails-monorepo", "polyglot-oss"]:
+        link = f"../../setup-quality-profile/references/{profile}.md"
+        check_contains(errors, eslint, f"({link})")
+        if not (ROOT / TS_QUALITY / "references" / link).resolve().is_file():
+            errors.append(f"{eslint}: broken link {link}")
+
+
+def check_replaced_typescript_quality_skills(errors: list[str]) -> None:
+    check_replaced_skills(errors, TS_QUALITY, REPLACED_TS_QUALITY_SKILLS)
 
 
 def check_rails_testing_skill(errors: list[str]) -> None:
@@ -641,8 +704,8 @@ def check_i18n_lint_skill(errors: list[str]) -> None:
 
 
 def check_stylelint_skill(errors: list[str]) -> None:
-    instructions = "config/claudius/skills/setup-stylelint/instructions.md"
-    template = "config/claudius/skills/setup-stylelint/assets/stylelintrc.yml.template"
+    instructions = f"{TS_QUALITY}/references/stylelint.md"
+    template = f"{TS_QUALITY}/assets/stylelint/stylelintrc.yml.template"
 
     check_contains(errors, instructions, "Do not switch package managers")
     check_contains(errors, instructions, "npm run lint:css")
@@ -799,10 +862,29 @@ def check_multicloud_iac_structure_skill(errors: list[str]) -> None:
 
 
 def check_typed_eslint_profile_selection(errors: list[str]) -> None:
-    instructions = (
-        "config/claudius/skills/setup-typed-eslint-monorepo/instructions.md"
-    )
+    instructions = f"{TS_QUALITY}/references/eslint.md"
+    main_instructions = f"{TS_QUALITY}/instructions.md"
+    skill = f"{TS_QUALITY}/skill.yaml"
+    quality_profile = "config/claudius/skills/setup-quality-profile/instructions.md"
 
+    check_contains(errors, skill, "profile=rails-monorepo|polyglot-oss")
+    check_contains(
+        errors,
+        main_instructions,
+        "profile=<rails-monorepo|polyglot-oss>",
+    )
+    check_contains(
+        errors,
+        main_instructions,
+        "/setup-typescript-quality components=eslint profile=polyglot-oss",
+    )
+    check_contains(errors, main_instructions, "never a component list")
+    check_contains(
+        errors,
+        quality_profile,
+        "/setup-typescript-quality components=eslint profile=polyglot-oss",
+    )
+    check_contains(errors, instructions, "without the\n`components=...` token")
     check_contains(errors, instructions, "profile=<rails-monorepo|polyglot-oss>")
     check_contains(errors, instructions, "profile=polyglot-oss")
     check_contains(errors, instructions, "Read the quality-profile reference")
@@ -1294,6 +1376,8 @@ def main() -> int:
     check_rails_ci_skill(errors)
     check_rails_project_skill(errors)
     check_replaced_rails_skills(errors)
+    check_typescript_quality_skill(errors)
+    check_replaced_typescript_quality_skills(errors)
     check_rails_testing_skill(errors)
     check_repository_baseline_skill(errors)
     check_i18n_lint_skill(errors)

@@ -157,10 +157,12 @@ If the repository also uses typed Ruby, layer
 
 ### TypeScript
 
-For plain TS and JS packages, prefer `/setup-ts-typecheck` and `/setup-biome`.
+For plain TS and JS packages, prefer
+`/setup-typescript-quality components=typecheck,biome`.
 
 For framework-heavy, browser-extension, GraphQL, security-sensitive, or
-functional-rule-heavy surfaces, prefer `/setup-typed-eslint-monorepo`.
+functional-rule-heavy surfaces, prefer
+`/setup-typescript-quality components=eslint`.
 
 ## CI Policy
 

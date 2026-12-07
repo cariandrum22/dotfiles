@@ -1,0 +1,18 @@
+version: 1
+name: setup-typescript-quality
+description: >-
+  Set up the quality stack for a JavaScript or TypeScript frontend from opt-in
+  components: typed ESLint for monorepo surfaces that need more than Biome,
+  TypeScript type checking (tsc --noEmit), Biome linting and formatting,
+  stylelint for CSS/SCSS, and PandaCSS setup or hardening for React,
+  React Router 7, Vite, and Storybook projects. Use when adding JS/TS lint,
+  format, type-check, stylesheet, or PandaCSS gates.
+targets:
+  claude-code:
+    invocation: manual
+    argument-hint: >-
+      [components=eslint,typecheck,biome,stylelint,pandacss]
+      [profile=rails-monorepo|polyglot-oss]
+      [surfaces: "web,addon,packages/foo"]
+  codex:
+    allow-implicit-invocation: false

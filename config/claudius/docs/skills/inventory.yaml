@@ -256,56 +256,18 @@ skills:
     rationale: >-
       Only relevant after choosing just, so it should not remain prominent on its own.
 
-  setup-biome:
+  setup-typescript-quality:
     topic: frontend-typescript
-    role: building-block
+    role: orchestrator
     exposure: primary
-    future_action: keep-standalone-and-compose-into-future-js-baseline
+    future_action: keep-and-compose-into-future-js-baseline
     successor: []
     rationale: >-
-      Strong standalone value for JS/TS projects. Still best treated as one building
-      block inside a broader project baseline.
-
-  setup-pandacss:
-    topic: frontend-typescript
-    role: building-block
-    exposure: primary
-    future_action: keep-standalone-and-compose-into-future-js-baseline
-    successor: []
-    rationale: >-
-      PandaCSS adoption is a meaningful frontend architecture decision. It should
-      be directly available for React/React Router apps while still composing with
-      Biome, TypeScript type checks, Storybook, and local quality-loop skills.
-
-  setup-ts-typecheck:
-    topic: frontend-typescript
-    role: building-block
-    exposure: primary
-    future_action: keep-standalone-and-compose-into-future-js-baseline
-    successor: []
-    rationale: >-
-      Type checking is a clean reusable unit and still useful independently.
-
-  setup-typed-eslint-monorepo:
-    topic: frontend-typescript
-    role: building-block
-    exposure: primary
-    future_action: keep-standalone-and-compose-into-js-baselines
-    successor: []
-    rationale: >-
-      Typed ESLint remains necessary for framework-heavy, browser-extension,
-      GraphQL-aware, security-sensitive, or functional-rule-heavy TypeScript
-      surfaces that Biome alone should not replace.
-
-  setup-stylelint:
-    topic: frontend-typescript
-    role: building-block
-    exposure: secondary
-    future_action: keep-standalone
-    successor: []
-    rationale: >-
-      Still useful for CSS/SCSS-heavy projects, but less central than Biome and type
-      checking in a modern default baseline.
+      One user-facing JavaScript/TypeScript quality skill. It absorbed the former
+      Biome, TypeScript type check, typed ESLint monorepo, stylelint, and PandaCSS
+      skills as opt-in components. Each component stays individually selectable
+      through components=..., and the typed ESLint profile and surface arguments
+      are unchanged.
 
   setup-c-lint:
     topic: c-cpp

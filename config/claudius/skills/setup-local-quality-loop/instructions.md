@@ -74,9 +74,9 @@ expects a Nix-flake project.
 
 The shared foundation is the mandatory baseline.
 
-Do NOT force `/setup-biome` automatically. Frontend or extension surfaces that need Vue, GraphQL,
-browser-extension, security, or functional linting should be handled by
-`/setup-typed-eslint-monorepo` and should keep domain-oriented root hook names as described in the
+Do NOT force `/setup-typescript-quality components=biome` automatically. Frontend or extension surfaces that need
+Vue, GraphQL, browser-extension, security, or functional linting should be handled by
+`/setup-typescript-quality components=eslint` and should keep domain-oriented root hook names as described in the
 profile reference.
 
 #### `tofu-infra`
@@ -99,9 +99,9 @@ after scanning the repository surface:
 - `/setup-lean-lint`
 - `/setup-python-lint`
 - `/setup-ruby-lint`
-- `/setup-ts-typecheck`
-- `/setup-biome`
-- `/setup-typed-eslint-monorepo`
+- `/setup-typescript-quality components=typecheck`
+- `/setup-typescript-quality components=biome`
+- `/setup-typescript-quality components=eslint`
 
 When normalizing hook names, prefer the stable language-surface names from the
 profile reference unless the repository already has a stronger domain-oriented

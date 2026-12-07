@@ -7,7 +7,10 @@ tooling second.
 Status: `setup-repository-baseline` is now the first implemented primary skill.
 The Rails consolidation is done: `setup-rails-project` replaced
 `setup-rails-api` and absorbed the nine single-purpose Rails skills as opt-in
-components. `setup-ruby-lint` stays separate for non-Rails Ruby. The remaining
+components. `setup-ruby-lint` stays separate for non-Rails Ruby. The
+Frontend/TypeScript consolidation is done: `setup-typescript-quality` absorbed
+`setup-biome`, `setup-ts-typecheck`, `setup-typed-eslint-monorepo`,
+`setup-stylelint`, and `setup-pandacss` as opt-in components. The remaining
 items below are still open.
 
 ## Target shape
@@ -92,8 +95,11 @@ Both should compose:
    primary entry points.
 
 2. Keep strong language-specific building blocks
-   Preserve `setup-biome`, `setup-ts-typecheck`, `setup-python-lint`,
-   `setup-c-lint`, and `setup-sql-lint` as directly useful standalone skills.
+   Preserve `setup-python-lint`, `setup-c-lint`, and `setup-sql-lint` as
+   directly useful standalone skills. The earlier intent to keep `setup-biome`
+   and `setup-ts-typecheck` standalone is superseded: they are now the `biome`
+   and `typecheck` components of `setup-typescript-quality`, each still
+   selectable on its own with `components=...`.
 
 3. Narrow the top-level catalog
    After new primary skills exist, reduce discoverability of component skills

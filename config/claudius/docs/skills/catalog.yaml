@@ -104,21 +104,9 @@ skills:
   setup-just-lint:
     category: foundation
     kind: building-block
-  setup-biome:
+  setup-typescript-quality:
     category: frontend-typescript
-    kind: building-block
-  setup-pandacss:
-    category: frontend-typescript
-    kind: building-block
-  setup-ts-typecheck:
-    category: frontend-typescript
-    kind: building-block
-  setup-typed-eslint-monorepo:
-    category: frontend-typescript
-    kind: building-block
-  setup-stylelint:
-    category: frontend-typescript
-    kind: building-block
+    kind: orchestrator
   setup-c-lint:
     category: c-cpp
     kind: building-block

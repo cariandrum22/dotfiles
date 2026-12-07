@@ -10,31 +10,8 @@ This skill is based on practices proven useful in a React Router 7 admin-console
 - Use explicit CSS cascade layers and React Router-compatible stylesheet loading.
 - Add check-only enforcement for inline styles, raw colors, and missing Panda config basics.
 
-## Existing Configuration Policy
-
-Before changing an existing repository file, inspect the current content and ask the user to confirm the proposed change. This applies even when the change is additive, such as merging config keys, appending CI steps, adding package scripts, normalizing workflow names, or updating tool versions.
-
-Do not ask when creating a missing file from this skill's template or when the user explicitly requested applying all changes without confirmation. Preserve project-specific settings and avoid replacing entire files unless the user approves that replacement.
-
-When an existing file is involved, present a concise change plan before editing:
-
-- `file`: target path
-- `current_state`: what exists and whether this skill owns it
-- `operation`: `skip`, `merge`, `update`, `replace`, or `create-adjacent`
-- `proposed_delta`: exact setting, block, command, or path change to add or modify
-- `risk`: compatibility, policy, or behavior risk
-- `question`: the approval needed from the user
-
-Default to `skip` or `merge`. Use `replace` only when the user explicitly
-approves replacing that file.
-
-If the user explicitly requested applying all changes without confirmation, do
-not wait for approval after presenting the plan. Still follow the plan, preserve
-project-specific settings, and do not use `replace` unless the user explicitly
-allowed replacement.
-
-Otherwise, if multiple existing files are affected, batch them in one plan and
-wait for approval before editing any of them.
+Component `pandacss` of `/setup-typescript-quality`. The Existing Configuration Policy in
+the skill's `instructions.md` applies to every step below.
 
 ## Prerequisites
 
@@ -42,7 +19,7 @@ wait for approval before editing any of them.
 - The project should be React, React Router, Vite, Storybook, or another JS/TS frontend that can run PandaCSS.
 - `node` must be available where hooks run.
 - If the project uses Nix Flakes and git-hooks.nix, ensure `/setup-git-hooks` has already been applied.
-- If the project needs JS/TS linting or type checking, compose this skill with `/setup-biome` and `/setup-ts-typecheck`.
+- If the project needs JS/TS linting or type checking, compose this component with `/setup-typescript-quality components=biome,typecheck` ([biome.md](biome.md), [typecheck.md](typecheck.md)).
 
 ## Steps
 
@@ -208,7 +185,7 @@ tests, Storybook, and production builds.
 
 ### 7. Add practice enforcement
 
-Copy [panda-practices-check.mjs.template](assets/panda-practices-check.mjs.template) to:
+Copy [panda-practices-check.mjs.template](../assets/pandacss/panda-practices-check.mjs.template) to:
 
 ```text
 scripts/check-pandacss-practices.mjs
@@ -216,8 +193,8 @@ scripts/check-pandacss-practices.mjs
 
 Then add either hook template when the project uses that backend:
 
-- Nix git-hooks.nix: [hooks.nix.template](assets/hooks.nix.template)
-- Pre-commit local hooks: [pre-commit-hooks.yaml.template](assets/pre-commit-hooks.yaml.template)
+- Nix git-hooks.nix: [hooks.nix.template](../assets/pandacss/hooks.nix.template)
+- Pre-commit local hooks: [pre-commit-hooks.yaml.template](../assets/pandacss/pre-commit-hooks.yaml.template)
 
 The check is intentionally narrow and check-only. It fails on:
 
