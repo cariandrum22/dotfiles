@@ -205,6 +205,10 @@ so these files must not be symlinks into the read-only Nix store. Activation ref
 settings while preserving local additions such as project trust. The source defaults remain
 declarative in this repository.
 
+The base Codex configuration grants automatic approval to the AWS documentation server's
+`read_documentation` tool. If the API Daybreak profile contains only a duplicate of that grant
+for this server, activation removes the duplicate so Codex can save project trust.
+
 Each writable target has a private `*.managed.json` sidecar recording the previous managed
 settings. Activation removes those owned settings before applying the new defaults, so deleting
 a declaration also removes it from the local configuration. MCP server and model provider
