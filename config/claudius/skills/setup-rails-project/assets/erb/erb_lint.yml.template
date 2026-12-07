@@ -1,0 +1,30 @@
+---
+# The linters that erb_lint enables by default stay enabled. Only the opt-in
+# linters are listed here.
+glob: "app/**/*.html{+*,}.erb"
+
+linters:
+  ErbSafety:
+    enabled: true
+
+  NoUnusedDisable:
+    enabled: true
+
+  HardCodedString:
+    enabled: true
+
+  Rubocop:
+    enabled: true
+    rubocop_config:
+      inherit_from:
+        - .rubocop.yml
+      Layout/InitialIndentation:
+        Enabled: false
+      Layout/LineLength:
+        Enabled: false
+      Layout/TrailingEmptyLines:
+        Enabled: false
+      Naming/FileName:
+        Enabled: false
+      Style/FrozenStringLiteralComment:
+        Enabled: false

@@ -89,15 +89,18 @@ Standard directories to exclude from all linters/formatters:
 
 | Language | Policy File |
 | --- | --- |
+| C / C++ | `linter-policy-c.md` |
 | Go | `linter-policy-go.md` |
 | Haskell | `linter-policy-haskell.md` |
 | JavaScript / TypeScript | `linter-policy-javascript-typescript.md` |
 | Just | `linter-policy-just.md` |
+| Lean | `linter-policy-lean.md` |
 | Nix | `linter-policy-nix.md` |
 | PureScript | `linter-policy-purescript.md` |
 | Python | `linter-policy-python.md` |
 | Ruby | `linter-policy-ruby.md` |
 | Rust | `linter-policy-rust.md` |
+| SQL | `linter-policy-sql.md` |
 | Tamarin | `linter-policy-tamarin.md` |
 | Terraform | `linter-policy-terraform.md` |
 | TLA+ | `linter-policy-tlaplus.md` |

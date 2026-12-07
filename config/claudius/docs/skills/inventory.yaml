@@ -48,23 +48,35 @@ proposed_primary_skills:
     notes:
       - This is where current git hook and local lint setup skills should converge.
       - Backend selection should be explicit rather than hard-coded to Nix.
+      - It absorbed the git-hooks.nix, shell lint, file hygiene, secrets scan, and
+        commitlint skills as components. The backend is decided. This skill is
+        the git-hooks.nix path, and its preflight stops and asks when a
+        repository has no flake or uses another hook manager.
+      - Components own the content of their CI steps; the ci-lint component of
+        setup-nix-flake is the only writer of the lint workflow.
   setup-nix-workspace:
     purpose: >-
       Optional Nix-based workspace bootstrap for teams that want reproducible local
       environments and hook execution through flakes.
     notes:
       - Keep separate from repository governance.
-      - Can compose setup-git-hooks and Nix-specific lint/CI helpers when selected.
+      - Can compose the git-hooks component of setup-local-quality-loop and the
+        lint and ci-lint components of setup-nix-flake when selected.
+      - setup-nix-flake absorbed the Nix lint and Nix CI lint skills as opt-in
+        components, so it is already close to this role.
   setup-rails-project:
     purpose: Rails-focused project baseline that composes repo baseline, local quality
       loop choice, and Rails/Ruby quality gates.
     notes:
-      - Existing setup-rails-api can evolve into this.
+      - Implemented. It replaced setup-rails-api and absorbed the single-purpose
+        Rails skills as opt-in components.
   setup-tofu-project:
     purpose: IaC-focused project baseline that composes repo baseline, local quality
       loop choice, and Terraform/OpenTofu quality gates.
     notes:
       - Existing setup-tofu-project is already close to this role.
+      - It absorbed the OpenTofu lint, tftpl lint, and IaC security skills as
+        opt-in components.
 
 skills:
   organize-context:
@@ -117,8 +129,10 @@ skills:
     successor: []
     rationale: >-
       Hosted enforcement is the durable policy surface for workflow naming,
-      required checks, permissions, and PR-title lint. It should remain aligned
-      with repository profiles and compose with the local quality loop.
+      required checks, permissions, and Action pinning. It verifies that the
+      commit-message, PR-title, and secret-scan steps exist and does not write
+      them. It should remain aligned with repository profiles and compose with
+      the local quality loop.
 
   setup-local-quality-loop:
     topic: foundation
@@ -129,7 +143,14 @@ skills:
     rationale: >-
       This skill coordinates local hooks, commitlint, and repo-wide lint CI for a
       chosen repository profile. It should stay separate from hosted GitHub policy
-      while sharing the same naming and check contract.
+      while sharing the same naming and check contract. It absorbed the former
+      git-hooks.nix, shell lint, file hygiene, secrets scan, and commitlint skills
+      as the components git-hooks, shell, file-hygiene, secrets, and commitlint.
+      A profile run applies all five as before. Each component stays individually
+      selectable through components=..., which runs only the listed components.
+      Hosted secret scanning and PR-title lint should still become the primary
+      guardrails in setup-github-guardrails, with these local hooks as optional
+      acceleration.
 
   setup-quality-profile:
     topic: foundation
@@ -145,95 +166,15 @@ skills:
     topic: foundation
     role: substrate
     exposure: primary
-    future_action: rename-or-compose-into-setup-nix-workspace
-    successor:
-      - setup-nix-workspace
+    future_action: keep
+    successor: []
     rationale: >-
       Valuable for teams choosing Nix, but optional relative to repository
-      governance and collaboration rules.
-
-  setup-git-hooks:
-    topic: foundation
-    role: substrate
-    exposure: secondary
-    future_action: absorb-into-backend-selection
-    successor:
-      - setup-local-quality-loop
-      - setup-nix-workspace
-    rationale: >-
-      Hook infrastructure is important, but should be selected or adapted by a
-      higher-level local quality skill instead of being the first user-facing step.
-
-  setup-nix-lint:
-    topic: foundation
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-nix-workspace
-    successor:
-      - setup-nix-workspace
-      - setup-local-quality-loop
-    rationale: >-
-      Useful once Nix is selected, but too implementation-specific to be a primary
-      repo-baseline entry point.
-
-  setup-shell-lint:
-    topic: foundation
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-local-quality-loop
-    successor:
-      - setup-local-quality-loop
-    rationale: >-
-      Good guardrail, but one of several local quality checks rather than a top-level
-      setup experience.
-
-  setup-file-hygiene:
-    topic: foundation
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-local-quality-loop
-    successor:
-      - setup-local-quality-loop
-      - setup-repository-baseline
-    rationale: >-
-      File hygiene matters broadly, but its policy belongs in the repo baseline while
-      its local enforcement belongs in the local quality loop.
-
-  setup-secrets-scan:
-    topic: foundation
-    role: building-block
-    exposure: secondary
-    future_action: split-between-platform-and-local-enforcement
-    successor:
-      - setup-github-guardrails
-      - setup-local-quality-loop
-    rationale: >-
-      Secret scanning is important, but should prefer hosted scanning and CI as the
-      primary guardrail, with local hooks as optional acceleration.
-
-  setup-commitlint:
-    topic: foundation
-    role: building-block
-    exposure: internal
-    future_action: fold-into-github-guardrails-and-local-quality-loop
-    successor:
-      - setup-github-guardrails
-      - setup-local-quality-loop
-    rationale: >-
-      Commit-message policy is real, but direct commitlint setup is too narrow for a
-      primary skill. PR-title lint and squash-merge policy should dominate.
-
-  setup-nix-ci-lint:
-    topic: foundation
-    role: building-block
-    exposure: internal
-    future_action: fold-into-github-guardrails-when-nix-backend-selected
-    successor:
-      - setup-github-guardrails
-      - setup-nix-workspace
-    rationale: >-
-      CI generation from Nix hook config is useful, but only after a Nix substrate
-      has been chosen.
+      governance and collaboration rules. It absorbed the former Nix lint and Nix
+      CI lint skills as the opt-in components lint and ci-lint. A run without
+      components=... still creates only the flake skeleton. Each component stays
+      individually selectable through components=..., which runs only the listed
+      components.
 
   setup-just:
     topic: foundation
@@ -243,68 +184,23 @@ skills:
     successor: []
     rationale: >-
       Task runner bootstrap is optional infrastructure. It should not be conflated
-      with repository governance.
+      with repository governance. It absorbed the former just lint skill as the
+      opt-in component lint, which is only relevant after choosing just. A run
+      without components=... still creates only the justfile.
 
-  setup-just-lint:
-    topic: foundation
-    role: building-block
-    exposure: internal
-    future_action: compose-into-local-quality-loop-when-just-is-adopted
-    successor:
-      - setup-local-quality-loop
-    rationale: >-
-      Only relevant after choosing just, so it should not remain prominent on its own.
-
-  setup-biome:
+  setup-typescript-quality:
     topic: frontend-typescript
-    role: building-block
+    role: orchestrator
     exposure: primary
-    future_action: keep-standalone-and-compose-into-future-js-baseline
+    future_action: keep-and-compose-into-future-js-baseline
     successor: []
     rationale: >-
-      Strong standalone value for JS/TS projects. Still best treated as one building
-      block inside a broader project baseline.
-
-  setup-pandacss:
-    topic: frontend-typescript
-    role: building-block
-    exposure: primary
-    future_action: keep-standalone-and-compose-into-future-js-baseline
-    successor: []
-    rationale: >-
-      PandaCSS adoption is a meaningful frontend architecture decision. It should
-      be directly available for React/React Router apps while still composing with
-      Biome, TypeScript type checks, Storybook, and local quality-loop skills.
-
-  setup-ts-typecheck:
-    topic: frontend-typescript
-    role: building-block
-    exposure: primary
-    future_action: keep-standalone-and-compose-into-future-js-baseline
-    successor: []
-    rationale: >-
-      Type checking is a clean reusable unit and still useful independently.
-
-  setup-typed-eslint-monorepo:
-    topic: frontend-typescript
-    role: building-block
-    exposure: primary
-    future_action: keep-standalone-and-compose-into-js-baselines
-    successor: []
-    rationale: >-
-      Typed ESLint remains necessary for framework-heavy, browser-extension,
-      GraphQL-aware, security-sensitive, or functional-rule-heavy TypeScript
-      surfaces that Biome alone should not replace.
-
-  setup-stylelint:
-    topic: frontend-typescript
-    role: building-block
-    exposure: secondary
-    future_action: keep-standalone
-    successor: []
-    rationale: >-
-      Still useful for CSS/SCSS-heavy projects, but less central than Biome and type
-      checking in a modern default baseline.
+      One user-facing JavaScript/TypeScript quality skill. It absorbed the former
+      Biome, TypeScript type check, typed ESLint monorepo, stylelint, and PandaCSS
+      skills as opt-in components. Each component stays individually selectable
+      through components=..., and the typed ESLint profile and surface arguments
+      are unchanged. Hooks and CI call package scripts through the detected
+      package manager.
 
   setup-c-lint:
     topic: c-cpp
@@ -333,7 +229,8 @@ skills:
     successor: []
     rationale: >-
       Lean/Lake quality checks are specific enough to stay standalone while
-      remaining available to the polyglot profile.
+      remaining available to the polyglot profile. The opt-in proof gate
+      audits listed theorems for sorryAx and axioms outside an allow-list.
 
   setup-python-lint:
     topic: python
@@ -353,7 +250,10 @@ skills:
     successor: []
     rationale: >-
       Cargo fmt and strict Clippy checks are a common reusable baseline for Rust
-      projects and polyglot repositories.
+      projects and polyglot repositories. Lint levels live in [workspace.lints]
+      with a check that every member inherits them, and the toolchain is pinned
+      to an exact release. Opt-in components add cargo-deny, a no_std target
+      build for core crates, and a crate dependency-direction check.
 
   setup-ruby-lint:
     topic: rails-ruby
@@ -362,159 +262,21 @@ skills:
     future_action: keep-standalone-and-compose-into-polyglot-profile
     successor: []
     rationale: >-
-      Generic Ruby RuboCop setup is useful outside Rails projects and should stay
-      separate from Rails-specific RuboCop policy.
+      Generic Ruby RuboCop setup plus the opt-in Sorbet component, shared by
+      Rails and non-Rails projects. Rails-specific RuboCop policy stays in
+      setup-rails-project.
 
-  setup-rubocop:
-    topic: rails-ruby
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-rails-project-baseline
-    successor:
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      Important, but Rails users usually want a broader quality baseline than only
-      RuboCop wiring.
-
-  setup-capybara-lint:
-    topic: rails-ruby
-    role: building-block
-    exposure: internal
-    future_action: compose-into-rails-project-baseline
-    successor:
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      Too granular for a primary skill. Better selected automatically when the
-      project actually uses Capybara/system tests.
-
-  setup-erb-lint:
-    topic: rails-ruby
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-rails-project-baseline
-    successor:
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      Useful only for view-heavy Rails apps, so it should be a domain component
-      rather than a top-level universal skill.
-
-  setup-i18n-lint:
-    topic: rails-ruby
-    role: building-block
-    exposure: internal
-    future_action: compose-into-rails-project-baseline
-    successor:
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      Valuable when i18n complexity exists, but too detailed to foreground.
-
-  setup-sorbet:
-    topic: rails-ruby
-    role: building-block
-    exposure: secondary
-    future_action: keep-standalone-and-compose-into-rails-project-baseline
-    successor:
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      Sorbet adoption is a meaningful standalone decision, but should still compose
-      into the full Rails baseline.
-
-  setup-rails-security:
-    topic: rails-ruby
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-rails-project-baseline
-    successor:
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      Security scanning belongs in the standard Rails stack, not as one of the first
-      skills the user has to discover manually.
-
-  setup-rails-db-safety:
-    topic: rails-ruby
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-rails-project-baseline
-    successor:
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      High-value guardrail, but specific enough that it fits better inside a Rails
-      project baseline.
-
-  setup-rails-testing:
-    topic: rails-ruby
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-rails-project-baseline
-    successor:
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      Coverage and test harness setup are standard baseline concerns for Rails rather
-      than a standalone first-contact skill.
-
-  setup-rails-ci:
-    topic: rails-ruby
-    role: building-block
-    exposure: internal
-    future_action: split-between-github-guardrails-and-rails-project-baseline
-    successor:
-      - setup-github-guardrails
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      CI is important, but should align with broader GitHub guardrails and derive from
-      the chosen project baseline.
-
-  setup-rails-api:
+  setup-rails-project:
     topic: rails-ruby
     role: orchestrator
     exposure: primary
-    future_action: evolve-into-setup-rails-project
-    successor:
-      - setup-rails-project
+    future_action: keep-and-realign-around-repo-baseline
+    successor: []
     rationale: >-
-      Already close to the right granularity: one user-facing Rails baseline that
-      composes many narrower building blocks.
-
-  setup-iac-security:
-    topic: iac-tofu
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-tofu-project-baseline
-    successor:
-      - setup-tofu-project
-    rationale: >-
-      Important but too narrow for initial discovery. Best bundled into the IaC
-      project baseline.
-
-  setup-tftpl-lint:
-    topic: iac-tofu
-    role: building-block
-    exposure: internal
-    future_action: compose-into-tofu-project-baseline
-    successor:
-      - setup-tofu-project
-    rationale: >-
-      Only relevant when templatefile usage exists, so it should not be a primary
-      top-level skill.
-
-  setup-tofu-lint:
-    topic: iac-tofu
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-tofu-project-baseline
-    successor:
-      - setup-tofu-project
-    rationale: >-
-      Core IaC quality checks belong in the OpenTofu project baseline.
+      One user-facing Rails baseline. It replaced setup-rails-api and absorbed the
+      former RuboCop, ERB, i18n, Capybara, security, database safety,
+      testing, and Rails CI skills as opt-in components. It reports missing shared
+      baselines and should later hand them off to the cross-project baseline skills.
 
   setup-tofu-project:
     topic: iac-tofu
@@ -524,31 +286,30 @@ skills:
     successor: []
     rationale: >-
       Already a strong top-level skill. It should keep its role, but hand off shared
-      governance and local backend choice to cross-project baseline skills.
+      governance and local backend choice to cross-project baseline skills. It
+      absorbed the former OpenTofu lint, tftpl lint, and IaC security skills as
+      the opt-in components lint, tftpl, and security. Each component stays
+      individually selectable through components=..., which runs only the listed
+      components. The commitlint scope argument is unchanged.
 
-  setup-multicloud-iac-structure:
+  setup-iac-structure:
     topic: iac-tofu
     role: orchestrator
     exposure: primary
     future_action: keep-as-primary-architecture-skill
     successor: []
     rationale: >-
-      Multi-cloud and multi-region repository shape is a durable architecture
-      concern that should be handled before project-specific OpenTofu quality gates.
-      It standardizes stack state boundaries, global/regional splits, provider-native
-      ownership paths, and deployment catalog placement across AWS, Azure, and GCP.
-
-  setup-google-workspace-iac:
-    topic: iac-tofu
-    role: orchestrator
-    exposure: primary
-    future_action: keep-as-primary-identity-iac-skill
-    successor: []
-    rationale: >-
-      Google Workspace and Cloud Identity need a dedicated identity-governance
-      IaC model separate from Google Cloud project infrastructure. This skill
-      covers Workspace state boundaries, group-management modes, credential
-      policy, and AWS federation separation.
+      One user-facing IaC repository structure skill. It absorbed the former
+      multi-cloud IaC structure and Google Workspace IaC skills as the opt-in
+      components multicloud and google-workspace. Repository shape is a durable
+      architecture concern that should be handled before project-specific OpenTofu
+      quality gates. multicloud standardizes stack state boundaries,
+      global/regional splits, provider-native ownership paths, and deployment
+      catalog placement across AWS, Azure, and GCP. google-workspace keeps the
+      dedicated identity-governance model for Google Workspace and Cloud Identity,
+      separate from Google Cloud project infrastructure: Workspace state
+      boundaries, group-management modes, credential policy, and AWS federation
+      separation.
 
   setup-sql-lint:
     topic: sql
@@ -558,3 +319,170 @@ skills:
     successor: []
     rationale: >-
       Clean language/domain-specific building block with standalone value.
+
+  adr:
+    topic: assurance-governance
+    role: utility
+    exposure: primary
+    future_action: keep-standalone
+    successor: []
+    rationale: >-
+      Drafts and checks architecture decision records in any repository. It reports missing or
+      outdated rationale and never records an approval. A project-local copy of
+      the procedure governs when one exists.
+
+  add-invariant:
+    topic: assurance-governance
+    role: utility
+    exposure: primary
+    future_action: keep-standalone
+    successor: []
+    rationale: >-
+      Registers counterexample-refutable properties in a project's invariant
+      register. The meaning of a requirement stays with its human owner, so the
+      skill returns a candidate row when it has no authority to decide.
+
+  claim:
+    topic: assurance-governance
+    role: utility
+    exposure: primary
+    future_action: keep-standalone
+    successor: []
+    rationale: >-
+      Drafts Claim records in Draft status, checks them with a fail-closed
+      script, and lists assurance statements that no Active Claim backs. It
+      never sets a status or records a criticality determination.
+
+  decision-record:
+    topic: assurance-governance
+    role: utility
+    exposure: primary
+    future_action: keep-standalone
+    successor: []
+    rationale: >-
+      Drafts and checks records of decisions made under a named authority
+      function. It never writes the decision, the decider, the function, or
+      the date. Distinct from adr, which records design rationale.
+
+  check-tcb:
+    topic: assurance-governance
+    role: utility
+    exposure: primary
+    future_action: keep-standalone
+    successor: []
+    rationale: >-
+      Reports changes to the trusted computing base, protected specifications,
+      and verification conditions before a pull request. In an assured project
+      the project-local copy is a protected input and takes precedence over
+      this shared procedure.
+
+  setup-assurance-governance:
+    topic: assurance-governance
+    role: building-block
+    exposure: primary
+    future_action: compose-into-assured-project-profile
+    successor: []
+    rationale: >-
+      Layers assurance-oriented pull-request fields, issue forms, an ADR
+      directory, and an invariant register on top of the repository baseline,
+      with opt-in verification evidence scaffolding: a protected-inputs
+      identity manifest and check, an effect-boundary inventory, an
+      assumption and connection map, specification example records, and a
+      negative-controls gate. The assured-rust-backend profile composes it.
+
+  qualify-toolchain:
+    topic: assurance-governance
+    role: utility
+    exposure: primary
+    future_action: keep-standalone
+    successor: []
+    rationale: >-
+      Drafts trial records for a verification route, reports per gate which
+      evidence is recorded, missing, or stale, and drafts route comparisons for
+      an ADR. It never records a qualification verdict.
+
+  setup-release-provenance:
+    topic: assurance-governance
+    role: building-block
+    exposure: primary
+    future_action: keep-standalone-and-compose-into-assured-profile
+    successor: []
+    rationale: >-
+      Sets up a release workflow that attests build provenance with GitHub
+      artifact attestations, a fail-closed check that binds the attested commit
+      and configuration digest to the verified identity of a Claim or trial,
+      and a per-release binding record. Evidence for the release-binding gate;
+      it authorizes no release.
+
+  setup-architecture-template:
+    topic: assurance-governance
+    role: bootstrap
+    exposure: primary
+    future_action: keep-standalone-and-compose-into-assured-profile
+    successor: []
+    rationale: >-
+      Expands a user-supplied approved template byte for byte after verifying it
+      against its SHA-256 manifest, never overwrites, and proposes the copied
+      identities as protected inputs. The template is not stored in this
+      repository.
+
+  setup-go-lint:
+    topic: go
+    role: building-block
+    exposure: primary
+    future_action: keep-standalone-and-compose-into-polyglot-profile
+    successor: []
+    rationale: >-
+      Check-only goimports and a strict golangci-lint v2 gate with standalone value.
+
+  setup-purescript-lint:
+    topic: purescript
+    role: building-block
+    exposure: primary
+    future_action: keep-standalone-and-compose-into-polyglot-profile
+    successor: []
+    rationale: >-
+      Check-only purs-tidy and a warnings-as-errors build with standalone value.
+
+  setup-tlaplus-lint:
+    topic: formal-methods
+    role: building-block
+    exposure: primary
+    future_action: keep-standalone-and-compose-into-polyglot-profile
+    successor: []
+    rationale: >-
+      Fast SANY checks in hooks and a separate fail-closed TLC gate. Bounds and
+      fairness stay recorded by the user; a bounded run is not reported as a proof.
+
+  setup-tamarin-lint:
+    topic: formal-methods
+    role: building-block
+    exposure: primary
+    future_action: keep-standalone-and-compose-into-polyglot-profile
+    successor: []
+    rationale: >-
+      Well-formedness hooks and a separate fail-closed lemma run that checks
+      executability lemmas first. Results concern the symbolic model only.
+
+  setup-rust-extraction:
+    topic: formal-methods
+    role: building-block
+    exposure: primary
+    future_action: keep-standalone-and-compose-into-assured-profile
+    successor: []
+    rationale: >-
+      Fail-closed exact-source gate for a Rust to Charon to Aeneas to Lean
+      route: regenerates the model with pinned tools and fails on stale or
+      hand-edited files, tool drift, sorry, and unlisted axioms. Says nothing
+      about soundness of the translation or the proofs.
+
+  setup-kani:
+    topic: formal-methods
+    role: building-block
+    exposure: primary
+    future_action: keep-standalone-and-compose-into-polyglot-profile
+    successor: []
+    rationale: >-
+      Manifest check in hooks and a separate fail-closed Kani run judged per
+      required harness on a pinned version. Results hold within the recorded
+      bounds and harness assumptions only.

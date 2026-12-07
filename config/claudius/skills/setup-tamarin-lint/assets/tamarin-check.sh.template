@@ -1,0 +1,354 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mode="${1:-wellformed}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+tamarin="${TAMARIN_PROVER:-tamarin-prover}"
+load_timeout="${TAMARIN_LOAD_TIMEOUT:-120}"
+prove_timeout="${TAMARIN_PROVE_TIMEOUT:-600}"
+executability_file="${TAMARIN_EXECUTABILITY_FILE:-tamarin-executability-lemmas.txt}"
+exclude_pattern="${TAMARIN_CHECK_EXCLUDE:-}"
+allowed_actions="${TAMARIN_ALLOW_UNPRODUCED_ACTIONS:-}"
+
+extra_args=()
+if [ -n "${TAMARIN_EXTRA_ARGS:-}" ]; then
+  read -r -a extra_args <<<"$TAMARIN_EXTRA_ARGS"
+fi
+
+timeout_cmd=""
+if command -v timeout >/dev/null 2>&1; then
+  timeout_cmd="timeout"
+elif command -v gtimeout >/dev/null 2>&1; then
+  timeout_cmd="gtimeout"
+fi
+
+# Tamarin prints Unicode symbols and aborts with an encoding error in a
+# non-UTF-8 locale, such as the default of a minimal CI container.
+case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+*[Uu][Tt][Ff]-8* | *[Uu][Tt][Ff]8*) ;;
+*) export LC_ALL=C.UTF-8 ;;
+esac
+
+failures=0
+work_dir="$(mktemp -d)"
+trap 'rm -rf "$work_dir"' EXIT
+log="$work_dir/tamarin.log"
+
+fail() {
+  echo "tamarin-check: FAIL: $*" >&2
+  failures=$((failures + 1))
+}
+
+run_tamarin() {
+  local limit="$1"
+  shift
+  "$timeout_cmd" "$limit" "$tamarin" ${extra_args[@]+"${extra_args[@]}"} "$@" >"$log" 2>&1
+}
+
+# Prints "<lemma>\t<trace quantifier>\t<status>" for each summary result line.
+summary_results() {
+  awk '
+    /summary of summaries:/ { in_summary = 1; next }
+    in_summary && match($0, /\((all-traces|exists-trace)\): /) {
+      quantifier = ($2 == "(all-traces):") ? "all-traces" : "exists-trace"
+      status = substr($0, RSTART + RLENGTH)
+      sub(/ \([0-9]+ steps\)[[:space:]]*$/, "", status)
+      printf "%s\t%s\t%s\n", $1, quantifier, status
+    }
+  ' "$log"
+}
+
+declared_lemmas() {
+  sed -nE 's/^[[:space:]]*lemma[[:space:]]+(\(modulo[[:space:]]+[A-Za-z]+\)[[:space:]]+)?([A-Za-z0-9_]+).*/\2/p' "$1"
+}
+
+# Prints "<lemma|restriction> <name>\t<action>" for each action fact that a
+# lemma or restriction mentions and no rule produces. Tamarin verifies an
+# all-traces lemma about such an action vacuously and reports no warning, so a
+# misspelled action name turns a security lemma into a statement about nothing.
+# Reads the theory as Tamarin prints it back, after includes, macros and
+# preprocessor defines are resolved.
+unproduced_actions() {
+  awk -v allowed="K KU KD $allowed_actions" '
+    function record_produced(text,    start, stop, segment, i, c, depth, token) {
+      while ((start = index(text, "--[")) > 0) {
+        text = substr(text, start + 3)
+        stop = index(text, "]->")
+        if (stop == 0) {
+          break
+        }
+        segment = substr(text, 1, stop - 1)
+        text = substr(text, stop + 3)
+        depth = 0
+        token = ""
+        for (i = 1; i <= length(segment); i++) {
+          c = substr(segment, i, 1)
+          if (c == "(") {
+            if (depth == 0 && token != "") {
+              produced[token] = 1
+            }
+            depth++
+            token = ""
+          } else if (c == ")") {
+            depth--
+            token = ""
+          } else if (depth == 0 && c ~ /[A-Za-z0-9_]/) {
+            token = token c
+          } else {
+            token = ""
+          }
+        }
+      }
+    }
+    function record_used(owner, text,    at, i, c, depth, token) {
+      while ((at = index(text, "@")) > 0) {
+        i = at - 1
+        while (i > 0 && substr(text, i, 1) == " ") {
+          i--
+        }
+        if (i > 0 && substr(text, i, 1) == ")") {
+          depth = 0
+          for (; i > 0; i--) {
+            c = substr(text, i, 1)
+            if (c == ")") {
+              depth++
+            } else if (c == "(" && --depth == 0) {
+              break
+            }
+          }
+          token = ""
+          for (i--; i > 0; i--) {
+            c = substr(text, i, 1)
+            if (c !~ /[A-Za-z0-9_]/) {
+              break
+            }
+            token = c token
+          }
+          if (token != "") {
+            used[owner "\t" token] = 1
+          }
+        }
+        text = substr(text, at + 1)
+      }
+    }
+    function flush() {
+      if (kind == "rule") {
+        record_produced(block)
+      } else if (kind != "") {
+        record_used(kind " " name, block)
+      }
+      kind = ""
+      block = ""
+    }
+    BEGIN {
+      count = split(allowed, names, /[[:space:]]+/)
+      for (i = 1; i <= count; i++) {
+        if (names[i] != "") {
+          produced[names[i]] = 1
+        }
+      }
+    }
+    /^summary of summaries:/ { exit }
+    /^rule / {
+      flush()
+      kind = "rule"
+      next
+    }
+    /^(lemma|restriction) / {
+      flush()
+      kind = $1
+      name = $0
+      sub(/^(lemma|restriction)[[:space:]]+/, "", name)
+      sub(/^\(modulo[[:space:]]+[A-Za-z]+\)[[:space:]]+/, "", name)
+      sub(/[^A-Za-z0-9_].*$/, "", name)
+      next
+    }
+    /^end$/ { flush() }
+    kind != "" { block = block " " $0 }
+    END {
+      flush()
+      for (key in used) {
+        split(key, parts, "\t")
+        if (!(parts[2] in produced)) {
+          print key
+        }
+      }
+    }
+  ' "$log" | sort
+}
+
+check_actions() {
+  local file="$1" owner action status=0
+  while IFS="$(printf '\t')" read -r owner action; do
+    fail "$file: $owner mentions action $action, which no rule produces"
+    status=1
+  done < <(unproduced_actions)
+  return "$status"
+}
+
+executability_lemmas() {
+  if [ -f "$executability_file" ]; then
+    awk -v theory="$1" '$1 == theory && NF >= 2 { print $2 }' "$executability_file"
+  fi
+}
+
+# Returns non-zero when the run cannot be trusted, whatever the lemma results.
+check_run() {
+  local file="$1" label="$2" limit="$3" status="$4"
+  if [ "$status" -eq 124 ]; then
+    fail "$file: $label timed out after ${limit}s"
+  elif [ "$status" -ne 0 ]; then
+    fail "$file: $label exited with status $status"
+  elif grep -Eq 'WARNING: .*wellformedness check' "$log"; then
+    fail "$file: $label reported well-formedness warnings"
+  elif [ "$mode" != "parse" ] && ! grep -q 'summary of summaries:' "$log"; then
+    fail "$file: $label produced no summary"
+  else
+    return 0
+  fi
+  tail -n 40 "$log" >&2
+  return 1
+}
+
+check_load() {
+  local file="$1" status=0
+  if [ "$mode" = "parse" ]; then
+    run_tamarin "$load_timeout" --parse-only "$file" || status=$?
+  else
+    run_tamarin "$load_timeout" --quit-on-warning "$file" || status=$?
+  fi
+  check_run "$file" "$mode check" "$load_timeout" "$status" || return 0
+  if [ "$mode" = "wellformed" ] && ! check_actions "$file"; then
+    return 0
+  fi
+  echo "tamarin-check: $file: $mode check passed"
+}
+
+check_executability() {
+  local file="$1" status=0 lemma line quantifier result
+  local -a names=() prove_args=()
+
+  while IFS= read -r lemma; do
+    names+=("$lemma")
+  done < <(executability_lemmas "$file")
+
+  if [ "${#names[@]}" -eq 0 ]; then
+    fail "$file: no executability lemma listed in $executability_file"
+    return 1
+  fi
+  if [ "${names[0]}" = "-" ]; then
+    echo "tamarin-check: $file: no executability lemma by recorded decision"
+    return 0
+  fi
+
+  for lemma in "${names[@]}"; do
+    prove_args+=("--prove=$lemma")
+  done
+  run_tamarin "$prove_timeout" --quit-on-warning "${prove_args[@]}" "$file" || status=$?
+  check_run "$file" "executability run" "$prove_timeout" "$status" || return 1
+  check_actions "$file" || return 1
+
+  status=0
+  for lemma in "${names[@]}"; do
+    line="$(summary_results | awk -F '\t' -v lemma="$lemma" '$1 == lemma' | head -n 1)"
+    quantifier="$(printf '%s' "$line" | cut -f 2)"
+    result="$(printf '%s' "$line" | cut -f 3)"
+    if [ -z "$line" ]; then
+      fail "$file: executability lemma $lemma is missing from the results"
+      status=1
+    elif [ "$quantifier" != "exists-trace" ]; then
+      fail "$file: executability lemma $lemma is not an exists-trace lemma"
+      status=1
+    elif [ "$result" != "verified" ]; then
+      fail "$file: executability lemma $lemma: $result"
+      status=1
+    else
+      echo "tamarin-check: $file: $lemma (exists-trace): verified"
+    fi
+  done
+  return "$status"
+}
+
+check_all_lemmas() {
+  local file="$1" status=0 results lemma quantifier result
+  run_tamarin "$prove_timeout" --quit-on-warning --prove "$file" || status=$?
+  check_run "$file" "lemma run" "$prove_timeout" "$status" || return 0
+
+  results="$(summary_results)"
+  if [ -z "$results" ]; then
+    fail "$file: lemma run reported no lemma results"
+    return 0
+  fi
+
+  while IFS="$(printf '\t')" read -r lemma quantifier result; do
+    if [ "$result" = "verified" ]; then
+      echo "tamarin-check: $file: $lemma ($quantifier): verified"
+    else
+      fail "$file: $lemma ($quantifier): $result"
+    fi
+  done <<<"$results"
+
+  while IFS= read -r lemma; do
+    if ! printf '%s\n' "$results" | cut -f 1 | grep -Fqx -- "$lemma"; then
+      fail "$file: lemma $lemma is declared but was not processed"
+    fi
+  done < <(declared_lemmas "$file")
+}
+
+case "$mode" in
+parse | wellformed | prove) ;;
+*)
+  echo "Usage: $0 [parse|wellformed|prove] [theory.spthy ...]" >&2
+  exit 2
+  ;;
+esac
+
+if ! command -v "$tamarin" >/dev/null 2>&1; then
+  echo "tamarin-check: $tamarin not found on PATH; nothing was checked." >&2
+  exit 1
+fi
+
+if [ -z "$timeout_cmd" ]; then
+  echo "tamarin-check: no timeout command (timeout or gtimeout) found on PATH;" \
+    "refusing to run Tamarin without a time limit." >&2
+  exit 1
+fi
+
+files=()
+if [ "$#" -gt 0 ]; then
+  files=("$@")
+else
+  while IFS= read -r file; do
+    if [ -n "$exclude_pattern" ] && printf '%s\n' "$file" | grep -Eq -- "$exclude_pattern"; then
+      continue
+    fi
+    files+=("$file")
+  done < <(git ls-files -- '*.spthy')
+fi
+
+if [ "${#files[@]}" -eq 0 ]; then
+  echo "tamarin-check: no .spthy theories found; nothing was checked." >&2
+  exit 1
+fi
+
+for file in "${files[@]}"; do
+  if [ "$mode" = "prove" ]; then
+    if check_executability "$file"; then
+      check_all_lemmas "$file"
+    else
+      fail "$file: all-traces lemmas not run because the executability check failed"
+    fi
+  else
+    check_load "$file"
+  fi
+done
+
+if [ "$failures" -gt 0 ]; then
+  echo "tamarin-check: $failures problem(s) found in $mode mode." >&2
+  exit 1
+fi
+
+echo "tamarin-check: $mode mode passed for ${#files[@]} theory file(s)."

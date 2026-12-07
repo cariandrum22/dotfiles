@@ -2,7 +2,7 @@
   hooks:
     - id: sqlfluff-lint
       name: SQLFluff lint
-      entry: sqlfluff lint
+      entry: ./scripts/sqlfluff-check.py
       language: system
-      files: \.sql$
-      pass_filenames: true
+      files: (\.sql|(^|/)\.sqlfluff(ignore)?)$
+      pass_filenames: false

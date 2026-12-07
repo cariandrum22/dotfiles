@@ -1,0 +1,53 @@
+name: Invariant Proposal
+description: Propose a property to track in the invariant register.
+title: "invariant: "
+labels:
+  - invariant
+body:
+  - type: markdown
+    attributes:
+      value: |
+        State one property per issue. The specification owner decides whether
+        it is adopted and what it means. An entry in the register is not
+        evidence that the property holds.
+  - type: textarea
+    id: source
+    attributes:
+      label: Source Requirement
+      description: Where does the requirement come from?
+    validations:
+      required: true
+  - type: textarea
+    id: property
+    attributes:
+      label: Property
+      description: >-
+        One sentence naming the subject, the assumptions, and what holds
+        before and after the operation.
+    validations:
+      required: true
+  - type: textarea
+    id: counterexample
+    attributes:
+      label: Violating Example
+      description: One input or transition that would violate the property.
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: Responsible Context, Crate, or Module
+    validations:
+      required: true
+  - type: textarea
+    id: enforcement
+    attributes:
+      label: Proposed Enforcement and Verification
+      description: >-
+        Layer (types, formal proof, property or differential tests, lint or
+        CI, review convention), what each method covers, and what remains
+        unverified.
+  - type: textarea
+    id: open
+    attributes:
+      label: Open Questions for the Specification Owner

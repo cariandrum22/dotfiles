@@ -48,7 +48,9 @@ protection.
 
 Preferred display names:
 
-- `Lint`
+- `Lint` (the repo-wide job of `CI - Lint` only)
+- `Rails Lint`
+- `Rails Test`
 - `Ruby Scan`
 - `Web Lint`
 - `Add-on Lint`
@@ -93,8 +95,9 @@ hook stable if the command behind it changes.
 
 The backend baseline should include:
 
-- RuboCop with Rails, performance, rake, minitest, and thread-safety plugins
-- Sorbet when the repo uses static typing
+- RuboCop with Rails, performance, rake, and thread-safety plugins, plus the
+  plugins for the test framework in use (Minitest or RSpec)
+- Sorbet when the repo uses static typing (`/setup-ruby-lint components=sorbet`)
 - Brakeman
 - bundler-audit
 - Zeitwerk validation when it is a Rails application
@@ -111,7 +114,7 @@ Prefer typed ESLint when the repo needs any of the following:
 - security plugins
 - functional-programming rules that Biome cannot express precisely
 
-Use `/setup-typed-eslint-monorepo` for those richer surfaces.
+Use `/setup-typescript-quality components=eslint` for those richer surfaces.
 
 Use Biome selectively for plain JS or TS packages that do not need those specialized checks.
 
@@ -131,4 +134,6 @@ Typical minimum:
 
 - `CI - Lint / Lint`
 
-Add stack-specific required checks only when they are durable and clearly owned.
+Add stack-specific required checks only when they are durable and clearly owned,
+for example `CI - Rails / Rails Lint` and `CI - Rails / Rails Test`. Do not reuse
+the job name `Lint` or `Test` in another workflow.

@@ -1,0 +1,9 @@
+# frozen_string_literal: true
+
+# Migrations up to this version are treated as already applied and are not
+# checked. Only newer migrations are checked.
+StrongMigrations.start_after = __START_AFTER__
+
+# The version of the production database, so that the checks match production
+# even when development runs a newer server.
+StrongMigrations.target_version = __DB_VERSION__

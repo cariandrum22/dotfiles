@@ -1,0 +1,803 @@
+#!/usr/bin/env python3
+"""Check claim records under docs/claims/ for completeness and dangling references.
+
+Usage: claim-record-check.py [--require-claims] [--fail-on-reassess]
+                             [CLM-NNN | <base>..<head>]
+
+Reports, per record:
+  ERROR     a missing or empty field, section, or table; an unknown status,
+            basis, or kind; a status history that does not lead to the
+            recorded status; a reference (INV, CLM, DEC, ADR, link, evidence
+            path) that does not resolve; a protected-input identity that
+            differs from the file or from docs/assurance/protected-inputs.sha256
+  OPEN      a value still marked TODO (an ERROR when the status is Active or
+            Suspended)
+  ASSUMED   a link in the chain of connections recorded as assumed
+  REASSESS  with <base>..<head>: a changed path that matches a watched path
+            or a path the record relies on
+  NOTICE    with <base>..<head>: a record renamed in the range (both paths)
+
+Status history rows that record a decision are checked against the decision
+record they name in docs/decisions/: it must exist, name the CLM id in its
+Subject or Related records, have the same decider and date as the row, and
+exercise the function that docs/decisions/README.md marks with
+"#@claim-status-function <function>" (compared ignoring case). Without that
+directive the function is reported OPEN, not passed.
+
+With <base>..<head> (compared from their merge base to <head>, committed
+content only; a shallow clone or a missing revision is exit 2):
+  ERROR     a claim record deleted in the range, or renamed so that its CLM
+            id no longer has a record (records are kept, also when Suspended
+            or Withdrawn); a Status changed without a new status-history row;
+            status-history rows from before the range changed or removed; a
+            new row dated before the last earlier row
+  Whether a new row's date falls within the range's commit dates is not
+  checked: commit dates come from the committer's clock, change on rebase,
+  and a decision can precede the commit that records it.
+
+Exit 0: no ERROR. Exit 1: ERROR, or REASSESS with --fail-on-reassess.
+Exit 2: nothing was checked (Python older than 3.15, no records with
+--require-claims, unknown CLM id, git failure, bad arguments).
+
+A pass shows that the records are complete in form, that their references
+resolve, and that the names in them agree with the decision records. It does
+not show that any Claim holds, that its evidence supports it, that a status
+was decided correctly, or that the named person holds the authority or wrote
+the decision record. Read-only. Run from the repository root.
+"""
+
+import fnmatch
+import hashlib
+import re
+import subprocess  # noqa: S404 - runs git with a fixed argument vector
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+PREFIX = "claim-record-check"
+if sys.version_info < (3, 15):
+    sys.stderr.write(f"{PREFIX}: FAIL: Python 3.15 or newer is required.\n")
+    sys.stderr.write(f"{PREFIX}: nothing was checked.\n")
+    raise SystemExit(2)
+
+CLAIMS = Path("docs/claims")
+DECISIONS = Path("docs/decisions")
+MANIFEST = Path("docs/assurance/protected-inputs.sha256")
+STATUSES = ("Draft", "Active", "Suspended", "Withdrawn")
+TRANSITIONS = {
+    "Draft": ("Draft", "Active", "Withdrawn"),
+    "Active": ("Suspended", "Withdrawn"),
+    "Suspended": ("Active", "Withdrawn"),
+    "Withdrawn": (),
+}
+WITHDRAWAL = ("disproved", "unsupportable", "superseded", "no longer required")
+BASES = ("proved", "tested", "reviewed", "assumed")
+STRICT_STATUSES = ("Active", "Suspended")
+DETERMINATIONS = ("critical", "not critical")
+SPEC_KINDS = ("independent", "embedded")
+USAGE = (
+    "usage: claim-record-check.py [--require-claims] [--fail-on-reassess]"
+    " [CLM-NNN | <base>..<head>]"
+)
+
+# section -> (fields, table columns, table rows required); None = prose
+SCHEMA: dict[str, tuple[tuple[str, ...], tuple[str, ...], bool] | None] = {
+    "": (("Status", "Owner", "Governing requirement"), (), False),
+    "Statement": None,
+    "Scope": (
+        ("Subject", "Included", "Excluded", "Dependencies", "Effect paths and closure"),
+        (),
+        False,
+    ),
+    "Criticality": (
+        (
+            "Harm",
+            "Irreversibility",
+            "Adversarial reachability",
+            "Shared-dependency impact",
+            "Proposed classification",
+            "Determination",
+            "Determined by",
+            "Decision record",
+            "Reassess determination when",
+        ),
+        (),
+        False,
+    ),
+    "Property and specification": (
+        (
+            "Product requirement",
+            "Governing specification",
+            "Specification kind",
+            "Embedded-specification conditions",
+            "Specification validated by",
+            "Formal property",
+            "Other specifications",
+        ),
+        (),
+        False,
+    ),
+    "Verification route": (
+        (
+            "Assurance profile",
+            "Route",
+            "Route decision",
+            "Commands",
+            "Bounds and exclusions",
+        ),
+        ("Obligation", "Kind", "Location", "Assumptions", "Result"),
+        True,
+    ),
+    "Verified identity": (
+        (
+            "Source revision",
+            "Dependency locks",
+            "Verification toolchain",
+            "Production toolchain",
+            "Target and features",
+            "Configuration differences",
+            "Artifact identifiers",
+        ),
+        (),
+        False,
+    ),
+    "Chain of connections": ((), ("Link", "Basis", "Evidence", "Owner"), True),
+    "Assumptions and trusted base": (
+        ("Trusted base",),
+        ("Assumption", "Owner", "Enforcement or review", "Detection and response"),
+        True,
+    ),
+    "Protected acceptance inputs": (
+        (
+            "Fixed identity",
+            "Integrity at evaluation",
+            "Controlled change",
+            "Procedural protection",
+        ),
+        ("Input", "Path", "SHA-256"),
+        True,
+    ),
+    "Negative controls": (
+        ("Known-valid controls",),
+        ("Control", "Rejects", "Evidence", "Result"),
+        True,
+    ),
+    "Authorship and review": (
+        (
+            "Produced by",
+            "Directed by",
+            "Reviewed by",
+            "Assessed by another person",
+            "Limits of independence",
+        ),
+        (),
+        False,
+    ),
+    "Exceptions": (("Exceptions",), (), False),
+    "Re-evaluation": (("Watch paths", "Other conditions"), (), False),
+    "Status history": (
+        (),
+        ("Date", "Status", "Reason", "Decided by", "Decision record"),
+        False,
+    ),
+}
+PATH_CELLS = ("Location", "Evidence", "Path")
+
+COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+HEADING = re.compile(r"^## (.+?)\s*$")
+FIELD = re.compile(r"^- ([A-Z][A-Za-z -]*): ?(.*)$")
+SEPARATOR = re.compile(r"^\|[\s|:-]+\|$")
+NAME = re.compile(r"^(CLM-\d{3,})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
+OPEN = re.compile(r"\bTODO\b|^<[^>]*>$")
+TICKED = re.compile(r"`([^`\s]+)`")
+LINK = re.compile(r"\]\(([^)\s]+)\)")
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+STATUS_FUNCTION = re.compile(r"^#@claim-status-function[ \t]+(.*?)\s*$", re.MULTILINE)
+REFS = {
+    "INV": re.compile(r"\bINV-\d{3,}\b"),
+    "CLM": re.compile(r"\bCLM-\d{3,}\b"),
+    "DEC": re.compile(r"\bDEC-\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*"),
+    "ADR": re.compile(r"\bADR-(\d{4})\b"),
+}
+
+
+class UnusableError(Exception):
+    """Raised when nothing could be checked."""
+
+
+@dataclass
+class Block:
+    """The fields, table, and prose of one section."""
+
+    fields: dict[str, str] = field(default_factory=dict)
+    header: list[str] = field(default_factory=list)
+    rows: list[dict[str, str]] = field(default_factory=list)
+    prose: list[str] = field(default_factory=list)
+
+    def add_table_line(self, line: str) -> None:
+        """Take a table line as the header, a separator, or a row."""
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if not self.header:
+            self.header = cells
+        elif not SEPARATOR.match(line.strip()):
+            self.rows.append(dict(zip(self.header, cells, strict=False)))
+
+
+@dataclass
+class Record:
+    """One parsed claim record."""
+
+    path: Path
+    ident: str
+    text: str = ""
+    title: str = ""
+    blocks: dict[str, Block] = field(default_factory=dict)
+    findings: list[str] = field(default_factory=list)
+
+    def get(self, section: str, name: str) -> str:
+        """Return one field value, or an empty string."""
+        return self.blocks.get(section, Block()).fields.get(name, "")
+
+    def rows(self, section: str) -> list[dict[str, str]]:
+        """Return the table rows of one section."""
+        return self.blocks.get(section, Block()).rows
+
+    def add(self, kind: str, message: str) -> None:
+        """Record one finding."""
+        self.findings.append(f"{kind} {self.path}: {message}")
+
+    @property
+    def status(self) -> str:
+        """Return the recorded status."""
+        return self.get("", "Status").strip()
+
+
+def is_open(value: str) -> bool:
+    """Return whether a value is still a placeholder."""
+    return OPEN.search(value.strip()) is not None
+
+
+def parse(path: Path, ident: str, raw: str | None = None) -> Record:
+    """Read a record (from raw text when given) into fields, tables, and prose."""
+    text = COMMENT.sub("", path.read_text(encoding="utf-8") if raw is None else raw)
+    record = Record(path, ident, text)
+    block = record.blocks.setdefault("", Block())
+    last = ""
+    for line in text.splitlines():
+        heading = HEADING.match(line)
+        item = FIELD.match(line)
+        if last and line.startswith("  ") and line.strip():
+            block.fields[last] = f"{block.fields[last]} {line.strip()}"
+            continue
+        last = item.group(1) if item else ""
+        if item:
+            block.fields[last] = item.group(2).strip()
+        elif line.startswith("# ") and not record.title:
+            record.title = line[2:].strip()
+        elif heading:
+            block = record.blocks.setdefault(heading.group(1), Block())
+        elif line.startswith("|"):
+            block.add_table_line(line)
+        elif line.strip():
+            block.prose.append(line.strip())
+    return record
+
+
+def check_value(record: Record, where: str, value: str) -> None:
+    """Report an empty or placeholder value."""
+    if not value.strip():
+        record.add("ERROR", f"{where} is empty")
+    elif is_open(value):
+        kind = "ERROR" if record.status in STRICT_STATUSES else "OPEN"
+        record.add(kind, f"{where} is not filled in")
+
+
+def check_section(record: Record, section: str, block: Block) -> None:
+    """Check the fields and table that one section requires."""
+    name = section or "preamble"
+    spec = SCHEMA[section]
+    if spec is None:
+        check_value(record, name, " ".join(block.prose))
+        return
+    fields, columns, rows_required = spec
+    for item in fields:
+        if item not in block.fields:
+            record.add("ERROR", f"{name}: field '{item}' is missing")
+        else:
+            check_value(record, f"{name}: {item}", block.fields[item])
+    missing = [column for column in columns if column not in block.header]
+    if missing:
+        record.add("ERROR", f"{name}: table lacks columns {missing}")
+    elif rows_required and not block.rows:
+        record.add("ERROR", f"{name}: table has no rows")
+    for number, row in enumerate(block.rows if rows_required else [], 1):
+        for column in columns:
+            check_value(record, f"{name} row {number}: {column}", row.get(column, ""))
+
+
+def check_form(record: Record) -> None:
+    """Check that every required section, field, column, and row is present."""
+    if not record.title.startswith(f"{record.ident}:"):
+        record.add("ERROR", f"title must start with '# {record.ident}:'")
+    for section in SCHEMA:
+        if section in record.blocks:
+            check_section(record, section, record.blocks[section])
+        else:
+            record.add("ERROR", f"section '## {section}' is missing")
+
+
+def check_choice(
+    record: Record,
+    name: str,
+    value: str,
+    allowed: tuple[str, ...],
+) -> None:
+    """Report a filled-in value that is not in its fixed vocabulary."""
+    if value and not is_open(value) and value not in allowed:
+        record.add("ERROR", f"{name} '{value}' is not one of {allowed}")
+
+
+def check_choices(record: Record) -> None:
+    """Check values that must come from a fixed vocabulary."""
+    check_choice(record, "status", record.status, STATUSES)
+    determination = record.get("Criticality", "Determination").strip()
+    check_choice(record, "Determination", determination, DETERMINATIONS)
+    if is_open(determination):
+        record.add("NOTICE", "no recorded criticality determination: treat as critical")
+    spec = "Property and specification"
+    kind = record.get(spec, "Specification kind").strip()
+    check_choice(record, "Specification kind", kind, SPEC_KINDS)
+    conditions = record.get(spec, "Embedded-specification conditions").lower()
+    if kind == "embedded" and conditions.startswith("n/a"):
+        record.add("ERROR", "an embedded specification needs its conditions recorded")
+    for number, row in enumerate(record.rows("Chain of connections"), 1):
+        basis = row.get("Basis", "").strip()
+        check_choice(record, f"link {number} basis", basis, BASES)
+        if basis == "assumed":
+            link = row.get("Link", "")
+            record.add("ASSUMED", f"link {number} '{link}' rests on an assumption")
+
+
+def check_history_row(record: Record, number: int, row: dict[str, str]) -> None:
+    """Check that one non-initial history row records a decision."""
+    where = f"status history row {number}"
+    status = row.get("Status", "").strip()
+    if not DATE.match(row.get("Date", "").strip()):
+        record.add("ERROR", f"{where}: Date must be YYYY-MM-DD")
+    for column in ("Reason", "Decided by", "Decision record"):
+        value = row.get(column, "")
+        if status != "Draft" and (not value.strip() or is_open(value)):
+            record.add("ERROR", f"{where}: a {status} entry needs '{column}'")
+    reason = row.get("Reason", "").strip()
+    if status == "Withdrawn" and not reason.lower().startswith(WITHDRAWAL):
+        record.add("ERROR", f"{where}: a withdrawal reason starts with {WITHDRAWAL}")
+    if reason.lower().startswith("superseded") and not REFS["CLM"].search(reason):
+        record.add("ERROR", f"{where}: a superseded Claim names its successor CLM")
+
+
+def check_history(record: Record) -> None:
+    """Check that the status history is a sequence of recorded decisions."""
+    previous = "Draft"
+    for number, row in enumerate(record.rows("Status history"), 1):
+        status = row.get("Status", "").strip()
+        if status not in STATUSES:
+            record.add("ERROR", f"status history row {number}: unknown '{status}'")
+            return
+        if status not in TRANSITIONS[previous] or (status == "Draft" and number > 1):
+            change = f"{previous} -> {status}"
+            record.add("ERROR", f"status history row {number}: {change} not permitted")
+        check_history_row(record, number, row)
+        previous = status
+    if record.status in STATUSES and record.status != previous:
+        last = f"the last recorded decision is '{previous}'"
+        record.add("ERROR", f"status '{record.status}' is not recorded; {last}")
+
+
+def inside(root: Path, target: Path) -> bool:
+    """Return whether a path exists and resolves inside the repository."""
+    try:
+        target.resolve().relative_to(root.resolve())
+    except ValueError:
+        return False
+    return target.exists()
+
+
+def relied_paths(record: Record) -> list[str]:
+    """Return the repository-relative paths that the record relies on."""
+    spec = record.get("Property and specification", "Governing specification")
+    found = TICKED.findall(spec)
+    for block in record.blocks.values():
+        for row in block.rows:
+            for column in PATH_CELLS:
+                found += TICKED.findall(row.get(column, ""))
+    cleaned = (re.sub(r"(#.*|:\d+(-\d+)?)$", "", token) for token in found)
+    return [token for token in cleaned if "/" in token or re.search(r"\.\w+$", token)]
+
+
+def check_ids(record: Record, root: Path, known: set[str]) -> None:
+    """Report INV, CLM, DEC, and ADR identifiers that do not resolve."""
+    register = root / "docs/invariants.md"
+    rows = register.read_text(encoding="utf-8") if register.is_file() else ""
+    invariants = set(re.findall(r"^\|\s*(INV-\d{3,})\s*\|", rows, re.MULTILINE))
+    for ident in sorted(set(REFS["INV"].findall(record.text)) - invariants):
+        record.add("ERROR", f"{ident} is not a row of docs/invariants.md")
+    for ident in sorted(set(REFS["CLM"].findall(record.text)) - known):
+        record.add("ERROR", f"{ident} has no record in {CLAIMS}")
+    for ident in sorted(set(REFS["DEC"].findall(record.text))):
+        if not (root / "docs/decisions" / f"{ident}.md").is_file():
+            record.add("ERROR", f"{ident} has no file docs/decisions/{ident}.md")
+    for number in sorted(set(REFS["ADR"].findall(record.text))):
+        if not list((root / "docs/adr").glob(f"{number}-*.md")):
+            record.add("ERROR", f"ADR-{number} has no file docs/adr/{number}-*.md")
+
+
+def check_paths(record: Record, root: Path) -> None:
+    """Report link targets and evidence paths that do not exist."""
+    for target in LINK.findall(record.text):
+        local = target.split("#", 1)[0]
+        if local and ":" not in local and not inside(root, record.path.parent / local):
+            record.add("ERROR", f"link target '{target}' does not exist")
+    for path in relied_paths(record):
+        if not inside(root, root / path):
+            record.add("ERROR", f"evidence path '{path}' does not exist")
+
+
+def read_manifest(root: Path) -> dict[str, str] | None:
+    """Return path -> digest from the identity manifest, or None when absent."""
+    manifest = root / MANIFEST
+    if not manifest.is_file():
+        return None
+    entries: dict[str, str] = {}
+    for line in manifest.read_text(encoding="utf-8").splitlines():
+        match = re.match(r"^([0-9a-f]{64}) [ *](.+)$", line)
+        if match:
+            entries[match.group(2)] = match.group(1)
+        elif line and not line.startswith("#"):
+            message = f"{MANIFEST}: malformed line '{line}'"
+            raise UnusableError(message)
+    return entries
+
+
+def check_identities(
+    record: Record,
+    root: Path,
+    manifest: dict[str, str] | None,
+) -> None:
+    """Compare each protected input's recorded digest with the file and manifest."""
+    for row in record.rows("Protected acceptance inputs"):
+        paths = TICKED.findall(row.get("Path", ""))
+        recorded = row.get("SHA-256", "").strip().strip("`")
+        if is_open(recorded) or not paths:
+            continue
+        path = paths[0]
+        if not HEX64.match(recorded):
+            record.add("ERROR", f"{path}: SHA-256 must be 64 lowercase hex digits")
+            continue
+        target = root / path
+        if inside(root, target) and target.is_file():
+            actual = hashlib.sha256(target.read_bytes()).hexdigest()
+            if actual != recorded:
+                record.add("ERROR", f"{path}: file identity {actual} != {recorded}")
+        listed = manifest.get(path, "not listed") if manifest is not None else recorded
+        if listed != recorded:
+            record.add("ERROR", f"{path}: {MANIFEST} has {listed}, record {recorded}")
+
+
+def status_function(root: Path) -> tuple[str, str]:
+    """Return the claim-status function from the decisions README, or a problem."""
+    readme = root / DECISIONS / "README.md"
+    if not readme.is_file():
+        return "", f"{readme} is missing"
+    text = COMMENT.sub("", readme.read_text(encoding="utf-8"))
+    found = STATUS_FUNCTION.findall(text)
+    if len(found) != 1 or not found[0] or is_open(found[0]):
+        return "", f"{readme} has no single filled '#@claim-status-function' line"
+    return found[0], ""
+
+
+def check_decision_row(
+    record: Record,
+    where: str,
+    row: dict[str, str],
+    decision: Record,
+    function: tuple[str, str],
+) -> None:
+    """Compare one status-history row with the decision record it names."""
+    named = REFS["CLM"].findall(
+        f"{decision.get('', 'Subject')} {decision.get('', 'Related records')}",
+    )
+    if record.ident not in named:
+        message = f"{decision.ident} names {record.ident} in neither Subject"
+        record.add("ERROR", f"{where}: {message} nor Related records")
+    for column in ("Decided by", "Date"):
+        ours, theirs = row.get(column, "").strip(), decision.get("", column).strip()
+        if ours != theirs:
+            message = f"{column} '{ours}' differs from {decision.ident}"
+            record.add("ERROR", f"{where}: {message} ('{theirs}')")
+    wanted, problem = function
+    exercised = decision.get("", "Authority function").strip()
+    if problem:
+        record.add(
+            "OPEN",
+            f"{where}: function of {decision.ident} not checked: {problem}",
+        )
+    elif exercised.lower() != wanted.lower():
+        message = f"{decision.ident} exercises '{exercised}'"
+        record.add(
+            "ERROR",
+            f"{where}: {message}, not the claim-status function '{wanted}'",
+        )
+
+
+def check_decisions(record: Record, root: Path, function: tuple[str, str]) -> None:
+    """Check each status-history decision against its decision record."""
+    for number, row in enumerate(record.rows("Status history"), 1):
+        if row.get("Status", "").strip() in {"", "Draft"}:
+            continue
+        where = f"status history row {number}"
+        idents = REFS["DEC"].findall(row.get("Decision record", ""))
+        if len(idents) != 1:
+            record.add(
+                "ERROR",
+                f"{where}: Decision record must name one DEC-YYYY-MM-DD-<slug>",
+            )
+            continue
+        path = root / DECISIONS / f"{idents[0]}.md"
+        if path.is_file():  # a missing file is reported by check_ids
+            check_decision_row(record, where, row, parse(path, idents[0]), function)
+
+
+@dataclass
+class Change:
+    """One entry of `git diff --name-status`; old is empty unless renamed."""
+
+    status: str
+    path: str
+    old: str = ""
+
+
+def git(root: Path, *arguments: str) -> str:
+    """Run git in the repository and return its output; fail when git fails."""
+    result = subprocess.run(  # noqa: S603 - fixed program, no shell
+        ["git", "-C", str(root), *arguments],  # noqa: S607 - git from PATH
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        message = f"git {' '.join(arguments)}: {result.stderr.strip() or 'failed'}"
+        raise UnusableError(message)
+    return result.stdout
+
+
+def range_changes(root: Path, span: str) -> tuple[str, str, list[Change]]:
+    """Return the merge base, the head, and the changes from one to the other."""
+    base, _, head = span.replace("...", "..").partition("..")
+    head = head or "HEAD"
+    if not base or base.startswith("-") or head.startswith("-"):
+        message = f"'{span}' is not <base>..<head>"
+        raise UnusableError(message)
+    if git(root, "rev-parse", "--is-shallow-repository").strip() != "false":
+        message = "the clone is shallow; the merge base cannot be trusted"
+        raise UnusableError(message)
+    merge_base = git(root, "merge-base", base, head).strip()
+    tokens = git(
+        root,
+        "diff",
+        "--no-ext-diff",
+        "--name-status",
+        "-z",
+        "-M",
+        merge_base,
+        head,
+        "--",
+    ).split("\0")
+    changes: list[Change] = []
+    while len(tokens) > 1:
+        status, path, *tokens = tokens
+        if status[:1] in {"R", "C"}:
+            changes.append(Change(status[:1], tokens.pop(0), path))
+        else:
+            changes.append(Change(status[:1], path))
+    return merge_base, head, changes
+
+
+def record_id(path: str) -> str:
+    """Return the CLM id of a claim record path, or an empty string."""
+    match = NAME.match(Path(path).name)
+    return match.group(1) if match and Path(path).parent == CLAIMS else ""
+
+
+def check_kept(changes: list[Change], held: dict[str, Path]) -> list[str]:
+    """Report claim records deleted or renamed away in the range."""
+    findings: list[str] = []
+    kept = "claim records are kept, also when Suspended or Withdrawn"
+    for change in changes:
+        old = change.old if change.status == "R" else change.path
+        ident = record_id(old) if change.status in {"R", "D"} else ""
+        if not ident:
+            continue
+        if change.status == "R" and record_id(change.path) == ident:
+            findings.append(
+                f"NOTICE {old}: {ident} renamed from {old} to {change.path}",
+            )
+        elif ident in held:
+            findings.append(
+                f"NOTICE {old}: removed in the range; {ident} is now {held[ident]}",
+            )
+        else:
+            where = "deleted" if change.status == "D" else f"renamed to {change.path}"
+            findings.append(f"ERROR {old}: {ident} was {where} in the range; {kept}")
+    return findings
+
+
+def history_findings(path: str, before: Record | None, after: Record) -> list[str]:
+    """Compare a record's status history at the merge base and at the head."""
+    old_rows = before.rows("Status history") if before else []
+    new_rows = after.rows("Status history")
+    if new_rows[: len(old_rows)] != old_rows:
+        rows = "status-history rows recorded before the range"
+        return [f"ERROR {path}: {rows} were changed or removed"]
+    findings: list[str] = []
+    if before and before.status != after.status and len(new_rows) == len(old_rows):
+        change = f"'{before.status}' to '{after.status}'"
+        message = f"Status changed from {change} without a new status-history row"
+        findings.append(f"ERROR {path}: {message}")
+    last = old_rows[-1].get("Date", "").strip() if old_rows else ""
+    for row in new_rows[len(old_rows) :]:
+        date = row.get("Date", "").strip()
+        if DATE.match(date) and DATE.match(last) and date < last:
+            message = f"new status-history row dated {date}, before the row of {last}"
+            findings.append(f"ERROR {path}: {message}")
+    return findings
+
+
+def check_range(
+    root: Path,
+    span: str,
+    held: dict[str, Path],
+) -> tuple[list[str], list[str]]:
+    """Return the changed paths and the findings about records in the range."""
+    merge_base, head, changes = range_changes(root, span)
+    findings = check_kept(changes, held)
+    for change in changes:
+        ident = record_id(change.path)
+        if not ident or change.status == "D":
+            continue
+        after = parse(
+            Path(change.path),
+            ident,
+            git(root, "show", f"{head}:{change.path}"),
+        )
+        before = None
+        if change.status != "A":
+            old = change.old or change.path
+            before = parse(Path(old), ident, git(root, "show", f"{merge_base}:{old}"))
+        findings += history_findings(change.path, before, after)
+    paths = [path for change in changes for path in (change.old, change.path) if path]
+    return paths, findings
+
+
+def check_touched(record: Record, changed: list[str]) -> bool:
+    """Report changed paths that match the record's watched or relied-on paths."""
+    watch = record.get("Re-evaluation", "Watch paths")
+    patterns = TICKED.findall(watch) + relied_paths(record)
+    hits = sorted({
+        f"{path} (matches {pattern})"
+        for path in changed
+        for pattern in patterns
+        if fnmatch.fnmatchcase(path, pattern)
+        or path.startswith(pattern.rstrip("/") + "/")
+    })
+    for hit in hits:
+        record.add("REASSESS", f"{record.ident} ({record.status}) relies on {hit}")
+    return bool(hits)
+
+
+def load(root: Path) -> list[Record]:
+    """Parse every record file; report misnamed and duplicate ones."""
+    records: list[Record] = []
+    seen: dict[str, Path] = {}
+    folder = root / CLAIMS
+    for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
+        if path.name == "README.md":
+            continue
+        match = NAME.match(path.name)
+        record = parse(path, match.group(1) if match else path.stem)
+        if not match:
+            record.add("ERROR", "file name must be CLM-NNN-<slug>.md")
+        elif record.ident in seen:
+            record.add("ERROR", f"{record.ident} is also used by {seen[record.ident]}")
+        seen.setdefault(record.ident, path)
+        records.append(record)
+    return records
+
+
+def select(records: list[Record], target: str, root: Path) -> tuple[list, list, list]:
+    """Return the records to check, the changed paths, and range findings."""
+    if REFS["CLM"].fullmatch(target):
+        selected = [record for record in records if record.ident == target]
+        if not selected:
+            message = f"no claim record has the id {target}"
+            raise UnusableError(message)
+        return selected, [], []
+    if ".." in target:
+        held = {record.ident: record.path for record in records}
+        return records, *check_range(root, target, held)
+    if target:
+        message = f"'{target}' is neither CLM-NNN nor <base>..<head>"
+        raise UnusableError(message)
+    return records, [], []
+
+
+def summarize(
+    selected: list[Record],
+    touched: int,
+    extra: list[str],
+    *,
+    fail_on_reassess: bool,
+) -> int:
+    """Print every finding and a summary line; return the exit status."""
+    findings = extra + [finding for record in selected for finding in record.findings]
+    for finding in findings:
+        sys.stdout.write(f"{PREFIX}: {finding}\n")
+    counts = {
+        kind: sum(finding.startswith(kind) for finding in findings)
+        for kind in ("ERROR", "OPEN", "ASSUMED")
+    }
+    sys.stdout.write(
+        f"{PREFIX}: {len(selected)} record(s): {counts['ERROR']} error(s),"
+        f" {counts['OPEN']} open, {counts['ASSUMED']} assumed link(s),"
+        f" {touched} to reassess. This checks form and references only;"
+        " it shows no Claim to hold.\n",
+    )
+    return 1 if counts["ERROR"] or (touched and fail_on_reassess) else 0
+
+
+def run(arguments: list[str]) -> int:
+    """Check the selected records and print the findings."""
+    flags = {arg for arg in arguments if arg.startswith("--")}
+    targets = [arg for arg in arguments if not arg.startswith("--")]
+    if flags - {"--require-claims", "--fail-on-reassess"} or len(targets) > 1:
+        raise UnusableError(USAGE)
+    root = Path()
+    records = load(root)
+    if not records:
+        message = f"no claim records in {CLAIMS}; nothing was checked"
+        if "--require-claims" in flags:
+            raise UnusableError(message)
+        sys.stdout.write(f"{PREFIX}: NOTICE {message}\n")
+        return 0
+    selected, changed, extra = select(records, targets[0] if targets else "", root)
+    manifest = read_manifest(root)
+    if manifest is None:
+        absent = f"{MANIFEST} is absent; identities compared with the files only"
+        sys.stdout.write(f"{PREFIX}: NOTICE {absent}\n")
+    known = {record.ident for record in records}
+    function = status_function(root)
+    touched = 0
+    for record in selected:
+        check_form(record)
+        check_choices(record)
+        check_history(record)
+        check_decisions(record, root, function)
+        check_ids(record, root, known)
+        check_paths(record, root)
+        check_identities(record, root, manifest)
+        touched += check_touched(record, changed)
+    fail_on_reassess = "--fail-on-reassess" in flags
+    return summarize(selected, touched, extra, fail_on_reassess=fail_on_reassess)
+
+
+def main() -> int:
+    """Run the check; exit 2 when nothing could be checked."""
+    try:
+        return run(sys.argv[1:])
+    except (UnusableError, OSError, UnicodeDecodeError) as problem:
+        sys.stderr.write(f"{PREFIX}: FAIL: {problem}\n{PREFIX}: nothing was checked.\n")
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

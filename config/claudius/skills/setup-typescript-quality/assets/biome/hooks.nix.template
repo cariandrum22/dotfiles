@@ -1,0 +1,1 @@
+biome-ci = mkHook "biome-ci" "__PM_RUN__ lint";

@@ -1,0 +1,1 @@
+crate-deps-check = mkHookWithStages "crate-deps-check" "./scripts/crate-deps-check.py" [ "pre-push" ];

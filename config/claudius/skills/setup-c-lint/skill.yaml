@@ -1,10 +1,13 @@
 version: 1
 name: setup-c-lint
-description: Set up clang-format and clang-tidy checks for C/C++ projects with strict,
-  check-only hooks. Use when adding C/H quality gates.
+description: >-
+  Set up check-only clang-format and clang-tidy gates for a C or C++ project,
+  with a pinned LLVM release, a required compilation database, and compiler
+  warnings as errors in the build, plus opt-in sanitizer guidance. Use when
+  adding C or C++ formatting, static analysis, and warning gates.
 targets:
   claude-code:
     invocation: manual
-    argument-hint: '[build_dir=build]'
+    argument-hint: '[build_dir=build language=c|c++]'
   codex:
     allow-implicit-invocation: false

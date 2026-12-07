@@ -1,0 +1,47 @@
+name: Claim Reassessment
+description: Report new information that puts a Claim or its evidence in question.
+title: "reassess: "
+labels:
+  - assurance
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this for a tool or checker defect, evidence found invalid, an
+        assumption found false or unenforced, a counterexample, or an effect
+        path missing from an inventory. This issue records the information
+        and its assessment. A change of Claim status is a separate recorded
+        decision of the acceptance authority. Do not report an exploitable
+        vulnerability here; follow `SECURITY.md`.
+  - type: textarea
+    id: information
+    attributes:
+      label: New Information
+      description: What was found, when, and by whom or what.
+    validations:
+      required: true
+  - type: textarea
+    id: claims
+    attributes:
+      label: Claims and Versions Possibly Affected
+    validations:
+      required: true
+  - type: textarea
+    id: assessment
+    attributes:
+      label: Assessment
+      description: >-
+        Which evidence, assumption, or property is in question, and the
+        reasoning for affected or not affected.
+  - type: textarea
+    id: reliance
+    attributes:
+      label: Current Reliance
+      description: >-
+        Releases, deployments, and statements that rely on the Claims while
+        the assessment is open.
+  - type: textarea
+    id: decision
+    attributes:
+      label: Decision Reference
+      description: Link to the recorded decision once made. Leave blank until then.

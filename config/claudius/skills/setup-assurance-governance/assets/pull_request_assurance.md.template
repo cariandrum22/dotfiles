@@ -1,0 +1,48 @@
+## Change Class
+
+Select exactly one. Do not mix a specification or acceptance-input change
+with the implementation or proof that it is used to accept.
+
+- [ ] Specification, assumption, exclusion, model, or acceptance-input change
+- [ ] Implementation or proof change against unchanged acceptance inputs
+- [ ] Neither (no effect on a Claim, invariant, or protected input)
+
+## Assurance Impact
+
+- Claims touched (`CLM-NNN` in `docs/claims/`):
+- Affected invariants (`INV-NNN`):
+- ADRs added, superseded, or relied upon:
+- Decision records relied upon (`docs/decisions/DEC-...`):
+- Protected inputs changed (paths listed in
+  `docs/assurance/protected-inputs.sha256`), or "None":
+- Effect paths added, removed, or changed (`docs/assurance/effect-boundaries.md`):
+- Connections whose classification changed (`docs/assurance/assumptions.md`):
+- TCB impact (new effects, privileged dependencies, `unsafe`, FFI, proof gaps,
+  lint or check relaxation), or "None found in the scope inspected":
+
+## Evidence
+
+- Source revision and configuration checked:
+- Commands run and results:
+- Not run, no defined command, out of scope, or failed:
+
+## Production and Review
+
+- Produced by (person, and any tool or AI system that person directed):
+- Reviewed by (person, tool, or AI system):
+- Assessed by a person other than the producer and the decision maker: yes / no
+- Limits of independence that a reader should know:
+
+## Assurance Checklist
+
+- [ ] No property is described as verified, proved, or guaranteed beyond the
+      evidence listed above
+- [ ] Protected inputs are unchanged, or their change is the only subject of
+      this pull request and names the human decision it needs
+      (`scripts/protected-inputs-check.sh --changed-since <base>` fails on a
+      pull request that mixes them with other files)
+- [ ] `docs/assurance/protected-inputs.sha256` was not regenerated to make a
+      failing check pass
+- [ ] Negative controls still fail for the expected reason
+      (`scripts/negative-controls-check.sh`), where the project has them
+- [ ] Affected invariant rows are marked for re-verification where needed

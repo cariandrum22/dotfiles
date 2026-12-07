@@ -1,371 +1,126 @@
 ## Linter and Formatter Configuration Policy - Just
 
+> This document extends `linter-policy-common.md`. To apply it to a repository, run
+> `/setup-just components=lint`; this file states what is required and why. The structure of
+> the justfile itself is defined in `build-tool-just.md`.
+
 ### Required Tools
 
-1. **just --fmt** (REQUIRED - Formatter/Linter)
-   - Built-in formatter and validator
-   - Format: `just --fmt --unstable`
-   - Check: `just --fmt --check --unstable`
-   - Version requirement: just >= 1.0.0
+`just` is its own formatter and validator. No third-party linter is required.
 
-2. **pre-commit-just** (REQUIRED - Pre-commit Integration)
-   - Automated formatting checks
-   - Repository: https://github.com/instrumentl/pre-commit-just
+1. **just --fmt** (REQUIRED - Formatter)
+   - Check: `just --justfile <file> --fmt --check` (prints a diff and exits 1 when the file
+     is not in canonical format)
+   - Format: `just --justfile <file> --fmt`
+   - Requires just 1.50.0 or later, where `--fmt` is stable. Do NOT pass `--unstable`;
+     upgrade `just` instead.
+   - The canonical format is not configurable.
 
-### Justfile Naming Convention
+2. **just --summary** (REQUIRED - Compile Check)
+   - Exits non-zero when the justfile, a module, or an import has a syntax error, an
+     undefined variable or recipe, or an unknown setting
+   - Do NOT use `just --evaluate` as a gate. It runs every backtick expression and fails on
+     an unset `env()` variable, so it executes project commands and depends on the
+     environment.
 
+### Check Every Justfile
+
+`just --fmt --check` checks only the file it is given. It does not follow `mod` or
+`import`, so a root-only check passes while a module is unformatted. The format check MUST
+run once per tracked `justfile` and `*.just` file, and MUST fail when it finds no file to
+check.
+
+`just --summary` on the root justfile compiles its modules and imports as well.
+
+### Recipes
+
+The checks live in the justfile so that the developer, the hook, and CI run the same
+commands:
+
+| Recipe | Purpose | Run by |
+|---|---|---|
+| `meta-check` | Format check of every tracked justfile | developer, hook, CI |
+| `meta-evaluate` | Compile check (`just --summary`) | developer, hook, CI |
+| `meta-format` | Format every tracked justfile in place | developer only |
+
+`/setup-just components=lint` provides the recipe bodies.
+
+### Check-only Gates
+
+Hooks and CI run `meta-check` and `meta-evaluate` only. `just --fmt` without `--check`
+rewrites the file and MUST NOT run in a hook or a CI job.
+
+A `meta-check` recipe that formats on failure, such as
+`just --fmt --check || just --fmt`, is forbidden for the same reason.
+
+### Hook Configuration
+
+With [git-hooks.nix](https://github.com/cachix/git-hooks.nix):
+
+```nix
+just-fmt-check = mkHook "just-fmt-check" "${pkgs.just}/bin/just meta-check";
+just-evaluate = mkHook "just-evaluate" "${pkgs.just}/bin/just meta-evaluate";
 ```
-project-root/
-├── justfile              # Main justfile (no extension)
-├── .just/               # Directory for modular just files
-│   ├── docker.just      # Docker-related recipes
-│   ├── test.just        # Test-related recipes
-│   └── deploy.just      # Deployment recipes
-└── scripts/
-    └── mod.just         # Module-specific justfiles
-```
 
-### Pre-commit Configuration
+With pre-commit, without Nix:
 
-Create `.pre-commit-config.yaml`:
 ```yaml
-repos:
-  - repo: https://github.com/instrumentl/pre-commit-just
-    rev: main
-    hooks:
-      - id: format-justfile
-        pass_filenames: false  # Critical: must be false
-        
-  # Additional validation
-  - repo: local
-    hooks:
-      - id: just-validation
-        name: Validate justfile syntax
-        entry: just --evaluate --justfile
-        language: system
-        files: ^(.*\.just|justfile)$
-        pass_filenames: true
+- repo: local
+  hooks:
+    - id: just-fmt-check
+      name: Check justfile formatting
+      entry: just meta-check
+      language: system
+      files: (^|/)justfile$|\.just$
+      pass_filenames: false
+    - id: just-evaluate
+      name: Check that the justfile compiles
+      entry: just meta-evaluate
+      language: system
+      files: (^|/)justfile$|\.just$
+      pass_filenames: false
 ```
 
-### Formatting Standards
-
-The built-in formatter enforces these rules automatically:
-- **Indentation**: 4 spaces (enforced)
-- **Line endings**: Unix-style (LF)
-- **Recipe body indentation**: Consistent with recipe declaration
-- **Assignment alignment**: Aligned for readability
-- **Command prefix spacing**: Consistent `@` prefix handling
-
-### Style Guidelines
-
-1. **Recipe Organization**:
-   ```just
-   # ============================================================================
-   # Project Metadata
-   # ============================================================================
-   
-   project_name := "my-project"
-   version := `cat VERSION 2>/dev/null || echo "0.0.0"`
-   
-   # ============================================================================
-   # Default Recipe
-   # ============================================================================
-   
-   # Display available commands
-   default:
-       @just --list --unsorted
-   
-   # ============================================================================
-   # Development Commands
-   # ============================================================================
-   
-   # Install dependencies
-   install:
-       npm install
-   
-   # Start development server
-   dev:
-       npm run dev
-   ```
-
-2. **Documentation Standards**:
-   ```just
-   # Every recipe MUST have a comment above it
-   # This comment appears in `just --list` output
-   build:
-       cargo build
-   
-   # Private recipes start with underscore
-   # These don't appear in `just --list`
-   _internal-helper:
-       echo "Internal use only"
-   ```
-
-3. **Naming Conventions**:
-   ```just
-   # Use kebab-case for recipe names
-   format-code:
-       cargo fmt
-   
-   # Use snake_case for variables
-   database_url := env_var_or_default("DATABASE_URL", "postgresql://localhost/dev")
-   
-   # Use SCREAMING_SNAKE_CASE for constants
-   DEFAULT_PORT := "3000"
-   
-   # Namespace related commands with prefixes
-   db-migrate:
-       diesel migration run
-       
-   db-rollback:
-       diesel migration revert
-       
-   db-reset: db-rollback db-migrate
-   ```
-
-4. **Variable Declaration Order**:
-   ```just
-   # 1. Metadata variables
-   project_name := "app"
-   version := "1.0.0"
-   
-   # 2. System detection
-   os := os()
-   arch := arch()
-   
-   # 3. Environment variables
-   port := env_var_or_default("PORT", "3000")
-   database_url := env_var_or_default("DATABASE_URL", "postgresql://localhost/dev")
-   
-   # 4. Computed variables
-   target := if os == "macos" { "x86_64-apple-darwin" } else { "x86_64-unknown-linux-gnu" }
-   
-   # 5. Settings
-   set dotenv-load := true
-   set export := true
-   set shell := ["bash", "-euo", "pipefail", "-c"]
-   ```
-
-5. **Recipe Dependencies**:
-   ```just
-   # Simple dependency
-   test: build
-       cargo test
-   
-   # Multiple dependencies (space-separated)
-   deploy: lint test build
-       ./deploy.sh
-   
-   # Parameterized dependencies
-   release version: (check) (test) (build "release")
-       git tag {{version}}
-   ```
-
-### Security Requirements
-
-1. **No Hardcoded Secrets**:
-   ```just
-   # [BAD] NEVER do this
-   deploy:
-       curl -H "Authorization: Bearer abc123" https://api.example.com
-   
-   # ✅ Use environment variables
-   deploy:
-       #!/usr/bin/env bash
-       set -euo pipefail
-       if [ -z "${API_KEY:-}" ]; then
-           echo "Error: API_KEY not set"
-           exit 1
-       fi
-       curl -H "Authorization: Bearer $API_KEY" https://api.example.com
-   ```
-
-2. **Input Validation**:
-   ```just
-   # Validate recipe parameters
-   deploy env:
-       #!/usr/bin/env bash
-       set -euo pipefail
-       case "{{env}}" in
-           dev|staging|prod) ;;
-           *) echo "Invalid environment: {{env}}"; exit 1 ;;
-       esac
-       ./deploy-{{env}}.sh
-   ```
-
-3. **Safe Shell Options**:
-   ```just
-   # Always set safe shell options
-   set shell := ["bash", "-euo", "pipefail", "-c"]
-   
-   # Or for individual recipes
-   build:
-       #!/usr/bin/env bash
-       set -euo pipefail
-       cargo build --release
-   ```
+Do NOT use a third-party hook that formats justfiles in place.
 
 ### CI/CD Integration
 
-GitHub Actions:
+In a Nix flake project the lint workflow runs the hooks through the dev shell, which
+includes these two. Without Nix, install a pinned `just` release and run:
+
 ```yaml
-name: Validate Justfile
-
-on: [push, pull_request]
-
-jobs:
-  validate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      
-      - name: Install just
-        uses: extractions/setup-just@v2
-        
-      - name: Check justfile formatting
-        run: just --fmt --check --unstable
-        
-      - name: Validate justfile syntax
-        run: just --evaluate
+- name: Check justfiles
+  run: |
+    just meta-check
+    just meta-evaluate
 ```
 
-GitLab CI:
-```yaml
-validate:justfile:
-  stage: validate
-  image: registry.gitlab.com/juhani/go-semrel-gitlab:v0.21.1
-  before_script:
-    - wget -qO - https://just.systems/install.sh | bash -s -- --to /usr/local/bin
-  script:
-    - just --fmt --check --unstable
-    - just --evaluate
-```
+### Style Guidelines
+
+1. **Document every public recipe** with a comment on the line above it. The comment is
+   the description in `just --list`.
+2. **Names**: kebab-case for recipes, snake_case for variables. Prefix related recipes
+   (`db-migrate`, `db-reset`). Start private recipes with `_` or mark them `[private]`.
+3. **Settings first**: put `set` lines at the top of the file, before variables and
+   recipes.
+4. **Quote arguments**: with `set positional-arguments`, use `"$1"` in recipe bodies.
+   Interpolating `{{ arg }}` into shell code splits and expands the value.
+5. **Validate arguments** that select an environment or a path before acting on them.
+6. **No secrets** in the justfile. Read them from the environment and fail when one is
+   missing.
+7. **Modules**: split a large justfile with `mod` and keep module files under `.just/` or
+   next to the code they operate on.
 
 ### Editor Integration
 
-**VSCode** (Recommended extensions):
-```json
-{
-  "recommendations": [
-    "nefrob.vscode-just",
-    "mkhl.vscode-just"
-  ],
-  "[just]": {
-    "editor.formatOnSave": true,
-    "editor.defaultFormatter": "mkhl.vscode-just"
-  }
-}
-```
-
-**Vim/Neovim**:
-```vim
-" Add to .vimrc or init.vim
-au BufNewFile,BufRead justfile,Justfile,*.just set ft=just
-
-" Format on save
-autocmd BufWritePre justfile,*.just silent! execute '!just --fmt --unstable %'
-```
-
-### Validation Commands
-
-Add these recipes to your justfile:
-```just
-# Validate and format this justfile
-meta-check:
-    @just --fmt --check --unstable || (just --fmt --unstable && exit 1)
-
-# Show formatted diff without changing file
-meta-diff:
-    @just --fmt --check --unstable || true
-
-# Format this justfile
-meta-format:
-    @just --fmt --unstable
-    
-# Dump justfile as JSON for analysis
-meta-dump:
-    @just --dump --dump-format json
-
-# List all recipes with descriptions
-meta-list:
-    @just --list --list-heading $'Available recipes:\n'
-```
-
-### Common Anti-patterns
-
-1. **Missing Recipe Documentation**:
-   ```just
-   # [BAD] No documentation
-   build:
-       cargo build
-   
-   # ✅ Good - documented
-   # Build the project in debug mode
-   build:
-       cargo build
-   ```
-
-2. **Inconsistent Error Handling**:
-   ```just
-   # [BAD] No error handling
-   deploy:
-       ssh server "cd app && git pull"
-       ssh server "cd app && npm install"
-       ssh server "cd app && npm run build"
-   
-   # ✅ Good - proper error handling
-   deploy:
-       #!/usr/bin/env bash
-       set -euo pipefail
-       ssh server "cd app && git pull && npm install && npm run build"
-   ```
-
-3. **Platform-Specific Commands Without Abstraction**:
-   ```just
-   # [BAD] Breaks on Windows
-   clean:
-       rm -rf build/
-   
-   # ✅ Good - cross-platform
-   clean:
-       {{ if os() == "windows" { "rmdir /s /q build" } else { "rm -rf build/" } }}
-   ```
-
-### Modular Justfile Pattern
-
-For large projects, use modular justfiles:
-
-**justfile** (root):
-```just
-# Import modules
-mod docker '.just/docker.just'
-mod test '.just/test.just'
-mod deploy '.just/deploy.just'
-
-# Main recipes that coordinate modules
-all: docker::build test::all deploy::staging
-```
-
-**.just/docker.just**:
-```just
-# Build Docker image
-build tag='latest':
-    docker build -t myapp:{{tag}} .
-
-# Run Docker container
-run tag='latest':
-    docker run -it myapp:{{tag}}
-```
+- **VSCode**: a just syntax extension. Format-on-save is a developer action and is allowed.
+- **Vim/Neovim**: `au BufNewFile,BufRead justfile,*.just set ft=just`
 
 ### Compliance Checklist
 
-- [ ] All justfiles use no file extension or `.just` extension
-- [ ] Pre-commit hooks configured with `pre-commit-just`
-- [ ] CI/CD includes `just --fmt --check --unstable`
-- [ ] All recipes have descriptive comments
-- [ ] No hardcoded secrets or credentials
-- [ ] Shell safety options enabled (`set shell`)
-- [ ] Input validation for all parameterized recipes
-- [ ] Cross-platform compatibility considered
-- [ ] Error handling implemented in multi-command recipes
-- [ ] Modular structure for projects with >20 recipes
+- [ ] `just` is 1.50.0 or later and no command passes `--unstable` for `--fmt`
+- [ ] `meta-check` covers every tracked `justfile` and `*.just` file
+- [ ] `meta-evaluate` runs `just --summary`, not `just --evaluate`
+- [ ] Hooks and CI never run `just --fmt` without `--check`
+- [ ] Every public recipe has a description comment
+- [ ] No secret is written in a justfile

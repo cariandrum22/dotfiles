@@ -1,0 +1,85 @@
+# ── Formatting & whitespace ──────────────────────────
+editorconfig-checker.enable = true;
+final-newline-check = mkHook "final-newline-check" (
+  toString (
+    pkgs.writeShellScript "final-newline-check" ''
+      set -euo pipefail
+
+      ${pkgs.git}/bin/git rev-parse --is-inside-work-tree >/dev/null
+
+      status=0
+      while IFS= read -r -d "" file; do
+        if [ ! -f "$file" ] || [ ! -s "$file" ]; then
+          continue
+        fi
+
+        if ! ${pkgs.gnugrep}/bin/grep -Iq . "$file"; then
+          continue
+        fi
+
+        last_byte="$(${pkgs.coreutils}/bin/tail -c 1 "$file" | ${pkgs.coreutils}/bin/od -An -t x1 | ${pkgs.coreutils}/bin/tr -d '[:space:]')"
+        if [ "$last_byte" != "0a" ]; then
+          echo "final-newline-check: missing final newline: $file" >&2
+          status=1
+        fi
+      done < <(${pkgs.git}/bin/git ls-files -z)
+
+      exit "$status"
+    ''
+  )
+);
+trailing-whitespace-check = mkHook "trailing-whitespace-check" (
+  toString (
+    pkgs.writeShellScript "trailing-whitespace-check" ''
+      set -euo pipefail
+
+      ${pkgs.git}/bin/git rev-parse --is-inside-work-tree >/dev/null
+
+      status=0
+      while IFS= read -r -d "" file; do
+        if [ ! -f "$file" ]; then
+          continue
+        fi
+
+        if ${pkgs.gnugrep}/bin/grep -nIH -E '[[:blank:]]$' "$file" >&2; then
+          status=1
+        fi
+      done < <(${pkgs.git}/bin/git ls-files -z)
+
+      exit "$status"
+    ''
+  )
+);
+mixed-line-endings = {
+  enable = true;
+  args = [ "--fix=no" ];
+};
+
+# ── File checks ──────────────────────────────────────
+check-added-large-files = {
+  enable = true;
+  args = [
+    "--enforce-all"
+    "--maxkb=__MAX_KB__"
+  ];
+};
+check-case-conflicts.enable = true;
+check-executables-have-shebangs.enable = true;
+check-shebang-scripts-are-executable.enable = true;
+check-symlinks.enable = true;
+forbid-new-submodules.enable = true;
+check-merge-conflicts.enable = true;
+
+# ── Data format validation ───────────────────────────
+check-json.enable = true;
+check-toml.enable = true;
+check-yaml.enable = true;
+
+# ── Documentation ────────────────────────────────────
+markdownlint.enable = true;
+
+# ── Spelling ─────────────────────────────────────────
+typos = {
+  enable = true;
+  settings.force-exclude = true;
+};

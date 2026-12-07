@@ -2,13 +2,13 @@
   hooks:
     - id: clang-format-check
       name: clang-format check
-      entry: clang-format --dry-run --Werror
+      entry: ./scripts/clang-format-check.sh
       language: system
-      files: \.(c|cc|cpp|cxx|h|hh|hpp|hxx)$
-      pass_filenames: true
+      files: (\.(c|cc|cpp|cxx|h|hh|hpp|hxx)|(^|/)\.clang-format(-ignore)?)$
+      pass_filenames: false
     - id: clang-tidy-check
       name: clang-tidy check
       entry: ./scripts/clang-tidy-check.sh
       language: system
-      files: \.(c|cc|cpp|cxx|h|hh|hpp|hxx)$
-      pass_filenames: true
+      pass_filenames: false
+      stages: [pre-push]

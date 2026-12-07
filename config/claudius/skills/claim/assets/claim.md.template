@@ -1,0 +1,160 @@
+# CLM-NNN: <short title>
+
+<!--
+Guidance comments like this one are ignored by the check. Write each field as
+"- Name: value"; continue a long value on lines indented by two spaces.
+TODO marks a value someone still has to supply. TODO(user) marks a human
+decision: leave it for the person who holds the authority, never infer it.
+Write "none" or "n/a: <reason>" rather than deleting a field.
+-->
+
+- Status: Draft
+- Owner: TODO(user)
+- Governing requirement: TODO(user) <!-- the project's clause references -->
+
+## Statement
+
+TODO: one exact sentence: which implementation or model satisfies which
+property, under which conditions and configuration.
+
+## Scope
+
+- Subject: TODO <!-- the implementation or model, by path and component -->
+- Included: TODO <!-- operations, inputs, and states covered -->
+- Excluded: TODO <!-- what the Claim says nothing about -->
+- Dependencies: TODO <!-- from input interpretation to commitment and execution -->
+- Effect paths and closure: TODO
+  <!-- For a Claim about effects or protected state: every path that can
+  produce the effect or change the state (administrative, migration,
+  restoration, direct store), whether each passes through the verified code,
+  each place the rule is restated, and the enforcement that closes all other
+  paths. Otherwise "n/a: <reason>". -->
+
+## Criticality
+
+<!-- The four assessments may be drafted from evidence. The determination is
+a human decision; until it is recorded, the Claim is treated as critical. -->
+
+- Harm: TODO
+- Irreversibility: TODO
+- Adversarial reachability: TODO
+- Shared-dependency impact: TODO
+- Proposed classification: TODO <!-- a proposal with reasons, not a determination -->
+- Determination: TODO(user) <!-- critical | not critical -->
+- Determined by: TODO(user)
+- Decision record: TODO(user) <!-- DEC-YYYY-MM-DD-<slug> -->
+- Reassess determination when: TODO
+
+## Property and specification
+
+- Product requirement: TODO <!-- the requirement the property expresses -->
+- Governing specification: TODO <!-- exactly one; `path` -->
+- Specification kind: TODO <!-- independent | embedded -->
+- Embedded-specification conditions: TODO
+  <!-- For an embedded specification, how each is established: meaning
+  stated independently of the implementation, validated as a specification,
+  changes reviewed separately, traced both ways to requirements, verified
+  code is the production code. Otherwise "n/a: independent". -->
+- Specification validated by: TODO(user) <!-- who agreed it; any role overlap -->
+- Formal property: TODO <!-- theorem or property name and statement -->
+- Other specifications: TODO <!-- each other statement of the same meaning and its relationship -->
+
+## Verification route
+
+- Assurance profile: TODO <!-- the project's profile name -->
+- Route: TODO
+- Route decision: TODO <!-- ADR for a non-default route, or "default route" -->
+- Commands: TODO
+- Bounds and exclusions: TODO <!-- input and exploration bounds, stubs, external models -->
+
+| Obligation | Kind | Location | Assumptions | Result |
+| --- | --- | --- | --- | --- |
+| TODO | TODO | TODO | TODO | TODO |
+
+## Verified identity
+
+- Source revision: TODO
+- Dependency locks: TODO
+- Verification toolchain: TODO
+- Production toolchain: TODO
+- Target and features: TODO
+- Configuration differences: TODO
+  <!-- Differences between the verified and the released configuration, and
+  why each cannot affect the property. A difference that could affect it
+  needs evidence for the release configuration instead. -->
+- Artifact identifiers: TODO
+
+## Chain of connections
+
+<!-- One row per link the Claim relies on, including translation, compiler
+and platform, deployment conditions, production invocation, and the
+composition of component guarantees. Basis is exactly one of: proved,
+tested, reviewed, assumed. -->
+
+| Link | Basis | Evidence | Owner |
+| --- | --- | --- | --- |
+| TODO | TODO | TODO | TODO |
+
+## Assumptions and trusted base
+
+- Trusted base: TODO <!-- tools, checkers, translators, models, axioms trusted -->
+
+| Assumption | Owner | Enforcement or review | Detection and response |
+| --- | --- | --- | --- |
+| TODO | TODO | TODO | TODO |
+
+## Protected acceptance inputs
+
+<!-- What the evidence is judged against: specification and definitions,
+approved statements, assumptions, exclusions, models, required obligations,
+expected-state rules, oracles, the checker, the validation policy. -->
+
+| Input | Path | SHA-256 |
+| --- | --- | --- |
+| TODO | TODO | TODO |
+
+<!-- For each condition: how it is enforced, whether that enforcement has
+been verified or is documented only, and by whom. -->
+
+- Fixed identity: TODO
+- Integrity at evaluation: TODO
+- Controlled change: TODO
+- Procedural protection: TODO
+  <!-- Whether protection against the person who both produces or directs
+  the work and approves the inputs rests on a documented procedure only; if
+  so, name it. Statements relying on this Claim must disclose it. -->
+
+## Negative controls
+
+| Control | Rejects | Evidence | Result |
+| --- | --- | --- | --- |
+| TODO | TODO | TODO | TODO |
+
+- Known-valid controls: TODO
+
+## Authorship and review
+
+- Produced by: TODO <!-- people, tools, and AI systems -->
+- Directed by: TODO
+- Reviewed by: TODO(user)
+- Assessed by another person: TODO(user) <!-- someone who neither produced nor decides -->
+- Limits of independence: TODO(user)
+
+## Exceptions
+
+- Exceptions: TODO <!-- none, or decision records; an exception changes no status -->
+
+## Re-evaluation
+
+- Watch paths: TODO <!-- backticked globs, e.g. `specs/**` -->
+- Other conditions: TODO <!-- tool defects, assumption failures, new paths, counterexamples -->
+
+## Status history
+
+<!-- Rows are added only to record a decision of the acceptance authority.
+Status is one of: Draft, Active, Suspended, Withdrawn. A Withdrawn reason
+starts with: disproved, unsupportable, superseded (name the successor
+CLM), or no longer required. -->
+
+| Date | Status | Reason | Decided by | Decision record |
+| --- | --- | --- | --- | --- |

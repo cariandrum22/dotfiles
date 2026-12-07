@@ -1,0 +1,29 @@
+# Protected acceptance inputs: the files that accepted work is judged
+# against, and the files that select which checks run. Each entry records the
+# SHA-256 identity that the acceptance authority approved.
+#
+# Entry format (the output format of `sha256sum`):
+#
+#   <64 lowercase hex digits><two spaces><path relative to the repository root>
+#
+# Directive (a comment to `sha256sum -c`, read by the check script):
+#
+#   #@protected-dir <directory>
+#
+# Every file under a declared directory must have an entry, so that a file
+# added there without review (such as a new gate script) fails the check.
+#
+# This manifest cannot record its own digest. The expected digest of this
+# file is kept outside it; see the CI definition of the protected-inputs
+# check.
+#
+# Change this file only in a separate change that names the human decision
+# it needs. Never regenerate it to make a failing check pass.
+#
+# The check fails while this file lists no entries.
+#
+# TODO(user): review the candidate list that the setup reported, then add an
+# entry for each file you approve, for example by running
+#   sha256sum <reviewed files> >>docs/assurance/protected-inputs.sha256
+# and add a #@protected-dir line for each directory whose contents you
+# approve as a whole.

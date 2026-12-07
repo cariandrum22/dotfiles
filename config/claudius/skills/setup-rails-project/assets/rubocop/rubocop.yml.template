@@ -1,0 +1,36 @@
+plugins:
+  - rubocop-performance
+  - rubocop-rails
+  - rubocop-rake
+  - rubocop-thread_safety
+  # __OPTIONAL_PLUGINS__
+
+AllCops:
+  NewCops: enable
+  TargetRubyVersion: __RUBY_VERSION__
+  SuggestExtensions: false
+  Exclude:
+    - "bin/*"
+    - "db/schema.rb"
+    - "vendor/**/*"
+    - "node_modules/**/*"
+    - "log/**/*"
+    - "tmp/**/*"
+    - "storage/**/*"
+
+# Every cop keeps its RuboCop default unless it is listed below. The Metrics
+# defaults are stricter than most hand-written limits; relax one only per
+# project and with a stated reason.
+
+# Stricter than the RuboCop default of 120.
+Layout/LineLength:
+  Max: 100
+
+# Blocks that are DSL bodies, not methods.
+Metrics/BlockLength:
+  Exclude:
+    - "Rakefile"
+    - "**/*.rake"
+    - "spec/**/*"
+    - "config/routes.rb"
+    - "config/environments/*.rb"

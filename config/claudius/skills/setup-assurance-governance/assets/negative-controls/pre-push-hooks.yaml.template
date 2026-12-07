@@ -1,0 +1,9 @@
+- repo: local
+  hooks:
+    - id: negative-controls-check
+      name: negative controls check
+      entry: ./scripts/negative-controls-check.sh
+      language: system
+      pass_filenames: false
+      always_run: true
+      stages: [pre-push]

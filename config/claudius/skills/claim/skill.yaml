@@ -1,0 +1,12 @@
+version: 1
+name: claim
+description: >-
+  Draft an assurance Claim record, check claim records for missing fields,
+  dangling references, identity mismatches, assumed links and changes that
+  call for reassessment, or audit documentation for assurance statements that
+  no Active Claim backs. Use when a correctness or security property is to be
+  stated, relied on, or advertised. Never sets a Claim status or decides
+  criticality; reports evidence and open items for a person to decide.
+targets:
+  claude-code:
+    argument-hint: '[new "<statement>" | check [CLM-NNN | <base>..<head>] | audit-statements [<paths>]]'

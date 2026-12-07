@@ -1,0 +1,14 @@
+# Workspace crates that scripts/no-std-check.sh builds for a target without
+# std. One entry per line:
+#
+#   <package name> [extra cargo build arguments]
+#
+# Extra arguments are passed to `cargo build` for that crate, for example
+# `--no-default-features` when std support sits behind a default feature.
+# The check fails while this file lists no crates.
+#
+# TODO(user): list the crates the project declares as its dependency-free core.
+#
+# Example:
+#   my-core
+#   my-codec --no-default-features

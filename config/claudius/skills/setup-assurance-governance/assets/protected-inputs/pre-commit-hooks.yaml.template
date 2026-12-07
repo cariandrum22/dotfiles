@@ -1,0 +1,8 @@
+- repo: local
+  hooks:
+    - id: protected-inputs-check
+      name: protected inputs identity check
+      entry: ./scripts/protected-inputs-check.sh
+      language: system
+      pass_filenames: false
+      always_run: true

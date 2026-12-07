@@ -1,0 +1,46 @@
+# Manifest of ./scripts/extraction-check.sh: which tools produce the Lean
+# model, from which crate, with which options, and what the model may contain.
+#
+# One 'key=value' per line; lines starting with '#' are comments. List keys
+# repeat. The gate fails while any TODO(user) remains. This file selects
+# what the gate checks: change it only in a reviewed change of its own.
+
+# Tool revisions: full commit hashes. Use the Charon revision that the chosen
+# Aeneas revision names in its charon-pin file.
+charon_rev=TODO(user)
+aeneas_rev=TODO(user)
+# The Rust nightly that `charon toolchain-version` prints.
+rust_toolchain=TODO(user)
+
+# Directory of the crate's Cargo.toml, relative to the repository root.
+crate_dir=TODO(user)
+# Base name of the LLBC file; Aeneas names the Lean module after it.
+llbc_name=TODO(user)
+# Directory that holds only the extracted model.
+output_dir=TODO(user)
+# lake-manifest.json of the Lean project that builds the model.
+lean_manifest=TODO(user)
+
+# Extra options, one argument per line. The gate always passes
+# `--preset=aeneas --error-on-warnings --dest-file <tmp>` to Charon,
+# `-- --locked` to Cargo, and `-backend lean -dest <tmp> -no-progress-bar`
+# to Aeneas. Options that narrow the translation (--opaque, --exclude,
+# --start-from) change what the model covers.
+#charon_arg=
+#cargo_arg=
+#aeneas_arg=-split-files
+
+# Files the tools generate, relative to output_dir. Every generated file is
+# listed; the gate fails on unlisted or missing ones.
+generated=TODO(user)
+
+# Hand-written files in output_dir, such as FunsExternal.lean with
+# -split-files. They are not compared, but they are scanned.
+#handwritten=
+
+# Accepted model boundaries: fully qualified Lean names of `axiom` or
+# `opaque` declarations allowed in the model and the hand-written files.
+#allow_axiom=
+
+# Functions in scope: fully qualified Lean names that must be definitions.
+require_def=TODO(user)

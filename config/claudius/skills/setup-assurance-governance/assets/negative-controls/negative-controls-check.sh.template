@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# Runs each negative control listed in the controls file and fails when a
+# checker accepts a known-bad input. Run it from the repository root.
+#
+# A control passes only when its command exits non-zero within the time
+# limit and its output contains the expected diagnostic, which shows that the
+# checker rejected the input for the intended reason. Exit 0, a timeout, a
+# command that cannot run (126, 127), termination by a signal, and a
+# rejection without the expected diagnostic all fail the gate.
+set -euo pipefail
+
+controls_file="${NEGATIVE_CONTROLS_FILE:-docs/assurance/negative-controls.txt}"
+time_limit="${NEGATIVE_CONTROLS_TIMEOUT:-300}"
+separator=' | '
+
+fail() {
+  echo "negative-controls-check: FAIL: $*" >&2
+}
+
+abort() {
+  fail "$*"
+  echo "negative-controls-check: nothing was checked." >&2
+  exit 1
+}
+
+case "$time_limit" in
+"" | *[!0-9]* | 0*) abort "NEGATIVE_CONTROLS_TIMEOUT must be a positive whole number of seconds." ;;
+esac
+for tool in grep mktemp; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    abort "$tool not found on PATH."
+  fi
+done
+if [ ! -f "$controls_file" ]; then
+  abort "$controls_file not found."
+fi
+
+work_dir="$(mktemp -d)"
+trap 'rm -rf "$work_dir"' EXIT
+
+# Runs command $1 with output to file $2 and stops it after $time_limit
+# seconds. Sets `status` to the exit status and `timed_out` to 1 on timeout.
+# Job control puts the command in its own process group, so the timeout stops
+# the processes it started as well.
+run_control() {
+  local pid waited=0
+  timed_out=0
+  set -m
+  bash -c "$1" >"$2" 2>&1 </dev/null &
+  pid=$!
+  set +m
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$waited" -ge "$time_limit" ]; then
+      timed_out=1
+      kill -TERM -- "-$pid" 2>/dev/null || true
+      sleep 1
+      kill -KILL -- "-$pid" 2>/dev/null || true
+      break
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  status=0
+  wait "$pid" || status=$?
+}
+
+# Prints the last lines of output file $1 for diagnosis.
+show_output() {
+  echo "  last output lines:" >&2
+  tail -n 20 "$1" | sed 's/^/    /' >&2
+}
+
+entries=0
+passed=0
+failures=0
+seen=" "
+line_no=0
+status=0
+timed_out=0
+
+while IFS= read -r line || [ -n "$line" ]; do
+  line_no=$((line_no + 1))
+  case "$line" in
+  "" | "#"*) continue ;;
+  esac
+  case "$line" in
+  *"$separator"*"$separator"*"$separator"*) ;;
+  *)
+    fail "$controls_file:$line_no: malformed line; expected '<id> | <checker> | <expected diagnostic> | <command>'."
+    failures=$((failures + 1))
+    continue
+    ;;
+  esac
+  id="${line%%"$separator"*}"
+  rest="${line#*"$separator"}"
+  checker="${rest%%"$separator"*}"
+  rest="${rest#*"$separator"}"
+  expected="${rest%%"$separator"*}"
+  command="${rest#*"$separator"}"
+  entries=$((entries + 1))
+
+  case "$id" in
+  "" | *[!A-Za-z0-9._-]*)
+    fail "$controls_file:$line_no: control id must be non-empty and use only letters, digits, '.', '_', '-'."
+    failures=$((failures + 1))
+    continue
+    ;;
+  esac
+  case "$seen" in
+  *" $id "*)
+    fail "$controls_file:$line_no: control id $id is listed more than once."
+    failures=$((failures + 1))
+    continue
+    ;;
+  esac
+  seen="$seen$id "
+  if [ -z "$checker" ] || [ -z "$expected" ] || [ -z "$command" ]; then
+    fail "$controls_file:$line_no: $id needs a checker, an expected diagnostic, and a command."
+    failures=$((failures + 1))
+    continue
+  fi
+
+  output="$work_dir/$id.out"
+  echo "negative-controls-check: $id (controls $checker): $command"
+  run_control "$command" "$output"
+  if [ "$timed_out" -eq 1 ]; then
+    fail "$id: no result within ${time_limit}s; a timeout is not a rejection."
+    failures=$((failures + 1))
+  elif [ "$status" -eq 0 ]; then
+    fail "$id: $checker ACCEPTED a known-bad input (exit 0)."
+    show_output "$output"
+    failures=$((failures + 1))
+  elif [ "$status" -eq 126 ] || [ "$status" -eq 127 ]; then
+    fail "$id: the command could not run (exit $status), so $checker was not exercised."
+    show_output "$output"
+    failures=$((failures + 1))
+  elif [ "$status" -gt 128 ]; then
+    fail "$id: the command was terminated by a signal (exit $status); that is not a rejection."
+    show_output "$output"
+    failures=$((failures + 1))
+  elif ! grep -F -q -e "$expected" "$output"; then
+    fail "$id: $checker rejected the input (exit $status) without the expected diagnostic: $expected"
+    show_output "$output"
+    failures=$((failures + 1))
+  else
+    echo "negative-controls-check: $id: $checker rejected the input as expected (exit $status)."
+    passed=$((passed + 1))
+  fi
+done <"$controls_file"
+
+if [ "$entries" -eq 0 ]; then
+  abort "$controls_file lists no controls."
+fi
+if [ "$failures" -gt 0 ]; then
+  echo "negative-controls-check: $failures problem(s); $passed of $entries control(s) behaved as expected." >&2
+  exit 1
+fi
+echo "negative-controls-check: all $entries control(s) were rejected for the expected reason."

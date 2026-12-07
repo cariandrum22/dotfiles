@@ -1,8 +1,18 @@
 # Setup Rust Lint
 
-Add `cargo fmt` and strict `cargo clippy` checks for a Cargo project. This
-skill standardizes on the community formatter and a strict Clippy gate with
-check-only hooks.
+Add check-only Rust gates to a Cargo project: `cargo fmt` in check mode and a
+strict `cargo clippy` whose lint levels live in `[workspace.lints]` of the root
+`Cargo.toml`, on a pinned toolchain. This is the `base` component and is always
+set up. It implements the Rust linter policy rule (`linter-policy-rust.md`).
+
+On request the skill also sets up opt-in components: a `cargo-deny` dependency
+policy, a `no_std` build check for core crates, a crate dependency-direction
+check, and guidance on dynamic analysis. Every gate is check-only and fails
+closed.
+
+Passing these gates is not a proof of any property of the code, and it does not
+qualify a toolchain. Each gate detects one named class of defect and nothing
+more.
 
 ## Existing Configuration Policy
 
@@ -34,88 +44,152 @@ wait for approval before editing any of them.
 
 - The project must have a root `Cargo.toml`.
 - The active Rust toolchain must provide `cargo`, `rustfmt`, and `clippy`.
-- For Nix Flake projects: ensure the chosen Rust toolchain in
-  `devShells.default.packages` exposes the `rustfmt` and `clippy` components.
-- For non-Nix projects: if the components are missing, tell the user to run
-  `rustup component add rustfmt clippy`. Do NOT run it automatically.
+- `python3` 3.15 or newer where hooks and CI run (the lint inheritance check
+  uses `tomllib`).
+- `Cargo.lock` must be committed. Every gate passes `--locked`, so a missing or
+  outdated lock file fails the gate instead of being rewritten by it. If the
+  project ignores `Cargo.lock`, report it and ask before changing that.
+- For Nix Flake projects: `git-hooks.nix` must be integrated in `flake.nix`,
+  and the Rust toolchain in `devShells.default.packages` must expose the
+  `rustfmt` and `clippy` components. If the hooks wiring is missing, tell the
+  user to run `/setup-local-quality-loop components=git-hooks` first.
+- For non-Nix projects: `pre-commit` must be installed, or the user handles
+  hook integration manually. If components are missing, tell the user to run
+  `rustup toolchain install` in the repository after `rust-toolchain.toml`
+  exists.
+- Each reference lists the extra prerequisites of its component. Check only
+  the ones the user selected.
+- Do NOT run installation commands automatically. Tell the user which commands
+  to run. Never run `rustup default` or change the user's global toolchain.
+
+## Components
+
+| Component | Sets up | Gate | Procedure |
+| --- | --- | --- | --- |
+| `base` (always) | pinned toolchain, `[workspace.lints]`, `clippy.toml`, hooks `workspace-lints-check`, `cargo-fmt-check`, `cargo-clippy-strict` | `./scripts/workspace-lints-check.py`, `./scripts/cargo-fmt-check.sh`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | [base.md](references/base.md) |
+| `deny` | `deny.toml`: advisories, yanked crates, duplicate versions, wildcards, licenses, sources | `cargo deny --locked check` | [deny.md](references/deny.md) |
+| `no-std` | `no-std-crates.txt`, `scripts/no-std-check.sh`: bare-metal target build of the listed core crates | `./scripts/no-std-check.sh` | [no-std.md](references/no-std.md) |
+| `crate-deps` | `crate-deps.toml`, `scripts/crate-deps-check.py`: allow-list of declared dependencies per workspace crate | `./scripts/crate-deps-check.py` | [crate-deps.md](references/crate-deps.md) |
+| `dynamic-analysis` | guidance only (Miri, Loom, `proptest`, `cargo-fuzz`); no files | none | [dynamic-analysis.md](references/dynamic-analysis.md) |
+
+Templates live in `assets/<component>/`. CI wiring for all components is in
+[ci.md](references/ci.md).
 
 ## Steps
 
-### 1. Determine hook integration method
+### 1. Determine the hook integration method
 
 Check whether `flake.nix` exists in the project root and already contains a
 `git-hooks` or `pre-commit-hooks` input.
 
-- If yes: follow Path A (Nix `git-hooks.nix`).
-- If no: follow Path B (pre-commit local hooks).
+- If yes: use Path A (Nix `git-hooks.nix`) wherever a reference offers two
+  paths.
+- If no: use Path B (pre-commit local hooks).
 
 Do NOT apply both paths.
 
----
+### 2. Set up the `base` component
 
-### Path A: Nix git-hooks.nix
+Follow [base.md](references/base.md). In short:
 
-#### A-1. Add hooks to `flake.nix`
+1. Pin the toolchain to an exact release.
+2. Put the lint levels into `[workspace.lints]` of the root `Cargo.toml` and
+   add `lints.workspace = true` to every member. This is the only place for
+   lint levels; hook and CI commands carry no lint flags except `-D warnings`.
+3. Create `clippy.toml`, `scripts/workspace-lints-check.py`, and
+   `scripts/cargo-fmt-check.sh` from the templates.
+4. Add the three hooks.
 
-Add the hooks from [hooks.nix.template](assets/hooks.nix.template) into the
-`hooks = { ... }` block inside `git-hooks.lib.${system}.run`. Do NOT duplicate
-hooks that already exist.
+If the repository still passes lint levels on the command line (for example
+`-W clippy::pedantic -D clippy::unwrap_used`), follow "Migrating from
+command-line lint flags" in [base.md](references/base.md).
 
-Hooks added:
+### 3. Select the optional components
 
-- `cargo-fmt-check` - runs `cargo fmt --all -- --check`
-- `cargo-clippy-strict` - runs strict `cargo clippy` checks across the whole
-  workspace
+The components other than `base` are opt-in. Do NOT add all of them by default.
 
-#### A-2. Ensure the Rust toolchain is in the dev shell
+If the user passed `components=...`, use that list. Accept only the names in
+the table above; if a name is unknown, report it and ask. Otherwise inspect the
+repository, tell the user which components look applicable and why, and ask
+which ones to set up. Set up only the components the user confirms.
 
-Verify the project's dev shell provides `cargo`, `rustfmt`, and `clippy`. If
-the toolchain is already managed via overlays or `fenix`, preserve the existing
-pattern and only fill gaps.
+| Component | Looks applicable when |
+| --- | --- |
+| `deny` | the project has dependencies from outside the workspace, or `deny.toml` already exists. The policy rule requires it for such projects |
+| `no-std` | the workspace declares one or more crates as a dependency-free or pure core, or a library crate carries `#![no_std]` |
+| `crate-deps` | the workspace has several member crates with an intended layering |
+| `dynamic-analysis` | the code has `unsafe` blocks, custom synchronization, parsers of untrusted input, or properties over large input spaces |
 
----
+Which crates count as the core, which dependencies each crate may have, and
+which licenses are accepted are the user's decisions. Do NOT infer them and
+write them into a manifest without confirmation.
 
-### Path B: Pre-commit local hooks
+If `deny` is not selected, tell the user that duplicate dependency versions,
+wildcard requirements, and security advisories are then checked by no gate.
 
-#### B-1. Add hooks to `.pre-commit-config.yaml`
+### 4. Set up each selected component
 
-If `.pre-commit-config.yaml` does not exist, create it.
+Follow the reference of each selected component from the table above. For
+`dynamic-analysis`, report which tools fit the code and why; do NOT add hooks,
+dependencies, test files, fuzz targets, or CI jobs unless the user asks for a
+specific tool.
 
-Add the hooks from
-[pre-commit-hooks.yaml.template](assets/pre-commit-hooks.yaml.template) to the
-`repos` list. Do NOT duplicate hooks that already exist.
+### 5. Wire the gates into CI
 
-Hooks added:
+Follow [ci.md](references/ci.md). The base gates run in hooks and in CI. The
+`deny`, `no-std`, and `crate-deps` gates run in CI and, on request, at the
+`pre-push` stage; do NOT add them at the `pre-commit` stage.
 
-- `cargo-fmt-check` - runs `cargo fmt --all -- --check`
-- `cargo-clippy-strict` - runs the strict Clippy gate for the workspace
-
-### 2. Preserve existing Clippy configuration
-
-If `clippy.toml` or `.clippy.toml` already exists, preserve it.
-
-Do NOT create a Clippy config file by default. Keep the baseline strictness
-explicit in hooks and CI so the policy remains visible and portable across
-toolchain managers.
-
-### 3. Validate
+### 6. Validate
 
 Run the following commands, or tell the user to run them:
 
-1. `cargo fmt --all -- --check`
-2. `cargo clippy --workspace --all-targets --all-features -- -D warnings -W clippy::pedantic -W clippy::cargo -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic -D clippy::todo -D clippy::unimplemented`
+1. `./scripts/workspace-lints-check.py`
+2. `./scripts/cargo-fmt-check.sh`
+3. `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`
 
-If `cargo fmt` reports formatting drift, tell the user to run `cargo fmt --all`
+For the selected components, also run:
+
+- `deny`: `cargo deny --locked check`
+- `no-std`: `./scripts/no-std-check.sh`
+- `crate-deps`: `./scripts/crate-deps-check.py`
+
+A gate that fails because a `TODO(user)` marker or an empty manifest is still
+in place is pending user input. Report it as such; do NOT fill the placeholder
+yourself.
+
+If the formatting check reports drift, tell the user to run `cargo fmt --all`
 manually and review the diff.
 
 If Clippy reports violations, keep the lint levels intact and fix the code. Do
-NOT add `#[allow]` attributes broadly just to make the hook pass.
+NOT add `#[allow]` attributes broadly just to make the gate pass. Where one
+finding is accepted, use `#[expect(<lint>, reason = "...")]` on the smallest
+item and ask the user for the reason.
 
 ## Important Notes
 
-- Keep hooks and CI check-only. Do NOT add `cargo fmt` without `--check` or
-  `cargo clippy --fix` to hooks.
-- Prefer hook- or CI-level lint flags over crate-level `#![deny(...)]` changes
-  unless the repository explicitly wants source-local lint policy.
+- Keep hooks and CI check-only. Do NOT add `cargo fmt` without `--check`,
+  `cargo clippy --fix`, or `cargo fix` to hooks or CI.
+- Lint levels have one home: `[workspace.lints]`. Do NOT add lint-level flags
+  to hook or CI commands, crate-level `#![deny(...)]` or `#![warn(...)]`
+  attributes, or `RUSTFLAGS`. The only flag the gate adds is `-D warnings`.
+- Do NOT remove `lints.workspace = true` from a member, and do NOT lower a
+  level in `[workspace.lints]`, to get the gate green. Both are the user's
+  decision.
+- A new toolchain release adds Clippy lints, and `-D warnings` turns them into
+  errors. Raise the pinned version in `rust-toolchain.toml` in its own change
+  and fix the new findings there.
 - If a workspace is too large for one Clippy job, split the CI surface by
-  package or domain, but keep the same lint-level set everywhere.
+  package, but keep the same command and flags everywhere.
+- Passing these gates is not a proof of any property and does not qualify a
+  toolchain. Report each result as what the gate checked, not as a guarantee
+  about the code.
+- Do NOT weaken a gate to make it pass: no blanket `ignore` entries in
+  `deny.toml`, no `skip` entries without a reason, no crates removed from
+  `no-std-crates.txt`, and no widened allow-lists in `crate-deps.toml` without
+  the user's decision.
+- The formatting gate covers the workspace members and their path
+  dependencies; the Clippy gate covers the workspace members only. A crate
+  listed under `[workspace] exclude` that no member depends on, and a `.rs`
+  file that no `mod` declaration reaches, are checked by neither. Report such
+  crates and files to the user instead of assuming they are covered.

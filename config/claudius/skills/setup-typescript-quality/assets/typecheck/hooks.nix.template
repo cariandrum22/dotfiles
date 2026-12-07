@@ -1,0 +1,1 @@
+tsc-noEmit = mkHook "tsc-noEmit" "__PM_RUN__ typecheck";

@@ -1,8 +1,8 @@
 - repo: local
   hooks:
-    - id: fourmolu-check
-      name: fourmolu --mode check
-      entry: fourmolu --mode check .
+    - id: ormolu-check
+      name: ormolu --mode check
+      entry: ./scripts/haskell-format-check.sh
       language: system
       pass_filenames: false
     - id: hlint-check

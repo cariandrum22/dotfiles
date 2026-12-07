@@ -1,0 +1,36 @@
+base_locale: __BASE_LOCALE__
+locales: __LOCALES__
+
+data:
+  read:
+    - config/locales/%{locale}.yml
+    - config/locales/**/*.%{locale}.yml
+  write:
+    - ['*', 'config/locales/%{locale}.yml']
+
+search:
+  paths:
+    - app
+    - lib
+  relative_roots:
+    - app/controllers
+    - app/helpers
+    - app/mailers
+    - app/models
+    - app/views
+  exclude:
+    - app/assets
+    - vendor
+
+ignore_missing:
+  - 'errors.messages.*'
+  - 'activerecord.errors.*'
+
+ignore_unused:
+  - 'activerecord.*'
+  - 'errors.*'
+  - 'helpers.*'
+  - 'number.*'
+  - 'date.*'
+  - 'time.*'
+  - 'support.*'

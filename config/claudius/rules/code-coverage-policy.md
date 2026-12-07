@@ -1,530 +1,122 @@
-## Code Coverage Measurement and Tracking Policy
+## Code Coverage Policy
+
+### Purpose
+
+Coverage shows which code the tests never execute. It does not show that the tests assert
+anything useful. This policy sets one threshold, makes the test command enforce it, and
+keeps the gate from passing when nothing was measured.
+
+### Thresholds
+
+| Metric | Minimum |
+| --- | --- |
+| Line coverage | 90% |
+| Branch coverage | 85% |
+
+- The thresholds apply to the whole test suite of a project, measured over all production
+  source files, including files that no test loads.
+- Where the tool cannot measure branches on a stable release, the line threshold alone is
+  the gate. Say so in the project documentation; do not report a branch number that was
+  not measured.
+- Code whose failure is costly (authentication, authorization, payment, data migration)
+  is covered completely, line and branch. Enforce this with a per-file or per-directory
+  threshold where the tool has one; otherwise check it in review.
+- A project may set higher thresholds. It may not set lower ones without an exception
+  (below).
+
+### The Test Command Is the Gate
+
+- The coverage tool is configured so that the normal test command fails below a
+  threshold. CI has no separate coverage job and no script that parses a report.
+- The thresholds live in the committed configuration of the tool, not in CI variables
+  and not in a hosted service. The local run and the CI run give the same verdict.
+- CI runs the full suite. A partial run (one file, one package) fails the thresholds;
+  that is expected and is not a reason to lower them.
+- An upload to a coverage service is optional reporting. It must not be the gate, and a
+  failed upload must not be hidden with a "continue on error" setting if the project
+  relies on it.
+
+### Fail Closed
+
+A coverage gate that measured nothing must not pass.
+
+- Start the measurement before any application code is loaded. Code that was loaded
+  earlier is not measured.
+- Count source files that no test loaded as uncovered. Otherwise a project without tests
+  reports 100% of nothing.
+- A run that executes no test, or produces no coverage data, fails.
+- Do not run the gate through a preloader or a cache that keeps application code loaded
+  between runs.
+- When tests run in several processes, the tool must merge the results before it applies
+  the thresholds.
+
+### Exclusions
+
+Only these are excluded from measurement, in the configuration of the tool:
+
+- generated code
+- vendored third-party code
+- test files and test helpers
+- migrations and declarative configuration
+
+Do not exclude a file because it is hard to test. An inline "no cover" marker needs a
+comment that gives the reason.
+
+### Tools
+
+Each language rule names its tool and shows the canonical configuration. The settings
+below are the ones that carry the thresholds.
+
+| Language | Tool | Threshold setting | Behavior below the threshold |
+| --- | --- | --- | --- |
+| Ruby | SimpleCov | `enable_coverage :branch` and `minimum_coverage line: 90, branch: 85` in the test helper | the test command exits 2 |
+| JavaScript, TypeScript | Vitest with `@vitest/coverage-v8` | `test.coverage.thresholds: { lines: 90, branches: 85 }` and `test.coverage.include` | `vitest run --coverage` exits 1 |
+| Python | coverage.py | `[tool.coverage.run] branch = true` and `[tool.coverage.report] fail_under = 90` | `coverage report` exits 2 |
+| Rust | cargo-llvm-cov | `cargo llvm-cov --workspace --fail-under-lines 90` | the command exits non-zero |
+| Go | `go test -coverprofile` | none built in | see below |
+
+Notes per tool:
+
+- **SimpleCov.** Use `SimpleCov.start 'rails'` in a Rails application; the profile also
+  counts files under `app/` and `lib/` that no test loaded. `/setup-rails-project
+  components=testing` writes this block. SimpleCov merges the results of parallel test
+  workers.
+- **Vitest.** Set `coverage.include` to the source globs. With it, files that no test
+  imports are reported at 0% and count against the thresholds. The thresholds are keys
+  of `coverage.thresholds`, not of `coverage` itself.
+- **coverage.py.** With `branch = true` the tool reports one combined total of lines and
+  branches, and `fail_under` applies to that total. It has no separate branch threshold;
+  use `fail_under = 90`. `coverage report` exits 1 when there is no data. Set `source`
+  so that modules that were never imported are included.
+- **cargo-llvm-cov.** Its branch coverage option (`--branch`) is marked unstable, so the
+  gate on a pinned stable toolchain is the line threshold.
+- **Go.** `go test -coverprofile=coverage.out ./...` measures statements, not lines or
+  branches, and has no threshold option. The gate is a script that reads the total from
+  `go tool cover -func=coverage.out` and fails below 90, and fails when the profile is
+  missing. A package without test files is in the profile at 0% and lowers the total.
+
+### Mutation Testing
+
+Mutation testing checks that the tests fail when the code is wrong. It is recommended
+for the costly-failure code named above and is not a merge gate. Do not quote a mutation
+score that no tool run produced.
 
-### Core Philosophy
+### Exceptions
 
-Code coverage serves as a quantitative measure of test completeness. This policy mandates comprehensive coverage measurement with mutation testing to ensure both code execution and test effectiveness.
+A threshold below the minimum, or an exclusion outside the list above, needs a recorded
+exception next to the configuration:
 
-### Coverage Requirements
+- the file or directory it covers
+- the reason
+- the person who approved it
+- a date after which it is reviewed again
 
-#### Standard Requirements
+Never lower a threshold in the same change that drops the coverage. Raise the coverage,
+or record the exception in a separate, reviewed change.
 
-**Production Code**:
-- Line Coverage: ≥ 90%
-- Branch Coverage: ≥ 85%
-- Function Coverage: 100%
-- Mutation Score: ≥ 80%
+### Reports
 
-**Critical Code** (Authentication, Payment, Security, Data Integrity):
-- Line Coverage: 100%
-- Branch Coverage: 100%
-- Function Coverage: 100%
-- Mutation Score: ≥ 90%
-
-**Infrastructure Code** (CI/CD, Deployment Scripts):
-- Line Coverage: ≥ 80%
-- Branch Coverage: ≥ 75%
-- Function Coverage: ≥ 90%
-
-### Ratchet Principle
-
-Coverage metrics must never decrease. Each commit must maintain or improve existing coverage levels.
-
-```yaml
-# Example coverage gate configuration
-coverage:
-  rules:
-    - metric: line
-      minimum: 90.0
-      enforce_increase: true
-    - metric: branch
-      minimum: 85.0
-      enforce_increase: true
-    - metric: mutation
-      minimum: 80.0
-      enforce_increase: true
-```
-
-### Quick Compliance Checklist
-
-Prior to submitting a pull request, confirm:
-- Line, branch, function, and mutation thresholds meet or exceed the values mandated for the affected module category.
-- Coverage reports (`lcov`, HTML, JSON summary) are generated and attached to CI artifacts.
-- Mutation testing executed on all modified modules or a documented waiver is filed.
-- Ratchet enforcement is validated locally (for example, via `npm run coverage:check`).
-- Coverage deltas are summarized in the pull request description, including justification for any temporary exception requests.
-
-### Language-Specific Tooling
-
-#### JavaScript/TypeScript
-
-**Coverage Tools**:
-- Test Runner: Vitest or Jest
-- Coverage: c8 (V8 native coverage)
-- Mutation Testing: Stryker Mutator
-
-**Configuration** (`vitest.config.ts`):
-```typescript
-export default defineConfig({
-  test: {
-    coverage: {
-      provider: 'v8',
-      reporter: ['lcov', 'html', 'text', 'json-summary'],
-      exclude: [
-        'node_modules/**',
-        'dist/**',
-        '**/*.d.ts',
-        '**/*.config.*',
-        '**/generated/**',
-        '**/__mocks__/**'
-      ],
-      lines: 90,
-      branches: 85,
-      functions: 100,
-      statements: 90
-    }
-  }
-});
-```
-
-**Stryker Configuration** (`stryker.config.mjs`):
-```javascript
-export default {
-  packageManager: 'npm',
-  reporters: ['html', 'clear-text', 'progress', 'dashboard'],
-  testRunner: 'vitest',
-  coverageAnalysis: 'perTest',
-  thresholds: { high: 90, low: 80, break: 75 },
-  mutate: [
-    'src/**/*.ts',
-    '!src/**/*.spec.ts',
-    '!src/**/generated/**'
-  ]
-};
-```
-
-#### Python
-
-**Coverage Tools**:
-- Coverage: coverage.py with pytest-cov
-- Mutation Testing: mutmut
-
-**Configuration** (`pyproject.toml`):
-```toml
-[tool.coverage.run]
-source = ["src"]
-branch = true
-parallel = true
-omit = [
-    "*/tests/*",
-    "*/migrations/*",
-    "*/__pycache__/*",
-    "*/generated/*"
-]
-
-[tool.coverage.report]
-precision = 2
-show_missing = true
-skip_covered = false
-fail_under = 90
-
-[tool.coverage.html]
-directory = "coverage_html"
-
-[tool.mutmut]
-paths_to_mutate = "src/"
-backup = false
-runner = "pytest -x"
-tests_dir = "tests/"
-dict_synonyms = "Struct,NamedStruct"
-```
-
-#### Rust
-
-**Coverage Tools**:
-- Coverage: cargo-tarpaulin
-- Mutation Testing: cargo-mutants
-
-**Configuration** (`tarpaulin.toml`):
-```toml
-[default]
-workspace = true
-out = ["Html", "Lcov", "Json"]
-exclude-files = ["*/generated/*", "*/tests/*"]
-fail-under = 90
-print-summary = true
-print-uncovered-lines = true
-
-[report]
-coveralls = "coveralls-token"
-```
-
-**Mutation Testing**:
-```bash
-# .cargo/mutants.toml
-[mutants]
-exclude_globs = ["src/generated/**", "tests/**"]
-minimum_test_timeout = 30.0
-build_timeout = 300.0
-```
-
-#### Go
-
-**Coverage Tools**:
-- Coverage: Built-in go test -cover
-- Mutation Testing: go-mutesting
-
-**Script** (`.agents/products/scripts/go-coverage.sh`):
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
-
-# Run tests with coverage
-go test -race -coverprofile=coverage.out -covermode=atomic ./...
-
-# Generate reports
-go tool cover -html=coverage.out -o coverage.html
-go tool cover -func=coverage.out | tail -n1
-
-# Run mutation testing
-go-mutesting --config=.mutesting.yml ./...
-```
-
-**Configuration** (`.mutesting.yml`):
-```yaml
-threshold: 0.8
-exclude:
-  - "**/generated/**"
-  - "**/vendor/**"
-  - "**/*_test.go"
-blacklist:
-  - "github.com/example/package.Func"
-```
-
-#### Java
-
-**Coverage Tools**:
-- Coverage: JaCoCo
-- Mutation Testing: Pitest
-
-**Maven Configuration** (`pom.xml`):
-```xml
-<plugin>
-    <groupId>org.jacoco</groupId>
-    <artifactId>jacoco-maven-plugin</artifactId>
-    <configuration>
-        <excludes>
-            <exclude>**/generated/**/*.class</exclude>
-            <exclude>**/dto/**/*.class</exclude>
-        </excludes>
-    </configuration>
-    <executions>
-        <execution>
-            <goals>
-                <goal>prepare-agent</goal>
-            </goals>
-        </execution>
-        <execution>
-            <id>report</id>
-            <phase>test</phase>
-            <goals>
-                <goal>report</goal>
-            </goals>
-        </execution>
-        <execution>
-            <id>check</id>
-            <goals>
-                <goal>check</goal>
-            </goals>
-            <configuration>
-                <rules>
-                    <rule>
-                        <element>BUNDLE</element>
-                        <limits>
-                            <limit>
-                                <counter>LINE</counter>
-                                <value>COVEREDRATIO</value>
-                                <minimum>0.90</minimum>
-                            </limit>
-                            <limit>
-                                <counter>BRANCH</counter>
-                                <value>COVEREDRATIO</value>
-                                <minimum>0.85</minimum>
-                            </limit>
-                        </limits>
-                    </rule>
-                </rules>
-            </configuration>
-        </execution>
-    </executions>
-</plugin>
-
-<plugin>
-    <groupId>org.pitest</groupId>
-    <artifactId>pitest-maven</artifactId>
-    <configuration>
-        <targetClasses>
-            <param>com.example.*</param>
-        </targetClasses>
-        <excludedClasses>
-            <param>com.example.generated.*</param>
-        </excludedClasses>
-        <mutationThreshold>80</mutationThreshold>
-        <outputFormats>
-            <outputFormat>HTML</outputFormat>
-            <outputFormat>XML</outputFormat>
-        </outputFormats>
-    </configuration>
-</plugin>
-```
-
-#### Haskell
-
-**Coverage Tools**:
-- Coverage: HPC (Haskell Program Coverage)
-- Mutation Testing: MuCheck
-
-**Stack Configuration** (`stack.yaml`):
-```yaml
-coverage:
-  threshold: 90
-  exclude:
-    - "Generated"
-    - "Paths_*"
-```
-
-**Usage**:
-```bash
-# Generate coverage
-stack test --coverage
-
-# Generate report
-stack hpc report
-
-# Run mutation testing
-mucheck -m MyModule -t MyModuleSpec
-```
-
-### Exclusion Patterns
-
-Standard exclusions across all languages:
-- Generated code (`*/generated/*`, `*.pb.go`, `*.g.dart`)
-- Test files and test utilities
-- Configuration files
-- Migration files
-- Vendor/third-party code
-- Build artifacts
-
-### Coverage Data Storage
-
-#### Directory Structure
-```
-.coverage/
-├── daily/           # Raw LCOV + mutation results (6 months retention)
-│   ├── 2024-01-15/
-│   │   ├── lcov.info
-│   │   ├── mutation-report.json
-│   │   └── summary.json
-├── weekly/          # Aggregated metrics (2 years retention)
-│   ├── 2024-W03.json
-├── monthly/         # Statistical summaries (indefinite retention)
-│   ├── 2024-01.csv
-└── reports/         # Latest HTML reports
-    ├── coverage/
-    └── mutation/
-```
-
-#### Data Retention Policy
-
-1. **Daily Raw Data**: 6 months
-   - Complete LCOV files
-   - Full mutation testing results
-   - Per-file coverage data
-   - Used for: Short-term trend analysis, PR impact assessment
-
-2. **Weekly Aggregates**: 2 years
-   - Coverage percentages by module
-   - Mutation scores
-   - Test execution times
-   - Used for: Sprint retrospectives, quarterly reviews
-
-3. **Monthly Summaries**: Indefinite
-   - Overall project metrics
-   - Coverage trend indicators
-   - Critical code coverage status
-   - Used for: Long-term quality tracking, technical debt assessment
-
-#### Storage Format Examples
-
-**Daily Summary** (`.coverage/daily/2024-01-15/summary.json`):
-```json
-{
-  "timestamp": "2024-01-15T14:30:00Z",
-  "commit": "abc123def",
-  "branch": "main",
-  "coverage": {
-    "line": 92.5,
-    "branch": 87.3,
-    "function": 100.0,
-    "statement": 91.8
-  },
-  "mutation": {
-    "killed": 245,
-    "survived": 31,
-    "noCoverage": 5,
-    "timeout": 2,
-    "score": 88.7
-  },
-  "modules": {
-    "src/auth": {
-      "line": 100.0,
-      "branch": 100.0,
-      "mutation": 95.2
-    }
-  }
-}
-```
-
-**Weekly Aggregate** (`.coverage/weekly/2024-W03.json`):
-```json
-{
-  "week": "2024-W03",
-  "commits": 47,
-  "average_coverage": {
-    "line": 91.8,
-    "branch": 86.9,
-    "mutation": 87.3
-  },
-  "trend": {
-    "line": "+0.3",
-    "branch": "+0.1",
-    "mutation": "+1.2"
-  }
-}
-```
-
-**Monthly Summary** (`.coverage/monthly/2024-01.csv`):
-```csv
-month,line_coverage,branch_coverage,function_coverage,mutation_score,critical_coverage,commits
-2024-01,91.5,86.7,100.0,86.9,100.0,198
-```
-
-### CI/CD Integration
-
-#### GitHub Actions Example
-```yaml
-name: Coverage
-
-on: [push, pull_request]
-
-jobs:
-  coverage:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      
-      - name: Run tests with coverage
-        run: |
-          npm run test:coverage
-          npm run test:mutation
-          
-      - name: Check coverage thresholds
-        run: |
-          npm run coverage:check
-          
-      - name: Archive coverage data
-        run: |
-          mkdir -p .coverage/daily/$(date +%Y-%m-%d)
-          cp coverage/lcov.info .coverage/daily/$(date +%Y-%m-%d)/
-          cp reports/mutation/mutation.json .coverage/daily/$(date +%Y-%m-%d)/
-          
-      - name: Upload coverage
-        uses: codecov/codecov-action@v3
-        with:
-          files: ./coverage/lcov.info
-          fail_ci_if_error: true
-          
-      - name: Comment PR
-        uses: actions/github-script@v7
-        if: github.event_name == 'pull_request'
-        with:
-          script: |
-            const coverage = require('./coverage/coverage-summary.json');
-            // Post coverage summary as PR comment
-```
-
-### Reporting and Visualization
-
-#### Standard Reports
-1. **HTML Reports**: Generated for local development
-2. **LCOV Format**: For IDE integration and CI tools
-3. **JSON Summary**: For custom dashboards
-4. **Markdown Reports**: For PR comments
-
-#### Dashboard Integration
-- SonarQube: Full analysis with history
-- Codecov/Coveralls: PR integration
-- Custom dashboards: Using stored JSON data
-
-### Enforcement Strategy
-
-1. **Pre-commit Hooks**: Run coverage on changed files
-2. **PR Checks**: Block merge if coverage decreases
-3. **Nightly Builds**: Full coverage with mutation testing
-4. **Weekly Reports**: Team coverage metrics
-5. **Monthly Reviews**: Coverage trend analysis
-
-### Best Practices
-
-1. **Write Tests First**: TDD approach ensures coverage
-2. **Test Behavior, Not Implementation**: Focus on outcomes
-3. **Avoid Coverage Gaming**: No empty tests or assertion-free tests
-4. **Regular Mutation Testing**: Ensure test quality
-5. **Critical Path Focus**: 100% coverage for security/payment code
-
-### Coverage Improvement Workflow
-
-```bash
-# 1. Identify uncovered code
-npm run coverage:report
-
-# 2. Generate missing test list
-npm run coverage:missing > uncovered-files.txt
-
-# 3. Run mutation testing on changed files
-npm run mutation:changed
-
-# 4. Validate improvements
-npm run coverage:check
-```
-
-### Exceptions and Waivers
-
-Temporary coverage exceptions require:
-1. Technical justification document
-2. Remediation timeline
-3. Risk assessment
-4. Approval from technical lead
-
-Exception template:
-```yaml
-exception:
-  file: "src/legacy/parser.ts"
-  current_coverage: 65
-  target_coverage: 90
-  reason: "Legacy code pending refactor"
-  risk: "Low - output validated by new wrapper"
-  timeline: "2024-Q2"
-  approved_by: "tech-lead@example.com"
-  review_date: "2024-02-01"
-```
-
-### Compliance Monitoring
-
-Monthly coverage review checklist:
-- [ ] Overall coverage trend positive
-- [ ] No modules below threshold
-- [ ] Mutation score maintained
-- [ ] Critical code at 100%
-- [ ] New code coverage ≥ 95%
-- [ ] Coverage data archived properly
-- [ ] Exceptions reviewed and updated
+- The test command prints the totals and the files below the threshold; that output is
+  the record in CI. Uploading the full report as an artifact is optional.
+- Add `coverage/` (or the report directory of the tool) to `.gitignore`. Reports are not
+  committed.

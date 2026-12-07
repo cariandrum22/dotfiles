@@ -2,40 +2,87 @@
 
 ### Scope
 
-This document defines organization-wide continuous integration requirements that apply to all CI providers. Service-specific policies (GitHub Actions, GitLab CI/CD, etc.) extend this baseline and must not contradict the prescriptions listed here.
+This document states the continuous integration requirements that hold for every CI
+provider. The provider documents (`ci-policy-github-actions.md`, `ci-policy-gitlab.md`)
+show how to meet them and must not contradict them. The setup skills generate
+configuration that follows this policy; when a skill and this document disagree, fix one of
+them, do not work around it in a project.
 
-### Local Execution Baseline
+### CI Is Check-Only
 
-- Every workflow must support deterministic local execution that mirrors the remote runner environment.
-- Projects SHALL provide reproducible container images or developer environments (for example, via Nix Flakes or Dockerfiles) used by both local and remote runs.
-- Local runs MUST default to the same environment variables, secrets placeholders, and caching directories as remote pipelines.
+- A CI job reports problems. It never rewrites files, commits, or pushes fixes. Formatters
+  and auto-fixers are run by the developer; CI runs their check mode (`--check`, `--diff`,
+  `--dry-run`).
+- CI runs the same commands as the local gate. In a Nix Flake project that is
+  `pre-commit run --all-files` inside the dev shell, so that the tool versions are the
+  ones of `flake.lock`. Do not install a second, unpinned copy of a tool in CI.
+- Do not skip a local hook in CI by default. If a hook cannot run in CI, make it
+  deterministic and offline first; a skip needs a written reason next to it.
 
-### Secrets and Configuration
+### Gates Fail Closed
 
-- Never store secrets in repository files or sample configs committed to source control.
-- Provide `.example` variants for required files (`.secrets`, `.env.ci`, etc.) and document injection mechanisms.
-- Secrets passed to local runners MUST be supplied via environment variables or secret management tooling; never hardcode values in CI scripts.
+A zero exit code from a tool that did not do its work is not a pass.
 
-### Pipeline Structure
+- A missing tool, a missing configuration file, an empty set of inputs, and a timeout fail
+  the job with a message that names the cause.
+- Do not use `continue-on-error`, `allow_failure`, `|| true`, or a warning-only mode on a
+  job that gates a merge.
+- Checks that read the git history (commit message lint, secret scan) need the full
+  history. They fail on a shallow clone; they do not pass because they saw no commits.
+- Every job has a timeout.
+- A cache must not let a gate pass without checking. Do not cache the output directory of
+  a build whose warnings are the gate.
 
-- Define explicit stages: `prepare`, `validate`, `test`, `build`, `security`, `deploy`, and `cleanup`. If a stage is unnecessary, document its omission.
-- Fail fast on linting and static analysis before executing integration or deployment steps.
-- Enforce branch protections: pipelines MUST execute on merge requests and protected branches before merge.
+### Pinned Inputs
 
-### Caching and Artifacts
+- Third-party CI code is pinned to an immutable reference: a full commit SHA for a GitHub
+  Action, a digest or an exact version tag for a container image, a locked version for a
+  tool. `latest`, a branch name, and a major-version tag are not pins.
+- The version is written next to the pin, and an update bot (Dependabot or Renovate)
+  keeps the pins current.
+- Dependencies are installed from the lock file in frozen mode (`npm ci`,
+  `bundle install` with a committed `Gemfile.lock`, `cargo ... --locked`,
+  `pnpm install --frozen-lockfile`).
 
-- Cache keys SHALL include lockfiles or manifest checksums to avoid stale dependency reuse.
-- Upload coverage, lint, and security scan artifacts for auditability; retain for at least 30 days or your organizational default.
-- Artifacts containing secrets must be encrypted at rest or purged before archival.
+### Least Privilege
 
-### Observability and Alerts
+- The job token has read access to the repository contents and nothing else, unless a
+  job states the additional permission it needs.
+- Pipelines for changes from outside the repository (forks) get no secrets and no write
+  token.
+- Never store secrets in repository files. Secrets come from the provider's secret store
+  or from short-lived OIDC credentials. Do not print them, and do not pass untrusted text
+  (a pull request title, a branch name) into a script by string interpolation; pass it as
+  an environment variable.
 
-- Publish pipeline duration, failure rate, and flaky test statistics to centralized monitoring.
-- Gate merges on zero failing tests; flaky tests require documented tracking and remediation.
-- Configure notifications to relevant channels (Slack, email, PagerDuty) for pipeline failures, including on manual reruns.
+### Required Checks
+
+Every change is checked before it is merged into a protected branch:
+
+| Check | Tool | Notes |
+| --- | --- | --- |
+| Repository hooks | the hook set of the project | all files, check-only |
+| Commit messages and the change title | commitlint | every commit of the change, and the title that becomes the squash subject |
+| Secrets | gitleaks | one scanner; the hook scans staged changes, CI scans the full history |
+| Lint, type check, tests | the language rule (`linter-policy-*.md`) | |
+| Coverage | `code-coverage-policy.md` | enforced by the test command |
+| Vulnerabilities and misconfiguration | Trivy, where the project has something it scans | HIGH and CRITICAL block; ignores are recorded with a reason |
+
+- Do not add a second scanner for the same class of finding. Two tools report the same
+  problems and need two ignore lists.
+- Lint and static analysis run before integration tests and deployment steps.
+- The names of the checks that are required for a merge are stable. Renaming one needs a
+  matching change of the branch protection.
+
+### Artifacts and Caches
+
+- Cache keys include the lock file checksum.
+- Reports that are needed to understand a failure (test results, coverage, scan output)
+  are uploaded even when the job fails, with a retention period.
+- Artifacts must not contain secrets.
 
 ### Provider Extensions
 
-- GitHub Actions: follow `ci-policy-github-actions.md` for runner selection, `act` configuration, and workflow examples.
-- GitLab CI/CD: follow `ci-policy-gitlab.md` for runner registration, `.gitlab-ci.yml` templates, and configuration defaults.
-- Additional providers must document their deltas relative to this baseline before onboarding.
+- GitHub Actions: `ci-policy-github-actions.md`.
+- GitLab CI/CD: `ci-policy-gitlab.md`.
+- Another provider documents how it meets this baseline before it is used.

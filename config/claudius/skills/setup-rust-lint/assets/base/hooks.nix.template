@@ -1,0 +1,4 @@
+workspace-lints-check = mkHook "workspace-lints-check" "./scripts/workspace-lints-check.py";
+cargo-fmt-check = mkHook "cargo-fmt-check" "./scripts/cargo-fmt-check.sh";
+cargo-clippy-strict =
+  mkHook "cargo-clippy-strict" "bash -c 'cargo clippy --workspace --all-targets --all-features --locked -- -D warnings'";

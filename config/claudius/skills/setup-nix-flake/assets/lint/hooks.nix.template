@@ -1,0 +1,8 @@
+nixfmt = {
+  enable = true;
+  package = pkgs.nixfmt;
+  # Check-only. Without `--check` the hook rewrites files.
+  args = [ "--check" ];
+};
+statix.enable = true;
+deadnix.enable = true;

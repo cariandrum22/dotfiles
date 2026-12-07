@@ -1,0 +1,16 @@
+version: 1
+name: setup-release-provenance
+description: >-
+  Set up release provenance as evidence for the release-binding gate: a
+  release workflow that builds one artifact in a job without signing
+  permissions, attests it with a SHA-pinned GitHub artifact attestation in a
+  release environment, and creates a draft release; a fail-closed check that
+  binds the attestation to the verified source revision and configuration
+  digest; and a per-release binding record. Provenance is not qualification
+  and not a claim; the skill authorizes no release and records no decision.
+targets:
+  claude-code:
+    invocation: manual
+    argument-hint: "(no arguments required)"
+  codex:
+    allow-implicit-invocation: false

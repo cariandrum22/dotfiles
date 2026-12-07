@@ -1,0 +1,8 @@
+# Step for the CI job that provides the pinned Charon and Aeneas (and, outside
+# Nix, the pinned Rust nightly through rustup). Check-only; uses only `run:`,
+# so there is no action to pin. EXTRACTION_TIMEOUT_SECONDS is the limit for
+# each tool run; keep the job timeout longer.
+- name: Check extracted model
+  env:
+    EXTRACTION_TIMEOUT_SECONDS: "1800"
+  run: bash scripts/extraction-check.sh

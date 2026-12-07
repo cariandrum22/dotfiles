@@ -1,0 +1,8 @@
+- repo: local
+  hooks:
+    - id: no-std-check
+      name: no_std build check
+      entry: ./scripts/no-std-check.sh
+      language: system
+      pass_filenames: false
+      stages: [pre-push]

@@ -1,163 +1,106 @@
 ## Linter and Formatter Configuration Policy - Nix
 
+> This document extends `linter-policy-common.md`. To apply it to a repository, run
+> `/setup-nix-flake components=lint`; this file states what is required and why.
+
 ### Required Tools
 
-1. **nixfmt-rfc-style** (REQUIRED - Formatter)
-   - The modern formatter following RFC 166 style guide
-   - Run: `nixfmt-rfc-style .`
-   - Install: `nix-env -iA nixpkgs.nixfmt-rfc-style` or add to shell.nix
-   - Note: This is the community-agreed standard format for Nix code
-   - **Important**: Do NOT use the deprecated `nixfmt` or `nixfmt-classic`
+1. **nixfmt** (REQUIRED - Formatter)
+   - The official Nix formatter, implementing the RFC 166 style
+   - Check: `nixfmt --check <files>` (exits non-zero when a file would change)
+   - Format: `nix fmt`, or `nixfmt <files>`
+   - The nixpkgs attribute is `nixfmt`. `nixfmt-rfc-style` is a deprecated alias of the same
+     package, and `nixfmt-classic` has been removed. Do NOT use `nixpkgs-fmt` or `alejandra`
+     next to it; one formatter defines the style.
+   - Pass files, not directories. `nixfmt` deprecates directory arguments.
 
 2. **statix** (REQUIRED - Linter)
-   - Modern linter for Nix code
-   - Run: `statix check`
-   - Fix: `statix fix`
-   - Install: `nix-env -iA nixpkgs.statix` or add to shell.nix
+   - Reports anti-patterns such as manual `inherit`, useless parentheses, and repeated keys
+   - Check: `statix check` (the whole tree, or one file or directory)
+   - `statix fix` rewrites files; it is a developer command only
+   - Optional configuration: `statix.toml` in the repository root
 
 3. **deadnix** (REQUIRED - Dead Code Detection)
-   - Finds unused code in Nix files
-   - Run: `deadnix`
-   - Fix: `deadnix -e`
-   - Install: `nix-env -iA nixpkgs.deadnix` or add to shell.nix
+   - Reports unused bindings, lambda arguments, and lambda pattern names
+   - Check: `deadnix --fail <files>`. Without `--fail` it exits 0 even when it finds dead code.
+   - `deadnix --edit` rewrites files; it is a developer command only
+   - Run it with its defaults. `--no-lambda-arg`, `--no-lambda-pattern-names`, and
+     `--no-underscore` each switch a check off. Use one only with a stated reason, for
+     example `--no-lambda-pattern-names` for files that `callPackage` loads.
 
-4. **nil** (RECOMMENDED - Language Server)
-   - Language server for IDE integration
-   - Provides real-time diagnostics
-   - Install: `nix-env -iA nixpkgs.nil` or add to shell.nix
+4. **nil** or **nixd** (RECOMMENDED - Language Server)
+   - For editors only; no hook or CI job depends on it
 
-### Configuration
+### Check-only Gates
 
-Create `.conform.yaml` for pre-commit integration:
-```yaml
-policies:
-  - type: commit_msg
-    spec:
-      - length: 80
-        
-  - type: file
-    spec:
-      - ".*.nix"
-    pipeline:
-      fail_fast: false
-      stages:
-        - type: fmt
-          command: |
-            nixfmt-rfc-style "$FILENAME"
-        - type: lint
-          command: |
-            statix check "$FILENAME" && deadnix "$FILENAME"
-```
+Hooks and CI only check. The developer formats with `nix fmt` and applies fixes by hand or
+with `statix fix` and `deadnix --edit`.
 
-### Pre-commit Hooks Configuration
+Two defaults violate this and must be overridden:
 
-For `pre-commit-hooks.nix`:
+- The `nixfmt` hook of git-hooks.nix runs `nixfmt` without `--check`, which rewrites files.
+- `deadnix` without `--fail` never fails.
+
+### Hook Configuration
+
+With [git-hooks.nix](https://github.com/cachix/git-hooks.nix), inside the `hooks` attribute
+set of `git-hooks.lib.${system}.run`:
+
 ```nix
-{
-  pre-commit.settings = {
-    hooks = {
-      nixfmt-rfc-style.enable = true;  # Use this instead of deprecated nixfmt
-      statix.enable = true;
-      deadnix.enable = true;
-    };
-  };
-}
+nixfmt = {
+  enable = true;
+  package = pkgs.nixfmt;
+  # Check-only. Without `--check` the hook rewrites files.
+  args = [ "--check" ];
+};
+statix.enable = true;
+deadnix.enable = true;
 ```
 
-### Shell Environment
+The `deadnix` hook passes `--fail` by itself. Leave its `settings` at the defaults.
 
-Always include in `shell.nix` or `flake.nix`:
-```nix
-{
-  buildInputs = with pkgs; [
-    nixfmt-rfc-style
-    statix
-    deadnix
-    nil
-  ];
-}
-```
+### Formatter Output
 
-### Editor Integration
-
-**VSCode**:
-- Install "Nix IDE" extension
-- Configure to use `nil` as language server
-- Enable format on save with `nixfmt-rfc-style`
-
-**Neovim**:
-- Use `nil` with nvim-lspconfig
-- Configure null-ls or conform.nvim for `nixfmt-rfc-style`
+Expose the formatter as the flake `formatter` output so that `nix fmt` works. Use a wrapper
+that passes the git-tracked `.nix` files to `nixfmt`; `/setup-nix-flake components=lint`
+provides one. The hook and `nix fmt` MUST use the same `nixfmt` package.
 
 ### CI/CD Integration
 
-GitHub Actions example:
+Run the same hooks in CI through the project dev shell, so that the tool versions come from
+`flake.lock`:
+
 ```yaml
-- name: Install Nix tools
-  run: |
-    nix-env -iA nixpkgs.nixfmt-rfc-style nixpkgs.statix nixpkgs.deadnix
-    
-- name: Format check
-  run: nixfmt-rfc-style --check .
-  
-- name: Lint
-  run: |
-    statix check
-    deadnix
+- name: Run pre-commit hooks
+  run: nix develop -c pre-commit run --all-files --show-diff-on-failure
 ```
 
-### Functional Programming Best Practices
+Do NOT install the tools in CI with `nix-env` or `nix profile`; that bypasses the lock file.
+`/setup-nix-flake components=ci-lint` generates the workflow.
 
-Nix is a **purely functional language**, making functional patterns mandatory:
+### Editor Integration
 
-1. **Pure Functions Only**:
-   - All Nix functions are pure by design
-   - No side effects or mutation possible
-   - Leverage this for confident refactoring
+- **VSCode**: the "Nix IDE" extension with `nil` or `nixd` as the language server and
+  `nixfmt` as the formatter
+- **Neovim**: `nil` or `nixd` through `nvim-lspconfig`, and `nixfmt` through `conform.nvim`
 
-2. **Function Composition**:
-   ```nix
-   # Good: Compose functions
-   lib.pipe value [
-     (map toString)
-     (filter (x: x != ""))
-     (concatStringsSep ",")
-   ];
-   
-   # Avoid: Nested function calls
-   concatStringsSep "," (filter (x: x != "") (map toString value));
-   ```
+Format-on-save in an editor is a developer action and is allowed.
 
-3. **Attribute Set Patterns**:
-   ```nix
-   # Good: Use update operator
-   config // { newAttr = value; }
-   
-   # Good: Use recursion carefully
-   let
-     fibonacci = n:
-       if n <= 1 then n
-       else fibonacci (n - 1) + fibonacci (n - 2);
-   in fibonacci
-   ```
+### Style Guidelines
 
-4. **Avoid Anti-patterns**:
-   - Never use `rec` unnecessarily (breaks referential transparency)
-   - Prefer `let...in` over `with` for clarity
-   - Use attribute paths instead of nested `with` statements
+- Prefer `let ... in` and explicit `pkgs.` prefixes or `inherit (pkgs) ...` over `with`.
+  A `with` scope hides where a name comes from and defeats `deadnix`.
+- Use `rec` only when an attribute set has to refer to itself; prefer `let` bindings.
+- Use `inherit` and `inherit (x)` instead of `a = a;` and `a = x.a;`.
+- Build conditional lists with `lib.optional` and `lib.optionals`, and transform attribute
+  sets with `lib.mapAttrs` and `lib.filterAttrs`.
+- Name lambda arguments that are deliberately unused with a leading underscore, or replace
+  the pattern with `_:`; do not disable the `deadnix` check.
 
-5. **Functional Utilities**:
-   - Master `lib` functions: `map`, `filter`, `fold`, `pipe`, `compose`
-   - Use `mapAttrs`, `filterAttrs` for attribute sets
-   - Leverage `optional`, `optionals` for conditional inclusion
+### Compliance Checklist
 
-### Common Issues to Check
-
-- Unused `let` bindings
-- Redundant parentheses
-- Unused function arguments
-- Anti-patterns like `rec { ... }`
-- Missing or inconsistent indentation
-- Legacy syntax patterns
-- Overuse of `with` statements
-- Unnecessary recursion in attribute sets
+- [ ] `nixfmt`, `statix`, and `deadnix` hooks are enabled
+- [ ] The `nixfmt` hook runs with `--check`
+- [ ] `deadnix` runs with `--fail` and without relaxing flags, or each flag has a stated reason
+- [ ] `nix fmt` formats with the same `nixfmt` package as the hook
+- [ ] CI runs the hooks through `nix develop`

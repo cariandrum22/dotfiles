@@ -1,0 +1,165 @@
+# Trial __TRIAL__ of route `__ROUTE__`
+
+This record is evidence. It records no qualification and changes the state of
+no route. Fields marked `TODO(user)` in "Review" and "Decision" are for the
+people who hold those roles; an AI system or tool never fills them.
+
+Write `-` where a field does not apply. Escape a `|` inside a cell as `\|`.
+
+## Trial
+
+| Field | Value |
+| --- | --- |
+| Trial | __ROUTE__/trial-__TRIAL__ |
+| Route | __ROUTE__ |
+| Purpose | TODO |
+| Gates addressed | TODO |
+| Acceptance criteria | TODO(user) |
+| Governing requirement | TODO(user) |
+| Claims in scope | TODO(user) |
+| Date run | TODO |
+| Run by | TODO |
+| Run by kind | TODO (person, AI system, or tool) |
+| Directed by | TODO (the person who directed an AI system or tool, or `-`) |
+| Responsible developer | TODO(user) |
+
+## Scope and configuration
+
+| Field | Value |
+| --- | --- |
+| Source revision | TODO |
+| Source content digest | TODO |
+| Reachable public API | TODO |
+| Host triple | TODO |
+| Target triple | TODO |
+| CPU features | TODO |
+| Cargo features | TODO |
+| cfg settings | TODO |
+| Overflow and panic settings | TODO |
+| Extraction compiler | TODO |
+| Production compiler | TODO |
+| Isolation environment | TODO |
+| Differences from production configuration | TODO |
+| Treatment of each difference | TODO(user) |
+
+## Tool identities
+
+Every translator, proof library, checker, solver, dependency lock, build
+script, and isolation environment the route uses. Resolve tags and branches to
+immutable identities and downloads to digests. `Pin file` is the repository
+file that pins the version, or `-`.
+
+| Tool | Role | Version | Immutable identity | Pin file |
+| --- | --- | --- | --- | --- |
+| TODO | TODO | TODO | TODO | TODO |
+
+## Inputs
+
+Specifications, theorem or harness manifests, models, challenge files, and
+other inputs the trial was run against, with the SHA-256 of each at the time
+of the run.
+
+| Input | Path | SHA-256 |
+| --- | --- | --- |
+| TODO | TODO | TODO |
+
+## Procedure
+
+TODO: the exact commands, in order, from a clean checkout.
+
+## Trusted boundary
+
+Every opaque definition, axiom, stub, exclusion, foreign function, handwritten
+model, and generated replacement the route relies on, and the trust placed in
+compilers, translators, runtimes, cryptography, storage, clocks, and the
+release builder.
+
+| Item | Kind | Purpose | Semantic contract | Owner | Correspondence evidence or assumption |
+| --- | --- | --- | --- | --- | --- |
+| TODO | TODO | TODO | TODO | TODO(user) | TODO |
+
+## Observed results
+
+Every step, including failures, timeouts, and unknown results.
+
+| Step | Command | Exit status | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| TODO | TODO | TODO | TODO | TODO |
+
+## Exit conditions
+
+Any `yes` below prevents reliance on the trial for the gates it addresses.
+
+| Condition | Observed | Evidence |
+| --- | --- | --- |
+| A required result is missing | TODO | TODO |
+| A relevant operation is unsupported by the route | TODO | TODO |
+| An exclusion was not planned | TODO | TODO |
+| A proof placeholder (such as `sorry`) is present | TODO | TODO |
+| An unapproved axiom or assumption is used | TODO | TODO |
+| A result is unknown or undetermined | TODO | TODO |
+| A step timed out | TODO | TODO |
+| A check did not complete | TODO | TODO |
+
+## Negative controls
+
+| Control | Expected outcome | Observed outcome | Evidence |
+| --- | --- | --- | --- |
+| Semantic mutant of the implementation | rejected | TODO | TODO |
+| Required obligation removed | rejected | TODO | TODO |
+| Stale generated output | rejected | TODO | TODO |
+| Prohibited assumption added | rejected | TODO | TODO |
+| Invalid evidence given to the acceptance checker | rejected | TODO | TODO |
+| Known-valid control | accepted | TODO | TODO |
+
+## Gate evidence
+
+One row per piece of evidence. `Gate` is a key from
+`docs/qualification/README.md`.
+
+| Gate | Evidence | What it shows | What it does not show |
+| --- | --- | --- | --- |
+| TODO | TODO | TODO | TODO |
+
+## Earlier failures carried as regression cases
+
+`State` is one of `resolved`, `retained as reviewed assumption`, or `open`.
+
+| Barrier | From trial | State | Evidence |
+| --- | --- | --- | --- |
+
+## Maintenance measurements
+
+Only for a specification-change or toolchain-update exercise.
+
+| Measure | Value | Evidence |
+| --- | --- | --- |
+
+## Deviations
+
+TODO: every departure from the planned procedure and why, or "None".
+
+## Limits
+
+TODO: what this trial does not show, including inputs, configurations, and
+operations outside its scope.
+
+## Review
+
+| Field | Value |
+| --- | --- |
+| Reviewed by | TODO(user) |
+| Review date | TODO(user) |
+| Reviewer produced or directed this work | TODO(user) |
+| What the review examined | TODO(user) |
+| Limits of independence | TODO(user) |
+
+## Decision
+
+A qualification is recorded with `/decision-record`, not here.
+
+| Field | Value |
+| --- | --- |
+| Decision record | TODO(user) |
+| State recorded by that decision | TODO(user) |
+| Scope recorded by that decision | TODO(user) |

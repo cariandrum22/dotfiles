@@ -8,12 +8,14 @@ and GitHub-guardrails layers with profile-specific stack guidance.
 - `rails-monorepo`
 - `tofu-infra`
 - `polyglot-oss`
+- `assured-rust-backend`
 
 An optional suffix may provide `<primary-owner>[,<security-contact>]`, for example:
 
 - `rails-monorepo,@example/platform,@example/security`
 - `tofu-infra,@example/infrastructure`
 - `polyglot-oss,@example/maintainers,@example/security`
+- `assured-rust-backend,@example/maintainers,@example/security`
 
 ## Existing Configuration Policy
 
@@ -48,6 +50,8 @@ Read the matching profile reference before changing anything:
 - `rails-monorepo`: [references/rails-monorepo.md](references/rails-monorepo.md)
 - `tofu-infra`: [references/tofu-infra.md](references/tofu-infra.md)
 - `polyglot-oss`: [references/polyglot-oss.md](references/polyglot-oss.md)
+- `assured-rust-backend`:
+  [references/assured-rust-backend.md](references/assured-rust-backend.md)
 
 Extract these values from the reference:
 
@@ -73,8 +77,19 @@ Use `polyglot-oss` when the repository mixes one or more general-purpose
 language surfaces such as Rust, Haskell, Lean, Python, Ruby, or TypeScript and
 does not clearly fit the Rails-monorepo or OpenTofu-infra archetypes.
 
+Use `assured-rust-backend` when the repository is, or will be, a Rust backend
+whose critical properties are to be backed by Lean specifications and proofs
+and bounded checks, and the user asks for that assurance scaffolding. Do not
+choose it only because the repository contains Rust and Lean; that is
+`polyglot-oss`.
+
 If the repository does not clearly fit any profile, stop and tell the user
 which assumptions failed.
+
+For `assured-rust-backend`, follow the composition order in its reference
+instead of steps 2 to 5 below. It runs `/setup-local-quality-loop` and
+`/setup-github-guardrails` with `polyglot-oss` and adds its own naming. It
+produces scaffolding and gates, not an assured system: say so in the summary.
 
 ### 2. Apply the repository policy baseline
 
@@ -94,13 +109,17 @@ naming surface for the core `CI - Lint` workflow.
 
 #### `rails-monorepo`
 
-Run `/setup-rails-api`.
+Run `/setup-rails-project`.
 
-Then run `/setup-typed-eslint-monorepo` for the frontend and package surfaces that need more than
-Biome, passing `profile=rails-monorepo`.
+If the application uses Sorbet, run `/setup-ruby-lint components=sorbet` first so
+that the `ci` component of `/setup-rails-project` picks up the type-check step.
+
+Then run `/setup-typescript-quality components=eslint` for the frontend and package surfaces that need
+more than Biome, passing `profile=rails-monorepo`.
 
 If the repo also has plain TypeScript packages without framework-specific linting needs, use
-`/setup-ts-typecheck` and optionally `/setup-biome` selectively for those simpler surfaces.
+`/setup-typescript-quality components=typecheck`, optionally adding the `biome` component,
+selectively for those simpler surfaces.
 
 #### `tofu-infra`
 
@@ -118,6 +137,8 @@ Apply the matching skills only for real surfaces:
 
 - Rust (`Cargo.toml`, `crates/`, or a Cargo workspace):
   `/setup-rust-lint`
+- Kani (`#[kani::proof]` harnesses or a stated need for bounded model checking):
+  `/setup-kani`
 - Haskell (`.cabal`, `cabal.project`, `stack.yaml`):
   `/setup-haskell-lint`
 - Lean (`lean-toolchain` and `lakefile.lean` or `lakefile.toml`):
@@ -126,13 +147,22 @@ Apply the matching skills only for real surfaces:
   `/setup-python-lint`
 - Generic Ruby (`Gemfile` or `gems.rb`, outside Rails-monorepo scope):
   `/setup-ruby-lint`
+- Go (`go.mod`):
+  `/setup-go-lint`
+- PureScript (`spago.yaml` or `spago.dhall`):
+  `/setup-purescript-lint`
+- TLA+ (`.tla` specifications):
+  `/setup-tlaplus-lint`
+- Tamarin (`.spthy` theories):
+  `/setup-tamarin-lint`
 - TypeScript:
-  use `/setup-typed-eslint-monorepo profile=polyglot-oss` for framework-heavy,
+  use `/setup-typescript-quality components=eslint profile=polyglot-oss` for framework-heavy,
   browser-extension, GraphQL, security-sensitive, or functional-rule-heavy
-  surfaces; otherwise use `/setup-ts-typecheck` and optionally `/setup-biome`
+  surfaces; otherwise use `/setup-typescript-quality components=typecheck`, optionally
+  adding the `biome` component
 
-If the Ruby surface also uses Sorbet, layer `/setup-sorbet` after
-`/setup-ruby-lint`.
+If the Ruby surface also uses Sorbet, run
+`/setup-ruby-lint components=rubocop,sorbet` instead of plain `/setup-ruby-lint`.
 
 If the repository actually contains a Rails API plus additional app surfaces
 under one root, stop and switch to `rails-monorepo` instead of partially

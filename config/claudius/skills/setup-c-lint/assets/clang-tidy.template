@@ -1,11 +1,26 @@
-Checks: >
+# clang-tidy configuration for C. Whole check groups are enabled; a check is
+# disabled only with a reason:
+# - bugprone-easily-swappable-parameters: reports every function with two
+#   adjacent parameters of one type; the only fix is a different interface.
+# - misc-no-recursion: recursion is not a defect in hosted code.
+# - readability-identifier-length: rejects conventional short names (n, x, fd).
+# - readability-magic-numbers: too noisy as a blanket rule (bases, sizes).
+# `-*` also removes the compiler warnings, so clang-diagnostic-* is listed.
+Checks: >-
   -*,
-  clang-analyzer-*,
   bugprone-*,
+  cert-*,
+  clang-analyzer-*,
+  clang-diagnostic-*,
+  misc-*,
   performance-*,
   portability-*,
   readability-*,
-  misc-*
+  -bugprone-easily-swappable-parameters,
+  -misc-no-recursion,
+  -readability-identifier-length,
+  -readability-magic-numbers
 WarningsAsErrors: '*'
+# Without this, findings in the project's own headers are dropped.
 HeaderFilterRegex: '.*'
 FormatStyle: file

@@ -1,0 +1,47 @@
+name: CI - Lint
+
+on:
+  pull_request:
+  push:
+    branches:
+      - __DEFAULT_BRANCH__
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The commit range and history scan steps read the whole history.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
+
+      - name: Cache Nix store
+        uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+
+      # Hook preparation steps go here (ci-lint step 3)
+
+      - name: Run pre-commit hooks
+        run: |
+          nix develop -c bash -euo pipefail -c '
+            if [ ! -L .pre-commit-config.yaml ]; then
+              echo "::error::The dev shell did not generate .pre-commit-config.yaml." >&2
+              exit 1
+            fi
+            pre-commit run --all-files --show-diff-on-failure
+          '
+
+      # Commit message and secret scan steps go here (ci-lint step 4)

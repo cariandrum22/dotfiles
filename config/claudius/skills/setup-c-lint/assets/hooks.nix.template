@@ -1,16 +1,6 @@
-clang-format-check = {
-  enable = true;
-  name = "clang-format-check";
-  entry = "clang-format --dry-run --Werror";
-  language = "system";
-  files = "\\.(c|cc|cpp|cxx|h|hh|hpp|hxx)$";
-  pass_filenames = true;
+clang-format-check = (mkHook "clang-format-check" "./scripts/clang-format-check.sh") // {
+  files = "(\\.(c|cc|cpp|cxx|h|hh|hpp|hxx)|(^|/)\\.clang-format(-ignore)?)$";
 };
-clang-tidy-check = {
-  enable = true;
-  name = "clang-tidy-check";
-  entry = "./scripts/clang-tidy-check.sh";
-  language = "system";
-  files = "\\.(c|cc|cpp|cxx|h|hh|hpp|hxx)$";
-  pass_filenames = true;
-};
+clang-tidy-check = mkHookWithStages "clang-tidy-check" "./scripts/clang-tidy-check.sh" [
+  "pre-push"
+];

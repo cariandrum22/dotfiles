@@ -1,0 +1,1 @@
+tamarin-wellformed = mkHook "tamarin-wellformed" "./scripts/tamarin-check.sh wellformed";

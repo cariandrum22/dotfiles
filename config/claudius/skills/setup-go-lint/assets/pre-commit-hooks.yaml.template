@@ -1,0 +1,12 @@
+- repo: local
+  hooks:
+    - id: go-format-check
+      name: goimports check
+      entry: ./scripts/go-format-check.sh
+      language: system
+      pass_filenames: false
+    - id: golangci-lint-run
+      name: golangci-lint run
+      entry: golangci-lint run
+      language: system
+      pass_filenames: false

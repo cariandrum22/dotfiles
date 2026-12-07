@@ -1,0 +1,11 @@
+version: 1
+name: setup-tlaplus-lint
+description: >-
+  Set up SANY parse and semantic checks in hooks and a separate fail-closed TLC
+  model-checking gate for a TLA+ project. Use when adding TLA+ quality gates.
+targets:
+  claude-code:
+    invocation: manual
+    argument-hint: "(no arguments required)"
+  codex:
+    allow-implicit-invocation: false

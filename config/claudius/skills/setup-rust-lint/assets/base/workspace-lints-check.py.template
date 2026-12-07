@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Check that every workspace crate inherits the workspace lint levels.
+
+Cargo applies `[workspace.lints]` only to a package whose own manifest says
+`[lints] workspace = true`. A package without it is built with the default
+lint levels, and the strict Clippy gate still exits 0 for it. This check reads
+`cargo metadata --format-version 1 --no-deps` and fails when:
+
+- the workspace root manifest has no `[workspace.lints.clippy]` table,
+- a workspace member does not set `lints.workspace = true`,
+- `cargo metadata` fails or lists no workspace members, or
+- a manifest cannot be read.
+
+The check is read-only.
+
+Needs Python 3.15 or newer; an older Python fails the check.
+
+Usage: workspace-lints-check.py
+"""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+PREFIX = "workspace-lints-check"
+if sys.version_info < (3, 15):
+    sys.stderr.write(f"{PREFIX}: FAIL: Python 3.15 or newer is required.\n")
+    raise SystemExit(1)
+
+import tomllib  # noqa: E402 - after the version check, which must run first
+
+
+class CheckError(Exception):
+    """A condition that makes the check untrustworthy; always a failure."""
+
+
+def load_metadata() -> dict:
+    """Run `cargo metadata` for the workspace in the current directory."""
+    cargo = os.environ.get("CARGO", "cargo")
+    command = [cargo, "metadata", "--format-version", "1", "--no-deps"]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+    except OSError as error:
+        message = f"cannot run {cargo}: {error}"
+        raise CheckError(message) from error
+    if result.returncode != 0:
+        message = f"cargo metadata failed:\n{result.stderr.strip()}"
+        raise CheckError(message)
+    try:
+        metadata = json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        message = f"cargo metadata output is not JSON: {error}"
+        raise CheckError(message) from error
+    return metadata
+
+
+def member_manifests(metadata: dict) -> dict[str, Path]:
+    """Map each workspace member's package name to its manifest path."""
+    try:
+        member_ids = set(metadata["workspace_members"])
+        manifests = {
+            package["name"]: Path(package["manifest_path"])
+            for package in metadata["packages"]
+            if package["id"] in member_ids
+        }
+    except (KeyError, TypeError) as error:
+        message = f"unexpected cargo metadata shape: {error}"
+        raise CheckError(message) from error
+    if not manifests:
+        message = "cargo metadata lists no workspace members"
+        raise CheckError(message)
+    return manifests
+
+
+def load_manifest(path: Path) -> dict:
+    """Parse one Cargo.toml; an unreadable manifest is a failure."""
+    try:
+        with path.open("rb") as stream:
+            return tomllib.load(stream)
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        message = f"{path} is not readable TOML: {error}"
+        raise CheckError(message) from error
+
+
+def check_root(root_manifest: Path) -> list[str]:
+    """Return the problems in the workspace-level lint table."""
+    workspace = load_manifest(root_manifest).get("workspace", {})
+    lints = workspace.get("lints") if isinstance(workspace, dict) else None
+    clippy = lints.get("clippy") if isinstance(lints, dict) else None
+    if not isinstance(clippy, dict) or not clippy:
+        message = (
+            f"{root_manifest}: `[workspace.lints.clippy]` is missing or empty, "
+            "so there are no workspace lint levels to inherit"
+        )
+        return [message]
+    return []
+
+
+def check_member(name: str, manifest: Path) -> list[str]:
+    """Return the problem with one member's `[lints]` table, if any."""
+    lints = load_manifest(manifest).get("lints")
+    if lints is None:
+        reason = "has no `[lints]` table"
+    elif not isinstance(lints, dict) or lints.get("workspace") is not True:
+        reason = "has a `[lints]` table without `workspace = true`"
+    else:
+        return []
+    message = (
+        f"{name}: {manifest} {reason}; the crate does not inherit "
+        "`[workspace.lints]` (add `[lints]` with `workspace = true`)"
+    )
+    return [message]
+
+
+def run() -> tuple[list[str], int]:
+    """Return every problem found and the number of members checked."""
+    metadata = load_metadata()
+    manifests = member_manifests(metadata)
+    try:
+        root_manifest = Path(metadata["workspace_root"]) / "Cargo.toml"
+    except (KeyError, TypeError) as error:
+        message = f"unexpected cargo metadata shape: {error}"
+        raise CheckError(message) from error
+
+    problems = check_root(root_manifest)
+    for name in sorted(manifests):
+        problems.extend(check_member(name, manifests[name]))
+    return problems, len(manifests)
+
+
+def main(argv: list[str]) -> int:
+    """Entry point; returns the process exit status."""
+    if len(argv) > 1:
+        sys.stderr.write(f"Usage: {argv[0]}\n")
+        return 2
+
+    try:
+        problems, checked = run()
+    except CheckError as error:
+        sys.stderr.write(f"{PREFIX}: FAIL: {error}\n")
+        return 1
+
+    if problems:
+        for problem in problems:
+            sys.stderr.write(f"{PREFIX}: FAIL: {problem}\n")
+        sys.stderr.write(f"{PREFIX}: {len(problems)} problem(s) found.\n")
+        return 1
+
+    sys.stdout.write(
+        f"{PREFIX}: {checked} workspace crate(s) inherit `[workspace.lints]`.\n",
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Lint the messages of the commits being pushed.
+#
+# Runs as a pre-push stage hook of pre-commit or prek. Both pass the pushed
+# range in PRE_COMMIT_FROM_REF and PRE_COMMIT_TO_REF. They do not forward the
+# ref lines that git writes to the stdin of a pre-push hook.
+#
+# Usage: commitlint-pre-push.sh [path to commitlint]
+set -euo pipefail
+
+commitlint_bin="${1:-commitlint}"
+config="commitlint.config.cjs"
+
+fail() {
+  echo "commitlint-pre-push: $*" >&2
+  exit 1
+}
+
+if ! command -v "$commitlint_bin" >/dev/null 2>&1; then
+  fail "commitlint not found: $commitlint_bin"
+fi
+if [ ! -f "$config" ]; then
+  fail "$config not found in $PWD"
+fi
+if [ -z "${PRE_COMMIT:-}" ]; then
+  fail "run this through the pre-push hook, not directly"
+fi
+
+to_ref="${PRE_COMMIT_TO_REF:-${PRE_COMMIT_LOCAL_BRANCH:-HEAD}}"
+if ! to_sha="$(git rev-parse --verify --quiet "${to_ref}^{commit}")"; then
+  fail "cannot resolve the pushed ref: $to_ref"
+fi
+
+from_sha=""
+if [ -n "${PRE_COMMIT_FROM_REF:-}" ]; then
+  if ! from_sha="$(git rev-parse --verify --quiet "${PRE_COMMIT_FROM_REF}^{commit}")"; then
+    fail "cannot resolve the remote ref: $PRE_COMMIT_FROM_REF"
+  fi
+else
+  # A new branch has no remote ref yet. Use the remote default branch as base.
+  remote_name="${PRE_COMMIT_REMOTE_NAME:-origin}"
+  base_ref=""
+  if git show-ref --verify --quiet "refs/remotes/${remote_name}/HEAD"; then
+    base_ref="refs/remotes/${remote_name}/HEAD"
+  elif git show-ref --verify --quiet "refs/remotes/${remote_name}/main"; then
+    base_ref="refs/remotes/${remote_name}/main"
+  elif git show-ref --verify --quiet "refs/remotes/${remote_name}/master"; then
+    base_ref="refs/remotes/${remote_name}/master"
+  fi
+  if [ -n "$base_ref" ]; then
+    from_sha="$(git merge-base "$to_sha" "$base_ref" || true)"
+  fi
+fi
+
+if [ -z "$from_sha" ]; then
+  echo "commitlint-pre-push: no base found, linting every commit up to $to_sha" >&2
+  exec "$commitlint_bin" --config "$config" --to "$to_sha"
+fi
+
+count="$(git rev-list --count "${from_sha}..${to_sha}")"
+if [ "$count" -eq 0 ]; then
+  echo "commitlint-pre-push: no new commits to lint" >&2
+  exit 0
+fi
+
+exec "$commitlint_bin" --config "$config" --from "$from_sha" --to "$to_sha"

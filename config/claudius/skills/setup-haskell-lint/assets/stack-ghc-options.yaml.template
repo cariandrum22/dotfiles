@@ -1,0 +1,11 @@
+# Warning set for every component of every project package. Snapshot
+# dependencies are not affected. The strict build gate adds -Werror; do not
+# add it here.
+ghc-options:
+  "$locals": >-
+    -Wall
+    -Wcompat
+    -Widentities
+    -Wpartial-fields
+    -Wredundant-constraints
+    -Wunused-packages

@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Check-only Python gates. Usage:
+#
+#   python-lint-check.sh ruff-check | ruff-format-check | mypy-check
+#
+# Each tool is run through the project's environment, and a run that exits 0
+# without checking what was configured is turned into a failure:
+#
+# - Ruff exits 0 when the configuration excludes every Python file (it still
+#   checks pyproject.toml), and it only warns when it drops part of the
+#   configuration.
+# - mypy exits 0 when pyproject.toml has an option it does not know, or an
+#   override section that matches no module.
+
+gate="${1:-}"
+
+fail() {
+  echo "python-lint-check: ${gate:-usage}: FAIL: $*" >&2
+  exit 1
+}
+
+if [ ! -f pyproject.toml ]; then
+  fail "pyproject.toml not found in $(pwd)."
+fi
+
+runner_name="${PYTHON_LINT_RUNNER:-auto}"
+if [ "$runner_name" = "auto" ]; then
+  if [ -f uv.lock ]; then
+    runner_name=uv
+  elif [ -f poetry.lock ]; then
+    runner_name=poetry
+  else
+    runner_name=none
+  fi
+fi
+
+case "$runner_name" in
+uv) runner=(uv run --locked --quiet --) ;;
+poetry) runner=(poetry run) ;;
+none) runner=() ;;
+*) fail "unsupported PYTHON_LINT_RUNNER: $runner_name (use uv, poetry, or none)." ;;
+esac
+
+if [ "${#runner[@]}" -gt 0 ] && ! command -v "${runner[0]}" >/dev/null 2>&1; then
+  fail "${runner[0]} not found on PATH."
+fi
+
+# `uv run --locked` fails on an outdated uv.lock by itself; `poetry run` does
+# not look at poetry.lock.
+if [ "$runner_name" = "poetry" ] && ! poetry check --lock; then
+  fail "poetry.lock does not match pyproject.toml."
+fi
+
+require_tool() {
+  if [ "${#runner[@]}" -eq 0 ] && ! command -v "$1" >/dev/null 2>&1; then
+    fail "$1 not found on PATH. Activate the project environment first."
+  fi
+}
+
+# Runs the tool, prints its output, and returns its exit status in $status
+# and its output in $output.
+run_tool() {
+  require_tool "$1"
+  status=0
+  output="$(${runner[@]+"${runner[@]}"} "$@" 2>&1)" || status=$?
+  if [ -n "$output" ]; then
+    printf '%s\n' "$output"
+  fi
+}
+
+# Fails when the Ruff configuration selects no Python file.
+require_python_files() {
+  local listed
+  require_tool ruff
+  status=0
+  listed="$(${runner[@]+"${runner[@]}"} ruff check --show-files 2>&1)" || status=$?
+  if [ "$status" -ne 0 ]; then
+    printf '%s\n' "$listed"
+    fail "ruff check --show-files exited with status $status."
+  fi
+  if ! printf '%s\n' "$listed" | grep -E '\.(py|pyi|ipynb)$' >/dev/null; then
+    fail "ruff selects no Python file, so nothing would be checked."
+  fi
+}
+
+check_ruff_output() {
+  if [ "$status" -ne 0 ]; then
+    fail "ruff exited with status $status."
+  fi
+  if printf '%s\n' "$output" | grep '^warning: ' >/dev/null; then
+    fail "ruff printed a warning, so the configuration was not applied as written."
+  fi
+}
+
+case "$gate" in
+ruff-check)
+  require_python_files
+  run_tool ruff check --no-fix
+  check_ruff_output
+  ;;
+ruff-format-check)
+  require_python_files
+  run_tool ruff format --check
+  if [ "$status" -eq 1 ]; then
+    echo "python-lint-check: run 'ruff format' and review the diff." >&2
+  fi
+  check_ruff_output
+  ;;
+mypy-check)
+  # No arguments: the targets come from `files` in [tool.mypy].
+  run_tool mypy
+  if [ "$status" -ne 0 ]; then
+    fail "mypy exited with status $status."
+  fi
+  if printf '%s\n' "$output" | grep -E 'Unrecognized option|unused section\(s\)' >/dev/null; then
+    fail "mypy ignored part of [tool.mypy]; fix the reported option or section."
+  fi
+  ;;
+*)
+  fail "expected one of: ruff-check, ruff-format-check, mypy-check."
+  ;;
+esac
+
+echo "python-lint-check: $gate passed."

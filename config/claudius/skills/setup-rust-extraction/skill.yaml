@@ -1,0 +1,14 @@
+version: 1
+name: setup-rust-extraction
+description: >-
+  Set up a fail-closed gate that regenerates the Lean model extracted from a
+  Rust crate with pinned Charon and Aeneas and fails on stale or hand-edited
+  generated files, tool drift, and unlisted axioms or sorry placeholders. Use
+  when a project verifies Rust through Charon and Aeneas. Records nothing and
+  decides nothing.
+targets:
+  claude-code:
+    invocation: manual
+    argument-hint: "(no arguments required)"
+  codex:
+    allow-implicit-invocation: false

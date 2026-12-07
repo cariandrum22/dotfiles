@@ -1,0 +1,45 @@
+name: ADR Proposal
+description: Propose a design decision that needs a recorded rationale.
+title: "adr: "
+labels:
+  - adr
+body:
+  - type: markdown
+    attributes:
+      value: |
+        An ADR records why a design was chosen and why the alternatives were
+        rejected. It does not approve an exception or a release.
+  - type: input
+    id: scope
+    attributes:
+      label: Scope
+      description: Crate, boundary, or decision in question.
+    validations:
+      required: true
+  - type: textarea
+    id: constraint
+    attributes:
+      label: Determining Constraint
+      description: The specific constraint that forces a decision now.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: >-
+        For each, the conditions under which it would be viable and which
+        conditions cannot be met here.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Affected Claims, Invariants, and Previous ADRs
+  - type: textarea
+    id: departure
+    attributes:
+      label: Departure from Design Principles
+      description: >-
+        If any, the isolated crate or module, the alternative verification,
+        and the conditions for reassessment or removal.

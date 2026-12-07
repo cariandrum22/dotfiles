@@ -1,0 +1,282 @@
+#!/usr/bin/env bash
+# Checks the release binding of one artifact before a release decision:
+#
+# - a GitHub artifact attestation for the artifact exists and verifies,
+#   signed by the expected workflow of the expected repository, at the
+#   expected ref, on a GitHub-hosted runner;
+# - the commit named in the attestation's signing certificate is the source
+#   revision that the verification evidence was produced for;
+# - the release configuration file was attested by the same workflow run,
+#   and its digest is the configuration digest the evidence covers.
+#
+# The expected commit and configuration digest come from a release binding
+# record (docs/releases/<version>/binding.md), copied there from the Claim
+# record or the qualification trial. The script never writes the record.
+#
+# A pass is evidence for the release decision. It does not show that the
+# build is reproducible, that a Claim holds, or that the release may
+# proceed; a person decides that and records it as a decision record.
+#
+# Usage:
+#   release-binding-check.sh --artifact FILE --configuration FILE \
+#     --repo OWNER/REPO --signer-workflow OWNER/REPO/PATH \
+#     --source-ref REF --record FILE [--signer-digest SHA]
+#
+# Exit status: 0 binding established for the checked items; 1 binding not
+# established; 2 nothing was checked (bad arguments or record, missing
+# tool, gh not authenticated).
+set -euo pipefail
+
+prog="release-binding-check"
+predicate_type="https://slsa.dev/provenance/v1"
+oidc_issuer="https://token.actions.githubusercontent.com"
+
+artifact=""
+configuration=""
+repo=""
+signer_workflow=""
+signer_digest=""
+source_ref=""
+record=""
+
+say() {
+  echo "$prog: $*"
+}
+
+abort() {
+  echo "$prog: ERROR: $*" >&2
+  echo "$prog: nothing was checked." >&2
+  exit 2
+}
+
+fail() {
+  echo "$prog: FAIL: $*" >&2
+  echo "$prog: release binding NOT established." >&2
+  exit 1
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+  --artifact | --configuration | --repo | --signer-workflow | \
+    --signer-digest | --source-ref | --record)
+    if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+      abort "$1 needs a value."
+    fi
+    case "$1" in
+    --artifact) artifact="$2" ;;
+    --configuration) configuration="$2" ;;
+    --repo) repo="$2" ;;
+    --signer-workflow) signer_workflow="$2" ;;
+    --signer-digest) signer_digest="$2" ;;
+    --source-ref) source_ref="$2" ;;
+    --record) record="$2" ;;
+    esac
+    shift 2
+    ;;
+  *)
+    abort "unknown argument: $1"
+    ;;
+  esac
+done
+
+for pair in "--artifact:$artifact" "--configuration:$configuration" \
+  "--repo:$repo" "--signer-workflow:$signer_workflow" \
+  "--source-ref:$source_ref" "--record:$record"; do
+  if [ -z "${pair#*:}" ]; then
+    abort "${pair%%:*} is required."
+  fi
+done
+
+for file in "$artifact" "$configuration" "$record"; do
+  if [ ! -f "$file" ]; then
+    abort "$file does not exist or is not a regular file."
+  fi
+done
+if [ ! -s "$configuration" ]; then
+  abort "$configuration is empty."
+fi
+
+case "$repo" in
+*/*/* | /* | */ | *[[:space:]]*) abort "--repo must be OWNER/REPO, got $repo." ;;
+*/*) ;;
+*) abort "--repo must be OWNER/REPO, got $repo." ;;
+esac
+case "$source_ref" in
+refs/*) ;;
+*) abort "--source-ref must be a full ref such as refs/tags/v1.2.3." ;;
+esac
+
+if ! command -v gh >/dev/null 2>&1; then
+  abort "gh (GitHub CLI) not found on PATH."
+fi
+if command -v sha256sum >/dev/null 2>&1; then
+  hash_tool="sha256sum"
+elif command -v shasum >/dev/null 2>&1; then
+  hash_tool="shasum"
+else
+  abort "neither sha256sum nor shasum found on PATH."
+fi
+if ! gh auth status >/dev/null 2>&1; then
+  abort "gh is not authenticated; run 'gh auth login' or set GH_TOKEN."
+fi
+
+# Prints the SHA-256 of file $1, read through stdin.
+digest_of() {
+  local out
+  if [ "$hash_tool" = "sha256sum" ]; then
+    out="$(sha256sum <"$1")" || return 1
+  else
+    out="$(shasum -a 256 <"$1")" || return 1
+  fi
+  printf '%s\n' "${out%% *}"
+}
+
+# Prints the value of the record field "- $1: value", without a trailing
+# guidance comment. Fails when the field is absent or appears more than once.
+record_field() {
+  local count
+  count="$(grep -c -- "^- $1:" "$record" || true)"
+  if [ "$count" != "1" ]; then
+    return 1
+  fi
+  grep -- "^- $1:" "$record" |
+    sed -e "s/^- $1:[[:space:]]*//" -e 's/<!--.*-->//g' \
+      -e 's/[[:space:]]*$//'
+}
+
+# Reads field $1 into stdout, aborting when it is missing or still TODO.
+required_field() {
+  local value
+  if ! value="$(record_field "$1")"; then
+    abort "$record must contain exactly one '- $1:' line."
+  fi
+  case "$value" in
+  "" | TODO*) abort "$record: '$1' is not filled in." ;;
+  esac
+  printf '%s\n' "$value"
+}
+
+commit="$(required_field "Verified source revision")"
+config_digest="$(required_field "Verified configuration digest")"
+source_record="$(required_field "Source record")"
+difference_basis="$(required_field "Configuration difference basis")"
+
+if ! printf '%s\n' "$commit" | grep -Eq '^[0-9a-f]{40}$'; then
+  abort "$record: 'Verified source revision' must be a 40-character commit SHA."
+fi
+if ! printf '%s\n' "$config_digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+  abort "$record: 'Verified configuration digest' must be sha256:<64 hex>."
+fi
+
+# A workflow in the released repository runs at the released commit, so its
+# digest is that commit. A reusable workflow in another repository needs
+# its own pinned digest.
+workflow_path="${signer_workflow#github.com/}"
+if [ -z "$signer_digest" ]; then
+  case "$workflow_path" in
+  "$repo"/*) signer_digest="$commit" ;;
+  *) abort "--signer-digest is required when the signer workflow is outside $repo." ;;
+  esac
+fi
+if ! printf '%s\n' "$signer_digest" | grep -Eq '^[0-9a-f]{40}$'; then
+  abort "--signer-digest must be a 40-character commit SHA."
+fi
+
+workdir="$(mktemp -d)"
+trap 'rm -rf "$workdir"' EXIT
+
+# Fields of the signing certificate, which the workflow cannot alter. The
+# provenance predicate is written by the workflow and is not used here.
+cert_fields='.[] | .verificationResult.signature.certificate
+  | [.sourceRepositoryDigest, .runInvocationURI, .sourceRepositoryRef,
+     .buildSignerURI] | @tsv'
+
+# Verifies file $1 with every pin and writes the certificate fields of each
+# verified attestation to $2. Prints what was attested on failure.
+verify_pinned() {
+  if gh attestation verify "$1" \
+    --repo "$repo" \
+    --signer-workflow "$signer_workflow" \
+    --signer-digest "$signer_digest" \
+    --source-ref "$source_ref" \
+    --source-digest "$commit" \
+    --deny-self-hosted-runners \
+    --predicate-type "$predicate_type" \
+    --cert-oidc-issuer "$oidc_issuer" \
+    --format json --jq "$cert_fields" >"$2" 2>"$workdir/error"; then
+    return 0
+  fi
+  echo "$prog: gh attestation verify failed for $1:" >&2
+  sed 's/^/  /' "$workdir/error" >&2
+  # Diagnostic only: what attestations of this repository name, without
+  # the commit and workflow pins. This is not a verification result.
+  if gh attestation verify "$1" --repo "$repo" \
+    --format json --jq "$cert_fields" >"$workdir/diagnostic" 2>/dev/null; then
+    echo "$prog: attestations found for $1 in $repo (commit, run, ref, signer):" >&2
+    sed 's/^/  /' "$workdir/diagnostic" >&2
+    if ! cut -f 1 "$workdir/diagnostic" | grep -qx -- "$commit"; then
+      echo "$prog: no attestation names the verified commit $commit." >&2
+    fi
+  else
+    echo "$prog: no verifiable attestation for $1 in $repo." >&2
+  fi
+  return 1
+}
+
+# Succeeds when every attestation listed in $1 names $commit, and at least
+# one is listed. Guards against a gh that ignores --source-digest.
+all_name_commit() {
+  local found=0 attested rest
+  while IFS="$(printf '\t')" read -r attested rest; do
+    found=1
+    if [ "$attested" != "$commit" ]; then
+      echo "$prog: attested commit $attested differs from verified commit $commit." >&2
+      return 1
+    fi
+  done <"$1"
+  if [ "$found" != "1" ]; then
+    echo "$prog: gh reported success but listed no verified attestation." >&2
+    return 1
+  fi
+}
+
+artifact_digest="$(digest_of "$artifact")"
+say "artifact $artifact sha256:$artifact_digest"
+say "expected: $repo, signer $signer_workflow@$signer_digest, ref $source_ref"
+say "verified source revision $commit (from $source_record)"
+
+if ! verify_pinned "$artifact" "$workdir/artifact"; then
+  fail "no attestation of $artifact matches the expected identity and commit."
+fi
+if ! all_name_commit "$workdir/artifact"; then
+  fail "the attested commit of $artifact is not the verified commit."
+fi
+if ! verify_pinned "$configuration" "$workdir/configuration"; then
+  fail "no attestation of $configuration matches the expected identity and commit."
+fi
+if ! all_name_commit "$workdir/configuration"; then
+  fail "the attested commit of $configuration is not the verified commit."
+fi
+
+# The artifact and its configuration file must come from the same run.
+cut -f 2 "$workdir/artifact" | LC_ALL=C sort -u >"$workdir/artifact-runs"
+cut -f 2 "$workdir/configuration" | LC_ALL=C sort -u >"$workdir/configuration-runs"
+common_run="$(LC_ALL=C comm -12 "$workdir/artifact-runs" "$workdir/configuration-runs" | head -n 1)"
+if [ -z "$common_run" ]; then
+  fail "the artifact and the configuration file were attested by different runs."
+fi
+say "attested commit $commit by run $common_run"
+
+actual_config="sha256:$(digest_of "$configuration")"
+if [ "$actual_config" != "$config_digest" ]; then
+  echo "$prog: release configuration $actual_config" >&2
+  echo "$prog: verified configuration $config_digest" >&2
+  fail "the release configuration differs from the configuration the evidence covers."
+fi
+say "configuration $configuration $actual_config matches the record"
+say "configuration difference basis: $difference_basis"
+
+say "PASS: binding established for the checked items."
+say "This is evidence for the release decision, not the decision. It does not"
+say "show that the build is reproducible, that any Claim holds, or that the"
+say "release may proceed."

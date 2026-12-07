@@ -1,0 +1,1 @@
+protected-inputs-check = mkHook "protected-inputs-check" "./scripts/protected-inputs-check.sh";

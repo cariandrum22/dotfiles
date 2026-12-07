@@ -5,7 +5,23 @@ for modern OSS teams that want shared repository guardrails first and local
 tooling second.
 
 Status: `setup-repository-baseline` is now the first implemented primary skill.
-The remaining items below are still open.
+The Rails consolidation is done: `setup-rails-project` replaced
+`setup-rails-api` and absorbed the nine single-purpose Rails skills as opt-in
+components. `setup-ruby-lint` stays separate for non-Rails Ruby and owns the
+Sorbet component for both. The
+Frontend/TypeScript consolidation is done: `setup-typescript-quality` absorbed
+`setup-biome`, `setup-ts-typecheck`, `setup-typed-eslint-monorepo`,
+`setup-stylelint`, and `setup-pandacss` as opt-in components. The IaC/OpenTofu
+consolidation is done: `setup-tofu-project` absorbed `setup-tofu-lint`,
+`setup-tftpl-lint`, and `setup-iac-security` as opt-in components, and
+`setup-iac-structure` replaced `setup-multicloud-iac-structure` and
+`setup-google-workspace-iac`. The cross-project foundation consolidation is
+done: `setup-local-quality-loop` absorbed `setup-git-hooks`,
+`setup-shell-lint`, `setup-file-hygiene`, `setup-secrets-scan`, and
+`setup-commitlint` as components, `setup-nix-flake` absorbed `setup-nix-lint`
+and `setup-nix-ci-lint` as opt-in components, and `setup-just` absorbed
+`setup-just-lint` as an opt-in component. The remaining items below are still
+open.
 
 ## Target shape
 
@@ -52,6 +68,14 @@ Current skills such as `setup-git-hooks`, `setup-commitlint`,
 become building blocks behind this adapter instead of the first user-facing
 entry points.
 
+Status: done for the building blocks. They are now the `git-hooks`,
+`commitlint`, `file-hygiene`, `shell`, and `secrets` components of
+`setup-local-quality-loop`, each still selectable on its own with
+`components=...`. The backend choice above is decided: this skill is the
+`git-hooks.nix` path. Its preflight stops and asks when a repository has no
+flake or already uses another hook manager; the language skills keep a
+pre-commit path of their own.
+
 ### 4. Optional Nix workspace
 
 Keep Nix explicit and optional through a dedicated skill such as
@@ -66,12 +90,21 @@ This skill can compose:
 
 but it should not define the repository's policy surface.
 
+Status: partly done. `setup-nix-flake` absorbed `setup-nix-lint` and
+`setup-nix-ci-lint` as the opt-in components `lint` and `ci-lint`.
+`setup-git-hooks` became the `git-hooks` component of
+`setup-local-quality-loop`. A separate `setup-nix-workspace` skill is no
+longer planned: `setup-nix-flake` owns the flake, its lint, and the lint
+workflow.
+
 ### 5. Domain baselines stay, but compose shared baselines
 
 Existing orchestrators should survive, but change responsibilities:
 
-- `setup-rails-api` should evolve toward `setup-rails-project`
-- `setup-tofu-project` should remain primary
+- `setup-rails-project` replaced `setup-rails-api` (done). It reports missing
+  shared baselines but does not run them yet.
+- `setup-tofu-project` should remain primary. It absorbed the OpenTofu lint,
+  tftpl lint, and IaC security skills as opt-in components (done).
 
 Both should compose:
 
@@ -85,11 +118,16 @@ Both should compose:
 1. Demote Git and hook implementation details
    Treat `setup-commitlint`, `setup-git-hooks`, `setup-file-hygiene`,
    `setup-secrets-scan`, and `setup-nix-ci-lint` as components rather than
-   primary entry points.
+   primary entry points. Done: the first four are components of
+   `setup-local-quality-loop`, and `setup-nix-ci-lint` is the `ci-lint`
+   component of `setup-nix-flake`.
 
 2. Keep strong language-specific building blocks
-   Preserve `setup-biome`, `setup-ts-typecheck`, `setup-python-lint`,
-   `setup-c-lint`, and `setup-sql-lint` as directly useful standalone skills.
+   Preserve `setup-python-lint`, `setup-c-lint`, and `setup-sql-lint` as
+   directly useful standalone skills. The earlier intent to keep `setup-biome`
+   and `setup-ts-typecheck` standalone is superseded: they are now the `biome`
+   and `typecheck` components of `setup-typescript-quality`, each still
+   selectable on its own with `components=...`.
 
 3. Narrow the top-level catalog
    After new primary skills exist, reduce discoverability of component skills
@@ -101,3 +139,46 @@ Both should compose:
 2. Rewire orchestrators to call the new primary shared baselines.
 3. Reclassify old implementation-focused skills as secondary or internal.
 4. Remove replaced workflow workarounds.
+
+## Assurance governance layer
+
+Status: `adr`, `add-invariant`, `check-tcb`, and `setup-assurance-governance`
+are implemented. The remaining items are open.
+
+These skills record decisions and evidence; they decide nothing. Each one
+defers to a project-local copy of the same procedure, because an assured
+project protects the skills that select its checks.
+
+Open follow-ups:
+
+1. The assurance record skills exist: `claim`, `decision-record`,
+   `qualify-toolchain`, the evidence components of
+   `setup-assurance-governance` (including a check for changes that mix
+   protected inputs with other files), `setup-architecture-template`,
+   `setup-rust-extraction`, `setup-release-provenance`, credential separation
+   in `setup-github-guardrails`, and the `assured-rust-backend` profile.
+   Python scripts require Python 3.15. Not verified: the Linux runs of the
+   claim, decision, qualification, Rust, SQL, and credential scripts on
+   Python 3.15, the extraction gate on Linux, a full Nix build of Charon and
+   Aeneas, `lake build` of an extracted model, and the release workflow under
+   `act`. Matching a decider's name to the listed holder of an authority
+   shows that records agree, not that the person holds the authority.
+2. The architecture template is not stored here. Expanding it needs one
+   SHA-256 manifest that records the current approved set of files.
+3. Keep `suggest-commit` as a standalone utility. It is invoked implicitly
+   when writing a commit message, which a manual setup skill cannot do.
+4. The per-ecosystem consolidation and improvement pass is done for every
+   skill, and each linter and CI rule now agrees with its skill. The gates
+   were run on macOS; the Lean, Kani, TLA+, and Tamarin gates, `lake check`,
+   and `lake comparator` were also run in Linux containers. The generated
+   GitHub Actions workflows were run locally with `act`, with a seeded
+   violation per gate. Still missing: extraction regeneration and
+   stale-output detection for a Rust-to-Lean route, Apalache setup, and
+   release provenance checks. Still unverified: anything `act` cannot show
+   (token permissions, required checks, branch protection, the cache
+   service, fork pull requests), the GitLab example pipeline, the Haskell,
+   Python, C, and SQL hook templates inside a git-hooks.nix flake, the dbt
+   templater path of the SQL gate, and the `lake check` sandbox on a hosted
+   runner or as a non-root user.
+5. Reconcile `rules/architecture-ddd-hexagonal.md` with the architecture
+   template's data-contract ports.

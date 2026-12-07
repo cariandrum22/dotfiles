@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -eu
+
+if ! command -v goimports >/dev/null 2>&1; then
+  echo "goimports not found. Install golang.org/x/tools/cmd/goimports first." >&2
+  exit 1
+fi
+
+local_prefix="${GOIMPORTS_LOCAL:-}"
+if [ -z "$local_prefix" ] && [ -f go.mod ]; then
+  local_prefix="$(awk '$1 == "module" { print $2; exit }' go.mod)"
+fi
+
+files=()
+while IFS= read -r -d '' file; do
+  if [ -f "$file" ]; then
+    files+=("$file")
+  fi
+done < <(
+  git ls-files -z --cached --others --exclude-standard -- '*.go' \
+    ':(exclude,glob)**/vendor/**' \
+    ':(exclude,glob)**/testdata/**'
+)
+
+if [ "${#files[@]}" -eq 0 ]; then
+  exit 0
+fi
+
+if [ -n "$local_prefix" ]; then
+  unformatted="$(goimports -l -local "$local_prefix" "${files[@]}")"
+else
+  unformatted="$(goimports -l "${files[@]}")"
+fi
+
+if [ -n "$unformatted" ]; then
+  echo "Go files must be formatted with goimports:" >&2
+  printf '%s\n' "$unformatted" >&2
+  exit 1
+fi

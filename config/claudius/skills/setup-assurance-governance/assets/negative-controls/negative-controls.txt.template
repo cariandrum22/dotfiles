@@ -1,0 +1,25 @@
+# Negative controls: known-bad inputs that an acceptance checker must reject.
+# scripts/negative-controls-check.sh runs each command from the repository
+# root and fails when a command exits 0, times out, cannot run, is killed by
+# a signal, or rejects without the expected diagnostic.
+#
+# One entry per line, fields separated by " | " (space, bar, space):
+#
+#   <id> | <checker it controls> | <expected diagnostic> | <command>
+#
+# <id>                   unique, letters, digits, '.', '_', '-'
+# <checker it controls>  the gate or checker whose rejection this shows
+# <expected diagnostic>  fixed text that must appear in the output, so that a
+#                        rejection for another reason does not count
+# <command>              run with `bash -c`; it may contain " | "
+#
+# Run each control against a copy or a fixture, not by editing tracked
+# files in place. This list is a protected input: change it only in a
+# separate, reviewed change, and never delete a control to make a gate pass.
+#
+# The check fails while this file lists no controls.
+#
+# TODO(user): add the controls you approve, at least one per acceptance
+# checker. Examples of the form only:
+#   NC-001 | protected-inputs-check | does not match the manifest | ./tests/controls/tampered-spec.sh
+#   NC-002 | proof-acceptance | unapproved axiom | ./tests/controls/proof-with-axiom.sh

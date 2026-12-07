@@ -1,40 +1,66 @@
 #!/usr/bin/env bash
-set -eu
+set -euo pipefail
 
-build_tool="${HASKELL_BUILD_TOOL:-auto}"
-strict_ghc_options="${HASKELL_STRICT_GHC_OPTIONS:--Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Werror}"
+# Strict build gate: builds every component of the local packages, including
+# test suites and benchmarks, with warnings as errors.
+#
+# The warning set is read from the project file (cabal.project or stack.yaml).
+# This script adds only -Werror and -fforce-recomp. GHC reports warnings only
+# for the modules it compiles in the current run, and a change of warning
+# flags does not make it recompile. The gate therefore builds into its own
+# directory and forces recompilation; otherwise a build directory that was
+# filled by an ordinary build lets the gate pass with warnings in the source.
 
-detect_build_tool() {
-  if [ "$build_tool" != "auto" ]; then
-    printf '%s\n' "$build_tool"
-    return
-  fi
-
-  if [ -f stack.yaml ]; then
-    printf '%s\n' stack
-    return
-  fi
-
-  if ls ./*.cabal >/dev/null 2>&1 || [ -f cabal.project ]; then
-    printf '%s\n' cabal
-    return
-  fi
-
-  echo "Unable to detect a Haskell build tool. Set HASKELL_BUILD_TOOL=cabal or stack." >&2
+fail() {
+  echo "haskell-strict-check: FAIL: $*" >&2
   exit 1
 }
 
-tool="$(detect_build_tool)"
+build_tool="${HASKELL_BUILD_TOOL:-auto}"
 
-case "$tool" in
+if [ "$build_tool" = "auto" ]; then
+  if [ -f stack.yaml ] && [ -f cabal.project ]; then
+    fail "both stack.yaml and cabal.project exist. Set HASKELL_BUILD_TOOL=cabal or stack."
+  elif [ -f stack.yaml ]; then
+    build_tool=stack
+  elif [ -f cabal.project ]; then
+    build_tool=cabal
+  else
+    fail "neither cabal.project nor stack.yaml found in $(pwd)."
+  fi
+fi
+
+# Fails unless the project file names -Wall outside a comment. Without it the
+# gate would turn only GHC's default warnings into errors.
+require_warning_set() {
+  local file="$1" comment="$2"
+  if [ ! -f "$file" ]; then
+    fail "$file not found; the warning set for the local packages lives there."
+  fi
+  if ! grep -v "^[[:space:]]*$comment" "$file" |
+    grep -E '(^|[[:space:]"])-Wall($|[[:space:]"])' >/dev/null; then
+    fail "$file does not set -Wall for the local packages."
+  fi
+}
+
+case "$build_tool" in
 cabal)
-  cabal build all --ghc-options="$strict_ghc_options"
+  command -v cabal >/dev/null 2>&1 || fail "cabal not found on PATH."
+  require_warning_set cabal.project '--'
+  cabal build all --enable-tests --enable-benchmarks \
+    --builddir=dist-newstyle/strict-check \
+    --ghc-options=-Werror --ghc-options=-fforce-recomp
   ;;
 stack)
-  stack build --ghc-options "$strict_ghc_options"
+  command -v stack >/dev/null 2>&1 || fail "stack not found on PATH."
+  require_warning_set stack.yaml '#'
+  stack --work-dir .stack-work-strict build \
+    --test --no-run-tests --bench --no-run-benchmarks \
+    --ghc-options=-Werror --ghc-options=-fforce-recomp
   ;;
 *)
-  echo "Unsupported Haskell build tool: $tool" >&2
-  exit 1
+  fail "unsupported HASKELL_BUILD_TOOL: $build_tool (use cabal or stack)."
   ;;
 esac
+
+echo "haskell-strict-check: all local components built without warnings."

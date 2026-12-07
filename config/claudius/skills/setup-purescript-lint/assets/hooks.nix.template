@@ -1,0 +1,2 @@
+purs-tidy-check = mkHook "purs-tidy-check" "purs-tidy check 'src/**/*.purs' 'test/**/*.purs'";
+purescript-strict-check = mkHook "purescript-strict-check" "./scripts/purescript-strict-check.sh";

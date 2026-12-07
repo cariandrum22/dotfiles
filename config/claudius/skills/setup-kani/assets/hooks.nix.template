@@ -1,0 +1,1 @@
+kani-manifest = mkHook "kani-manifest" "./scripts/kani-check.sh manifest";

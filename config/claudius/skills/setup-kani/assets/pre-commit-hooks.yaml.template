@@ -1,0 +1,7 @@
+- repo: local
+  hooks:
+    - id: kani-manifest
+      name: kani required-harness manifest
+      entry: ./scripts/kani-check.sh manifest
+      language: system
+      pass_filenames: false

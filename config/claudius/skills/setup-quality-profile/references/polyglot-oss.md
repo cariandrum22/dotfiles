@@ -129,16 +129,18 @@ The Rust baseline should include:
 
 The Haskell baseline should include:
 
-- `fourmolu --mode check .`
+- `./scripts/haskell-format-check.sh` (Ormolu, check-only)
 - `hlint .`
-- a strict build with `-Wall`, `-Wcompat`, and warnings treated as errors
+- `./scripts/haskell-strict-check.sh`: the warning set lives in `cabal.project`
+  or `stack.yaml`, the gate adds `-Werror`, and it builds tests and benchmarks
+  into its own build directory
 
 ### Lean
 
 The Lean baseline should include:
 
-- `lake build`
-- `lake lint` when a project lint driver is configured
+- `lake build --wfail`
+- `lake lint` (a lint driver or `builtinLint`; absence is a recorded opt-out)
 - preservation of project-specific lint drivers or custom Lake lint executables
 
 Formatting stays project-specific unless the repository already exposes a
@@ -152,14 +154,17 @@ Use `/setup-python-lint`.
 
 Use `/setup-ruby-lint` for general Ruby surfaces.
 
-If the repository also uses typed Ruby, layer `/setup-sorbet` on top.
+If the repository also uses typed Ruby, add the `sorbet` component:
+`/setup-ruby-lint components=rubocop,sorbet`.
 
 ### TypeScript
 
-For plain TS and JS packages, prefer `/setup-ts-typecheck` and `/setup-biome`.
+For plain TS and JS packages, prefer
+`/setup-typescript-quality components=typecheck,biome`.
 
 For framework-heavy, browser-extension, GraphQL, security-sensitive, or
-functional-rule-heavy surfaces, prefer `/setup-typed-eslint-monorepo`.
+functional-rule-heavy surfaces, prefer
+`/setup-typescript-quality components=eslint`.
 
 ## CI Policy
 

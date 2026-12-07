@@ -1,0 +1,11 @@
+# Executability (exists-trace) lemmas that tamarin-check.sh proves before the
+# full lemma run. One entry per line:
+#
+#   <theory path as listed by git ls-files> <lemma name>
+#
+# A theory may have several entries. Use "-" as the lemma name to record that
+# the theory deliberately has no executability lemma. A theory with no entry
+# fails the prove check.
+#
+# Example:
+#   protocols/MainProtocol.spthy sanity_completion

@@ -1,0 +1,8 @@
+- repo: local
+  hooks:
+    - id: tsc-noEmit
+      name: TypeScript type check
+      entry: __PM_RUN__ typecheck
+      language: system
+      pass_filenames: false
+      always_run: true

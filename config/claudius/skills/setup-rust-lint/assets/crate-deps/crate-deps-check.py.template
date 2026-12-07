@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Check declared crate dependencies against an allow-list manifest.
+
+Reads `cargo metadata --format-version 1 --no-deps` and fails when a workspace
+crate declares a dependency that its manifest entry does not allow. The check
+is read-only and fails closed: a missing, empty, or malformed manifest, a
+listed crate that is not a workspace member, and (by default) a workspace crate
+with no manifest entry are all failures.
+
+Needs Python 3.15 or newer; an older Python fails the check.
+
+Usage: crate-deps-check.py [MANIFEST]   (default: crate-deps.toml)
+"""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+PREFIX = "crate-deps-check"
+if sys.version_info < (3, 15):
+    sys.stderr.write(f"{PREFIX}: FAIL: Python 3.15 or newer is required.\n")
+    raise SystemExit(1)
+
+import tomllib  # noqa: E402 - after the version check, which must run first
+
+DEFAULT_MANIFEST = "crate-deps.toml"
+SUPPORTED_VERSION = 1
+WILDCARD = "*"
+TOP_LEVEL_KEYS = {"version", "unlisted_crates", "crates"}
+REQUIRED_CRATE_KEYS = ("workspace", "external")
+DEV_CRATE_KEYS = ("dev_workspace", "dev_external")
+UNLISTED_MODES = ("deny", "allow")
+
+
+class CheckError(Exception):
+    """A condition that makes the check untrustworthy; always a failure."""
+
+
+def load_manifest(path: Path) -> dict:
+    """Parse the TOML manifest; an unreadable manifest is a failure."""
+    try:
+        with path.open("rb") as stream:
+            manifest = tomllib.load(stream)
+    except FileNotFoundError as error:
+        message = f"manifest {path} not found"
+        raise CheckError(message) from error
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        message = f"manifest {path} is not readable TOML: {error}"
+        raise CheckError(message) from error
+    return manifest
+
+
+def validate_crate_entry(name: str, entry: object) -> list[str]:
+    """Return the problems found in one `[crates.<name>]` table."""
+    if not isinstance(entry, dict):
+        return [f"crates.{name}: must be a table"]
+
+    problems: list[str] = []
+    extra = sorted(set(entry) - {*REQUIRED_CRATE_KEYS, *DEV_CRATE_KEYS})
+    if extra:
+        problems.append(f"crates.{name}: unknown keys: {extra}")
+    problems.extend(
+        f"crates.{name}: `{key}` is required (use [] to allow nothing)"
+        for key in REQUIRED_CRATE_KEYS
+        if key not in entry
+    )
+    for key in (*REQUIRED_CRATE_KEYS, *DEV_CRATE_KEYS):
+        value = entry.get(key, [])
+        if not isinstance(value, list) or not all(
+            isinstance(item, str) and item for item in value
+        ):
+            problems.append(
+                f"crates.{name}: `{key}` must be a list of non-empty strings",
+            )
+    return problems
+
+
+def validate_manifest(manifest: dict) -> list[str]:
+    """Return the problems that make the manifest unusable; empty when valid."""
+    problems: list[str] = []
+
+    unknown = sorted(set(manifest) - TOP_LEVEL_KEYS)
+    if unknown:
+        problems.append(f"unknown top-level keys: {unknown}")
+
+    version = manifest.get("version")
+    if type(version) is not int or version != SUPPORTED_VERSION:
+        problems.append(f"`version = {SUPPORTED_VERSION}` is required")
+
+    mode = manifest.get("unlisted_crates", "deny")
+    if mode not in UNLISTED_MODES:
+        problems.append(f"`unlisted_crates` must be one of {list(UNLISTED_MODES)}")
+
+    crates = manifest.get("crates")
+    if not isinstance(crates, dict) or not crates:
+        problems.append("`[crates.<name>]` tables are missing; the manifest is empty")
+        return problems
+
+    for name, entry in crates.items():
+        problems.extend(validate_crate_entry(name, entry))
+    return problems
+
+
+def load_metadata() -> dict:
+    """Run `cargo metadata` for the workspace in the current directory."""
+    cargo = os.environ.get("CARGO", "cargo")
+    command = [cargo, "metadata", "--format-version", "1", "--no-deps"]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+    except OSError as error:
+        message = f"cannot run {cargo}: {error}"
+        raise CheckError(message) from error
+    if result.returncode != 0:
+        message = f"cargo metadata failed:\n{result.stderr.strip()}"
+        raise CheckError(message)
+    try:
+        metadata = json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        message = f"cargo metadata output is not JSON: {error}"
+        raise CheckError(message) from error
+    return metadata
+
+
+def workspace_packages(metadata: dict) -> dict[str, dict]:
+    """Map each workspace member's package name to its metadata record."""
+    try:
+        member_ids = set(metadata["workspace_members"])
+        packages = {
+            package["name"]: package
+            for package in metadata["packages"]
+            if package["id"] in member_ids
+        }
+    except (KeyError, TypeError) as error:
+        message = f"unexpected cargo metadata shape: {error}"
+        raise CheckError(message) from error
+    if not packages:
+        message = "cargo metadata lists no workspace members"
+        raise CheckError(message)
+    return packages
+
+
+def is_allowed(name: str, allowed: set[str]) -> bool:
+    """Tell whether an allow-list permits the named crate."""
+    return WILDCARD in allowed or name in allowed
+
+
+def check_crate(name: str, entry: dict, packages: dict[str, dict]) -> list[str]:
+    """Return the declared dependencies of one crate that its entry forbids."""
+    violations: list[str] = []
+    members = set(packages)
+
+    for key in ("workspace", "dev_workspace"):
+        violations.extend(
+            f"{name}: `{key}` names {allowed!r}, which is not a workspace crate"
+            for allowed in entry.get(key, [])
+            if allowed != WILDCARD and allowed not in members
+        )
+
+    check_dev = any(key in entry for key in DEV_CRATE_KEYS)
+    workspace_allowed = set(entry["workspace"])
+    external_allowed = set(entry["external"])
+    dev_workspace_allowed = workspace_allowed | set(entry.get("dev_workspace", []))
+    dev_external_allowed = external_allowed | set(entry.get("dev_external", []))
+
+    for dependency in packages[name].get("dependencies", []):
+        dep_name = dependency["name"]
+        kind = dependency.get("kind") or "normal"
+        # A dependency is a workspace dependency only when it resolves to a
+        # local path AND carries a workspace member's package name. A registry
+        # crate that shares a member's name stays external.
+        in_workspace = dependency.get("source") is None and dep_name in members
+        scope = "workspace" if in_workspace else "external"
+
+        if kind == "dev":
+            if not check_dev:
+                continue
+            allowed = dev_workspace_allowed if in_workspace else dev_external_allowed
+        else:
+            allowed = workspace_allowed if in_workspace else external_allowed
+
+        if not is_allowed(dep_name, allowed):
+            violations.append(
+                f"{name}: {kind} dependency on {scope} crate `{dep_name}` "
+                "is not in the allow-list",
+            )
+    return violations
+
+
+def run(manifest_path: Path) -> list[str]:
+    """Return every violation found; an empty list means the check passed."""
+    manifest = load_manifest(manifest_path)
+    problems = validate_manifest(manifest)
+    if problems:
+        return [f"{manifest_path}: {problem}" for problem in problems]
+
+    packages = workspace_packages(load_metadata())
+    crates = manifest["crates"]
+    violations: list[str] = []
+
+    for name in sorted(crates):
+        if name not in packages:
+            violations.append(
+                f"{name}: listed in {manifest_path} but not a workspace crate",
+            )
+            continue
+        violations.extend(check_crate(name, crates[name], packages))
+
+    if manifest.get("unlisted_crates", "deny") == "deny":
+        violations.extend(
+            f"{name}: workspace crate has no entry in {manifest_path}"
+            for name in sorted(set(packages) - set(crates))
+        )
+    return violations
+
+
+def main(argv: list[str]) -> int:
+    """Entry point; returns the process exit status."""
+    if len(argv) > 2:  # noqa: PLR2004
+        sys.stderr.write(f"Usage: {argv[0]} [MANIFEST]\n")
+        return 2
+    manifest_path = Path(argv[1] if len(argv) > 1 else DEFAULT_MANIFEST)
+
+    try:
+        violations = run(manifest_path)
+    except CheckError as error:
+        sys.stderr.write(f"{PREFIX}: FAIL: {error}\n")
+        return 1
+
+    if violations:
+        for violation in violations:
+            sys.stderr.write(f"{PREFIX}: FAIL: {violation}\n")
+        sys.stderr.write(f"{PREFIX}: {len(violations)} problem(s) found.\n")
+        return 1
+
+    sys.stdout.write(f"{PREFIX}: dependency direction check passed.\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

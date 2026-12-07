@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mode="${1:-parse}"
+manifest="${TLAPLUS_MODELS_FILE:-tla-models.txt}"
+tlc_timeout="${TLAPLUS_TLC_TIMEOUT_SECONDS:-600}"
+placeholder="TODO(user)"
+tlc_success="Model checking completed. No error has been found."
+
+fail() {
+  echo "tlaplus-check: $*" >&2
+  exit 1
+}
+
+if [ -n "${TLA2TOOLS_JAR:-}" ]; then
+  [ -f "$TLA2TOOLS_JAR" ] || fail "TLA2TOOLS_JAR does not exist: ${TLA2TOOLS_JAR}"
+  command -v java >/dev/null 2>&1 || fail "java not found; nothing was checked"
+  jar="$(cd "$(dirname "$TLA2TOOLS_JAR")" && pwd)/$(basename "$TLA2TOOLS_JAR")"
+  sany_cmd=(java -cp "$jar" tla2sany.SANY)
+  tlc_cmd=(java -cp "$jar" tlc2.TLC)
+else
+  sany_cmd=(tlasany)
+  tlc_cmd=(tlc)
+fi
+
+workdir="$(mktemp -d)"
+trap 'rm -rf "$workdir"' EXIT
+
+check_parse() {
+  command -v "${sany_cmd[0]}" >/dev/null 2>&1 ||
+    fail "${sany_cmd[0]} not found; set TLA2TOOLS_JAR or install the TLA+ tools"
+
+  local files=()
+  local file
+  while IFS= read -r file; do
+    files+=("$file")
+  done < <(git ls-files --cached --others --exclude-standard -- '*.tla')
+
+  [ "${#files[@]}" -gt 0 ] || fail "no .tla files found; nothing was checked"
+
+  local failed=0
+  local dir base module output status
+  for file in "${files[@]}"; do
+    dir="$(dirname "$file")"
+    base="$(basename "$file")"
+    module="${base%.tla}"
+
+    set +e
+    output="$(cd "$dir" && "${sany_cmd[@]}" "$base" 2>&1)"
+    status=$?
+    set -e
+
+    if [ "$status" -ne 0 ]; then
+      echo "tlaplus-check: FAIL ${file}: SANY exited with status ${status}" >&2
+    elif printf '%s\n' "$output" |
+      grep -Eq '\*\*\* Errors|Semantic errors|Parse Error|Fatal errors|Abort messages|Could not parse'; then
+      echo "tlaplus-check: FAIL ${file}: SANY reported errors" >&2
+    elif ! printf '%s\n' "$output" |
+      grep -Fqx "Semantic processing of module ${module}"; then
+      echo "tlaplus-check: FAIL ${file}: SANY did not report semantic processing of ${module}" >&2
+    else
+      echo "tlaplus-check: ok ${file}"
+      continue
+    fi
+
+    printf '%s\n' "$output" >&2
+    failed=1
+  done
+
+  [ "$failed" -eq 0 ] || fail "parse or semantic check failed"
+}
+
+check_models() {
+  command -v "${tlc_cmd[0]}" >/dev/null 2>&1 ||
+    fail "${tlc_cmd[0]} not found; set TLA2TOOLS_JAR or install the TLA+ tools"
+
+  local timeout_cmd
+  if command -v timeout >/dev/null 2>&1; then
+    timeout_cmd="timeout"
+  elif command -v gtimeout >/dev/null 2>&1; then
+    timeout_cmd="gtimeout"
+  else
+    fail "timeout (coreutils) not found; refusing to run TLC without a time limit"
+  fi
+
+  [ -f "$manifest" ] || fail "${manifest} not found; no model executions are defined"
+
+  local root
+  root="$(pwd)"
+  local count=0
+  local failed=0
+  local spec cfg extra record log metadir status
+  while read -r spec cfg extra <&3 || [ -n "$spec" ]; do
+    case "$spec" in
+    '' | '#'*) continue ;;
+    esac
+    count=$((count + 1))
+
+    if [ -z "$cfg" ] || [ -n "$extra" ]; then
+      fail "${manifest}: expected '<spec.tla> <model.cfg>' but got: ${spec} ${cfg} ${extra}"
+    fi
+    [ -f "$spec" ] || fail "${manifest}: spec not found: ${spec}"
+    [ -f "$cfg" ] || fail "${manifest}: model configuration not found: ${cfg}"
+
+    record="${cfg}.assumptions.md"
+    if [ ! -f "$record" ]; then
+      echo "tlaplus-check: FAIL ${cfg}: missing assumptions record ${record}" >&2
+      failed=1
+      continue
+    fi
+    if grep -Fq "$placeholder" "$record"; then
+      echo "tlaplus-check: FAIL ${cfg}: ${record} still contains ${placeholder}" >&2
+      failed=1
+      continue
+    fi
+
+    log="${workdir}/tlc-${count}.log"
+    metadir="${workdir}/tlc-${count}.meta"
+    mkdir -p "$metadir"
+
+    set +e
+    (
+      cd "$(dirname "$spec")" &&
+        "$timeout_cmd" "$tlc_timeout" "${tlc_cmd[@]}" \
+          -config "${root}/${cfg}" -metadir "$metadir" "$(basename "$spec")"
+    ) >"$log" 2>&1
+    status=$?
+    set -e
+
+    cat "$log"
+
+    if [ "$status" -eq 124 ]; then
+      echo "tlaplus-check: FAIL ${cfg}: TLC timed out after ${tlc_timeout}s; result unknown" >&2
+    elif [ "$status" -ne 0 ]; then
+      echo "tlaplus-check: FAIL ${cfg}: TLC exited with status ${status}" >&2
+    elif ! grep -Fq "$tlc_success" "$log"; then
+      echo "tlaplus-check: FAIL ${cfg}: TLC exited 0 without reporting a completed run" >&2
+    else
+      echo "tlaplus-check: ok ${spec} ${cfg} (bounded run; see ${record})"
+      continue
+    fi
+    failed=1
+  done 3<"$manifest"
+
+  [ "$count" -gt 0 ] || fail "${manifest} lists no model executions; nothing was checked"
+  [ "$failed" -eq 0 ] || fail "model checking failed or was incomplete"
+}
+
+case "$mode" in
+parse) check_parse ;;
+model) check_models ;;
+*) fail "unknown mode '${mode}'; use 'parse' or 'model'" ;;
+esac

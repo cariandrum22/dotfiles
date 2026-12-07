@@ -1,557 +1,154 @@
 ## CI Policy - GitLab CI/CD
 
-> This document extends the requirements defined in `ci-policy-common.md`. Review that baseline first, then apply the GitLab-specific guidance below.
+> This document extends `ci-policy-common.md`. Read that baseline first; everything in it
+> applies to a GitLab pipeline unchanged.
+>
+> Verification status: the keywords below were checked against the GitLab CI/CD YAML
+> reference (<https://docs.gitlab.com/ci/yaml/>). The example pipeline was not run on a
+> GitLab runner, and no setup skill generates `.gitlab-ci.yml`. Validate a pipeline with
+> the CI Lint tool of the project before relying on it.
 
-### Local Testing Requirements
+### Pipeline Requirements
 
-1. **gitlab-runner** (REQUIRED - Local GitLab CI Runner)
-   - Test pipelines locally before pushing
-   - Install: `brew install gitlab-runner` or `curl -L https://packages.gitlab.com/install/repositories/runner/gitlab-runner/script.deb.sh | sudo bash`
-   - Documentation: https://docs.gitlab.com/runner/
+1. **When pipelines run.** A `workflow:rules` block runs a pipeline for merge requests
+   and for the default branch. Rules that match both a branch and its merge request
+   create duplicate pipelines; the block below does not.
+2. **Pinned images.** Every `image:` and every `services:` entry names an exact version
+   and a digest: `<image>:<version>@sha256:<digest>`. `latest` and a bare major version
+   are not pins. Resolve the digest from the registry, for example with
+   `docker buildx imagetools inspect <image>:<version>`; do not write it from memory.
+3. **Pinned includes.** `include:project` uses a full commit SHA as `ref`. A component
+   is included with an exact version.
+4. **Check-only and fail-closed.** No job commits or pushes fixes. A gating job does not
+   set `allow_failure: true`; the default for a job that is not manual is `false`, keep
+   it. No `|| true` in a script.
+5. **Timeout.** Every job has `timeout:`. A job-level value takes precedence over the
+   project setting.
+6. **Superseded pipelines.** Validation jobs set `interruptible: true` so that a newer
+   pipeline of the same merge request can cancel them. The default is `false`. Deploy
+   jobs stay non-interruptible and use `resource_group` to run one at a time.
+7. **Rules.** Use `rules:`. Do not use `only:` and `except:` in new configuration.
+8. **Secrets.** Sensitive values are protected CI/CD variables or come from an
+   external secrets provider; `variables:` in the YAML file is for non-sensitive
+   configuration. Cloud access uses `id_tokens:` with an explicit `aud`, not a stored
+   long-lived key.
+9. **Retries.** `retry` stays at its default of `0` for gating jobs. A flaky gate is
+   fixed, not retried.
 
-### GitLab Runner Configuration
+### Example Pipeline
 
-Register local runner:
-```bash
-# Register runner for local execution
-gitlab-runner register \
-  --non-interactive \
-  --url "https://gitlab.com/" \
-  --registration-token "PROJECT_REGISTRATION_TOKEN" \
-  --executor "docker" \
-  --docker-image "alpine:latest" \
-  --description "local-runner" \
-  --tag-list "local" \
-  --run-untagged="true" \
-  --locked="false"
-```
+The jobs run the same commands as the local gate. In a Nix Flake project that is the dev
+shell, so the tool versions are the ones of `flake.lock`. Replace the image placeholders
+with pinned references.
 
-Create `.gitlab-runner-config.toml`:
-```toml
-concurrent = 1
-check_interval = 0
-
-[session_server]
-  session_timeout = 1800
-
-[[runners]]
-  name = "local-docker"
-  url = "https://gitlab.com/"
-  token = "YOUR_RUNNER_TOKEN"
-  executor = "docker"
-  [runners.custom_build_dir]
-  [runners.cache]
-    [runners.cache.s3]
-    [runners.cache.gcs]
-    [runners.cache.azure]
-  [runners.docker]
-    tls_verify = false
-    image = "alpine:latest"
-    privileged = false
-    disable_entrypoint_overwrite = false
-    oom_kill_disable = false
-    disable_cache = false
-    volumes = ["/cache", "/var/run/docker.sock:/var/run/docker.sock"]
-    shm_size = 0
-```
-
-### Pipeline Structure Best Practices
-
-Create `.gitlab-ci.yml`:
 ```yaml
-# Pipeline configuration
 workflow:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
-      when: never
-    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
-# Global variables
-variables:
-  FF_USE_FASTZIP: "true"
-  ARTIFACT_COMPRESSION_LEVEL: "fast"
-  CACHE_COMPRESSION_LEVEL: "fast"
-  DOCKER_DRIVER: overlay2
-  DOCKER_TLS_CERTDIR: ""
-  NODE_VERSION: "20"
-  PYTHON_VERSION: "3.11"
-
-# Global cache configuration
-cache:
-  key:
-    files:
-      - package-lock.json
-      - yarn.lock
-      - pnpm-lock.yaml
-  paths:
-    - node_modules/
-    - .npm/
-    - .yarn/
-    - .pnpm-store/
-
-# Stages definition
 stages:
-  - prepare
   - validate
   - test
-  - build
   - security
-  - deploy
-  - cleanup
 
-# Templates for reuse
-.node_template: &node_template
-  image: node:${NODE_VERSION}-alpine
-  before_script:
-    - npm config set registry https://registry.npmjs.org/
-    - npm ci --cache .npm --prefer-offline
-  cache:
-    policy: pull
+variables:
+  # The commit message lint and the secret scan read the whole history.
+  GIT_DEPTH: "0"
 
-# Prepare stage
-install:dependencies:
-  stage: prepare
-  <<: *node_template
-  cache:
-    policy: pull-push
-  script:
-    - npm ci
-  artifacts:
-    expire_in: 1 hour
-    paths:
-      - node_modules/
-
-# Validation stage - parallel jobs
-lint:code:
+lint:
   stage: validate
-  <<: *node_template
-  needs: ["install:dependencies"]
+  image: <nix image>:<version>@sha256:<digest>
+  timeout: 30 minutes
+  interruptible: true
   script:
-    - npm run lint
-  rules:
-    - if: $CI_MERGE_REQUEST_ID
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - >-
+      nix --extra-experimental-features 'nix-command flakes' develop -c
+      pre-commit run --all-files --show-diff-on-failure
 
-lint:styles:
+secrets:
   stage: validate
-  <<: *node_template
-  needs: ["install:dependencies"]
+  image: <nix image>:<version>@sha256:<digest>
+  timeout: 15 minutes
+  interruptible: true
   script:
-    - npm run lint:styles
-  parallel:
-    matrix:
-      - LINTER: [stylelint, prettier]
+    - |
+      if [ "$(git rev-parse --is-shallow-repository)" != "false" ]; then
+        echo "The clone is shallow. Set GIT_DEPTH to 0." >&2
+        exit 1
+      fi
+    - >-
+      nix --extra-experimental-features 'nix-command flakes' develop -c
+      gitleaks git --redact --no-banner
 
-# Security scanning
-secret:detection:
-  stage: security
-  image: 
-    name: trufflesecurity/trufflehog:latest
-    entrypoint: [""]
-  script:
-    - trufflehog filesystem . --json --fail
-  allow_failure: false
-  rules:
-    - if: $CI_MERGE_REQUEST_ID
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-
-dependency:scanning:
-  stage: security
-  image: 
-    name: aquasec/trivy:latest
-    entrypoint: [""]
-  script:
-    - trivy fs --security-checks vuln,config --exit-code 1 --severity HIGH,CRITICAL .
-  artifacts:
-    reports:
-      dependency_scanning: gl-dependency-scanning-report.json
-  dependencies:
-    - install:dependencies
-
-sast:
-  stage: security
-  include:
-    - template: Security/SAST.gitlab-ci.yml
-
-# Test stage with coverage
-test:unit:
+test:
   stage: test
-  <<: *node_template
-  needs: ["install:dependencies"]
-  coverage: '/Lines\s+:\s+(\d+\.\d+)%/'
+  image: <language image>:<version>@sha256:<digest>
+  timeout: 30 minutes
+  interruptible: true
   script:
-    - npm run test:ci
+    - <frozen install command>
+    - <test command, which is also the coverage gate>
   artifacts:
     when: always
+    expire_in: 30 days
     reports:
-      junit:
-        - junit.xml
-      coverage_report:
-        coverage_format: cobertura
-        path: coverage/cobertura-coverage.xml
-    paths:
-      - coverage/
-    expire_in: 1 week
+      junit: <path to the JUnit report>
 
-test:integration:
-  stage: test
-  image: docker:24-dind
-  services:
-    - docker:24-dind
-  variables:
-    DOCKER_HOST: tcp://docker:2376
-  script:
-    - docker compose -f docker-compose.test.yml up --abort-on-container-exit
-  needs: ["build:docker"]
-
-# Build stage
-build:application:
-  stage: build
-  <<: *node_template
-  needs: ["test:unit"]
-  script:
-    - npm run build
-  artifacts:
-    paths:
-      - dist/
-    expire_in: 1 week
-
-build:docker:
-  stage: build
-  image: docker:24-dind
-  services:
-    - docker:24-dind
-  needs: ["build:application"]
-  before_script:
-    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
-  script:
-    - |
-      docker buildx create --use
-      docker buildx build \
-        --cache-from $CI_REGISTRY_IMAGE:cache \
-        --cache-to $CI_REGISTRY_IMAGE:cache \
-        --tag $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA \
-        --tag $CI_REGISTRY_IMAGE:latest \
-        --push .
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-
-# Deployment stages
-.deploy_template: &deploy_template
-  image: alpine:latest
-  before_script:
-    - apk add --no-cache curl openssh-client
-    - eval $(ssh-agent -s)
-    - echo "$SSH_PRIVATE_KEY" | ssh-add -
-    - mkdir -p ~/.ssh
-    - ssh-keyscan -H $DEPLOY_HOST >> ~/.ssh/known_hosts
-
-deploy:staging:
-  <<: *deploy_template
-  stage: deploy
-  environment:
-    name: staging
-    url: https://staging.example.com
-    on_stop: stop:staging
-  script:
-    - |
-      ssh $DEPLOY_USER@$DEPLOY_HOST << EOF
-        docker pull $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA
-        docker stop app-staging || true
-        docker run -d --name app-staging \
-          -p 3000:3000 \
-          --env-file /etc/app/staging.env \
-          $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA
-      EOF
-  only:
-    - develop
-  when: manual
-
-deploy:production:
-  <<: *deploy_template
-  stage: deploy
-  environment:
-    name: production
-    url: https://app.example.com
-  script:
-    - |
-      ssh $DEPLOY_USER@$DEPLOY_HOST << EOF
-        docker pull $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA
-        docker stop app-blue || true
-        docker rename app-green app-blue || true
-        docker run -d --name app-green \
-          -p 3001:3000 \
-          --env-file /etc/app/production.env \
-          $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA
-        # Health check
-        sleep 10
-        curl -f http://localhost:3001/health || exit 1
-        # Switch traffic
-        docker stop app-blue
-        docker run -d --name app-production \
-          -p 3000:3000 \
-          --env-file /etc/app/production.env \
-          $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA
-      EOF
-  only:
-    - main
-  when: manual
-  needs: ["deploy:staging"]
-
-# Include external templates
-include:
-  - local: '.gitlab/ci/security.yml'
-  - local: '.gitlab/ci/quality.yml'
-  - template: Code-Quality.gitlab-ci.yml
-```
-
-### Local Testing Commands
-
-```bash
-# Validate CI configuration
-gitlab-runner exec shell validate
-
-# List available jobs
-gitlab-runner exec docker --list
-
-# Run specific job locally
-gitlab-runner exec docker test:unit
-
-# Run with environment variables
-gitlab-runner exec docker test:unit \
-  --env "CI_COMMIT_SHA=abc123" \
-  --env "CI_COMMIT_BRANCH=main"
-
-# Run with custom Docker image
-gitlab-runner exec docker test:unit \
-  --docker-image node:20-alpine
-
-# Run with artifacts from previous job
-gitlab-runner exec docker build:application \
-  --docker-volumes /tmp/artifacts:/artifacts
-
-# Debug mode
-gitlab-runner --debug exec docker test:unit
-
-# Run entire pipeline locally (sequentially)
-for job in $(gitlab-runner exec docker --list | grep -v "STAGE"); do
-  gitlab-runner exec docker $job || break
-done
-```
-
-### Advanced Configuration
-
-Create `.gitlab/ci/security.yml`:
-```yaml
-# Security-specific jobs
-container:scanning:
+trivy:
   stage: security
-  image: 
-    name: aquasec/trivy:latest
+  image:
+    name: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
     entrypoint: [""]
-  services:
-    - docker:24-dind
-  variables:
-    DOCKER_HOST: tcp://docker:2375
-    DOCKER_DRIVER: overlay2
-    DOCKER_TLS_CERTDIR: ""
+  timeout: 15 minutes
+  interruptible: true
   script:
-    - trivy image --exit-code 1 --severity HIGH,CRITICAL $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA
-  artifacts:
-    reports:
-      container_scanning: gl-container-scanning-report.json
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-
-license:scanning:
-  stage: security
-  image: 
-    name: licensefinder/license_finder:latest
-    entrypoint: [""]
-  script:
-    - license_finder
-  artifacts:
-    reports:
-      license_scanning: gl-license-scanning-report.json
-  allow_failure: true
+    - >-
+      trivy fs --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1
+      --ignorefile .trivyignore.yaml .
 ```
 
-### Performance Optimization
+- `GIT_DEPTH: "0"` fetches the complete history; new projects default to a depth of 20.
+  The `secrets` job checks the result
+  and fails on a shallow clone, because a history scan of a shallow clone passes without
+  having seen the history.
+- The `test` job has no `coverage:` regular expression as its gate. The test command
+  fails below the thresholds of `code-coverage-policy.md`. A `coverage:` expression may be
+  added for display; it must start and end with `/`.
+- Commit message lint for a merge request uses the same commitlint configuration as the
+  hooks: lint the range from `$CI_MERGE_REQUEST_DIFF_BASE_SHA` to `$CI_COMMIT_SHA`, fail
+  when the range is empty, and lint `$CI_MERGE_REQUEST_TITLE` from stdin, not with
+  `--edit`. No skill generates this job yet. The variable names are from the GitLab
+  predefined variables reference; the job was not run.
 
-1. **DAG (Directed Acyclic Graph)**:
-   ```yaml
-   test:unit:
-     needs: []  # Start immediately
-     
-   test:integration:
-     needs: ["build:docker"]  # Only after Docker build
-     
-   deploy:staging:
-     needs: ["test:unit", "test:integration", "security:scan"]
-   ```
+### Vulnerability Scanning
 
-2. **Parallel Matrix Jobs**:
-   ```yaml
-   test:browsers:
-     parallel:
-       matrix:
-         - BROWSER: [chrome, firefox, safari]
-           OS: [ubuntu, macos]
-     script:
-       - npm run test:e2e -- --browser=$BROWSER
-   ```
+The Trivy policy is the one of `ci-policy-github-actions.md` and
+`linter-policy-terraform.md`:
 
-3. **Dynamic Child Pipelines**:
-   ```yaml
-   generate:tests:
-     stage: prepare
-     script:
-       - |
-         cat > child-pipeline.yml << EOF
-         test:dynamic:
-           script: echo "Dynamic test"
-         EOF
-     artifacts:
-       paths:
-         - child-pipeline.yml
-         
-   trigger:tests:
-     stage: test
-     needs: ["generate:tests"]
-     trigger:
-       include:
-         - artifact: child-pipeline.yml
-           job: generate:tests
-       strategy: depend
-   ```
+- HIGH and CRITICAL findings fail the job (`--exit-code 1`); without that flag Trivy
+  exits 0 on findings.
+- `--scanners vuln,misconfig`. gitleaks is the only secrets scanner.
+- Ignores are entries in `.trivyignore.yaml` with a `statement` and, when they wait for a
+  fix, `expired_at`. The file must exist; Trivy stops with an error when the named ignore
+  file is missing.
+- The image is pinned by version and digest. The `entrypoint: [""]` override is needed
+  because the image's entrypoint is the `trivy` binary.
 
-### GitLab-Specific Features
+Do not add a second secrets scanner or a second dependency scanner next to these.
 
-1. **Review Apps**:
-   ```yaml
-   review:app:
-     stage: deploy
-     environment:
-       name: review/$CI_COMMIT_REF_SLUG
-       url: https://$CI_COMMIT_REF_SLUG.review.example.com
-       on_stop: stop:review
-       auto_stop_in: 1 week
-     script:
-       - deploy_review_app.sh
-     only:
-       - merge_requests
-   ```
+### Local Execution
 
-2. **Multi-Project Pipelines**:
-   ```yaml
-   trigger:downstream:
-     stage: deploy
-     trigger:
-       project: group/downstream-project
-       branch: main
-       strategy: depend
-     variables:
-       UPSTREAM_SHA: $CI_COMMIT_SHA
-   ```
+The current GitLab Runner command reference lists no `gitlab-runner exec` command. Do
+not document local job execution with it. Run the gate locally with the same commands the
+jobs run (`nix develop -c pre-commit run --all-files`, the test command), and validate
+the YAML with the CI Lint tool of the project.
 
-3. **Scheduled Pipelines**:
-   ```yaml
-   nightly:security:scan:
-     script:
-       - npm audit
-       - trivy fs .
-     only:
-       - schedules
-     variables:
-       SCAN_TYPE: "comprehensive"
-   ```
+### Do Not
 
-### Troubleshooting
-
-```bash
-# Debug job locally
-gitlab-runner --debug exec docker job_name
-
-# Check runner configuration
-gitlab-runner verify
-
-# Clear runner cache
-gitlab-runner cache-clear
-
-# Run with specific runner config
-gitlab-runner exec docker job_name \
-  --config /path/to/config.toml
-
-# Interactive shell for debugging
-gitlab-runner exec shell job_name \
-  --docker-volumes $PWD:/builds/project
-
-# Test with GitLab CI Lint
-curl --header "Content-Type: application/json" \
-     --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
-     --data '{"content": "'"$(cat .gitlab-ci.yml | jq -sR .)"'"}' \
-     "https://gitlab.com/api/v4/ci/lint"
-```
-
-### Security Best Practices
-
-1. **Protected Variables**:
-   ```yaml
-   deploy:production:
-     script:
-       - echo $PROD_API_KEY  # Only available in protected branches
-     only:
-       - main
-     variables:
-       GIT_STRATEGY: none  # Don't clone for deployment
-   ```
-
-2. **OIDC Token**:
-   ```yaml
-   aws:deploy:
-     id_tokens:
-       AWS_TOKEN:
-         aud: https://gitlab.com
-     script:
-       - aws sts assume-role-with-web-identity \
-           --role-arn $AWS_ROLE_ARN \
-           --role-session-name gitlab-ci \
-           --web-identity-token $AWS_TOKEN
-   ```
-
-3. **Artifact Security**:
-   ```yaml
-   secure:artifacts:
-     script:
-       - generate_reports.sh
-     artifacts:
-       paths:
-         - reports/
-       expire_in: 1 day
-       reports:
-         dotenv: build.env  # Masked in logs
-   ```
-
-### Required Files
-
-Create `.gitlab/ci/templates.yml`:
-```yaml
-# Reusable job templates
-.cache:node:
-  cache:
-    key:
-      files:
-        - package-lock.json
-    paths:
-      - node_modules/
-      - .npm/
-    policy: pull
-
-.only:changes:
-  rules:
-    - changes:
-        - "**/*.{js,jsx,ts,tsx}"
-        - package*.json
-        - .gitlab-ci.yml
-```
+- Do NOT use an image without a version and digest, and never `latest`.
+- Do NOT set `allow_failure: true` on a job that gates a merge.
+- Do NOT print a secret variable in a script.
+- Do NOT mount the Docker socket of the host into a job or run a privileged runner for
+  jobs of untrusted merge requests.
+- Do NOT cache a directory whose content decides a gate.

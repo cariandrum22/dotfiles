@@ -1,0 +1,8 @@
+# TLC model executions run by `./scripts/tlaplus-check.sh model`.
+#
+# One execution per line: <spec.tla> <model.cfg>
+# Paths are relative to the repository root and must not contain spaces.
+# Each <model.cfg> needs a filled-in <model.cfg>.assumptions.md next to it.
+#
+# Example:
+#   specs/Specification.tla specs/Specification.cfg

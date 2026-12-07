@@ -1,0 +1,83 @@
+# Decision records
+
+Each file records one decision made by one authority function:
+`DEC-YYYY-MM-DD-<slug>.md`, dated with the day of the decision.
+
+## Authority functions
+
+<!--
+TODO(user): list each decision function this project recognizes, one per
+line, as "- <function>: <holder>[, <holder>]", naming the people who hold
+it. Holder names must not contain commas. The check accepts only the
+functions listed here, and only a "Decided by" that is written exactly as
+one of the function's holders (same spelling and capitals). A typical set
+separates:
+  adopting or amending the project's governing rules;
+  qualifying a verification toolchain configuration for a stated scope;
+  accepting a Claim on its evidence, including criticality determinations
+    and approval of protected acceptance inputs;
+  authorizing an identified release or deployment;
+  accepting an identified risk as an exception for one release.
+One person may hold several functions; each decision still names one.
+Describe what each function decides under "What each function decides".
+
+The line "#@claim-status-function <function>" names the function whose
+decisions change a Claim status. The claim check requires every status
+change in docs/claims/ to cite a decision record of that function, and
+reports OPEN while the line is missing or TODO(user).
+-->
+
+- TODO(user): TODO(user)
+
+#@claim-status-function TODO(user)
+
+## What each function decides
+
+TODO(user): one short paragraph per function.
+
+## What the holder list shows
+
+The check compares names only. It shows that a record's decider is named
+here as a holder of the record's function. It cannot show that the person
+really holds that authority, or that the person named wrote or agreed to
+the record: someone else can type any name. That needs signed commits or
+required review of `docs/decisions/` by the holders (see
+`/setup-github-guardrails`). A change to this list is itself a decision of
+the function that adopts the project's governing rules.
+
+## What a record states
+
+- the function exercised, the subject, the outcome, who decided, and when
+- the evidence considered and who or what produced it, including AI systems
+- who reviewed it, whether someone other than the decider assessed it, and
+  the limits of that independence
+- dissent, and for an exception: the release, affected Claims, impact,
+  compensating measures, accountable owner, expiry, reassessment conditions
+  and the disposition at expiry
+- what would reopen it, and which decisions under other functions it does
+  not make
+
+Each record exercises one function, and settles nothing under another:
+accepting a Claim does not authorize a release, and granting an exception
+accepts no Claim and supplies no missing evidence. A record that names one
+person as producer, reviewer and decider says so; it is not an independent
+approval.
+
+## Decision records and ADRs
+
+An ADR (`docs/adr/`) records why a design was chosen. It approves nothing.
+A decision record records the exercise of an authority: accepting a Claim,
+approving acceptance inputs, granting an exception, qualifying a toolchain,
+authorizing a release. An ADR may be evidence for a decision; a decision may
+cite an ADR.
+
+## What agents do and do not do
+
+An agent may draft a record from the template, list the evidence and its
+producers, and check that a record is complete and its references resolve.
+It never writes the decision text, the function exercised, the decider, or
+the date, never fills in the functions, their holders, or the claim-status
+function above, and never presents a draft as a decision.
+
+Check the records with `python3 scripts/decision-record-check.py` (Python
+3.15 or newer).

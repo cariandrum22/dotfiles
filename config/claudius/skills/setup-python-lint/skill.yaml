@@ -1,12 +1,13 @@
 version: 1
 name: setup-python-lint
 description: >-
-  Set up Ruff (linter + formatter) and mypy (type checker) with strict rules
-  encouraging functional style. Use when adding code quality checks to a Python
-  project.
+  Set up check-only Ruff lint, Ruff format, and strict mypy gates that run in
+  the project's own environment (uv, Poetry, or an activated environment),
+  with a rule set that encourages functional style. Use when adding lint,
+  format, and type gates to a Python project.
 targets:
   claude-code:
     invocation: manual
-    argument-hint: '[package name and Python target version, e.g. "myapp 3.12"]'
+    argument-hint: '[lowest supported Python version, e.g. "3.12"]'
   codex:
     allow-implicit-invocation: false

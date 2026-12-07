@@ -1,0 +1,2 @@
+go-format-check = mkHook "go-format-check" "./scripts/go-format-check.sh";
+golangci-lint-run = mkHook "golangci-lint-run" "golangci-lint run";

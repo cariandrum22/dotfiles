@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+manifest="${LEAN_PROOF_MANIFEST:-verification/lean-theorems.txt}"
+allowlist="${LEAN_PROOF_AXIOM_ALLOWLIST:-verification/lean-axiom-allowlist.txt}"
+audit_script="${LEAN_PROOF_AUDIT_SCRIPT:-scripts/lean-axiom-audit.lean}"
+build_timeout="${LEAN_PROOF_BUILD_TIMEOUT:-1800}"
+audit_timeout="${LEAN_PROOF_AUDIT_TIMEOUT:-300}"
+
+die() {
+  echo "lean-proof-gate: FAIL: $*" >&2
+  exit 1
+}
+
+timeout_cmd=""
+if command -v timeout >/dev/null 2>&1; then
+  timeout_cmd="timeout"
+elif command -v gtimeout >/dev/null 2>&1; then
+  timeout_cmd="gtimeout"
+fi
+
+command -v lake >/dev/null 2>&1 || die "lake not found on PATH"
+[ -n "$timeout_cmd" ] || die "no timeout command (timeout or gtimeout) found on PATH"
+[ -f "$manifest" ] || die "theorem manifest $manifest not found"
+[ -f "$allowlist" ] || die "axiom allow-list $allowlist not found"
+[ -f "$audit_script" ] || die "axiom audit script $audit_script not found"
+
+# Prints the entries of a list file without comments and blank lines.
+entries() {
+  sed -e 's/#.*$//' "$1" | awk 'NF > 0'
+}
+
+if entries "$manifest" | awk 'NF != 2 { bad = 1 } END { exit !bad }'; then
+  die "$manifest: every entry must be '<module> <theorem name>'"
+fi
+
+expected="$(entries "$manifest" | wc -l | tr -d '[:space:]')"
+[ "$expected" -gt 0 ] || die "$manifest lists no theorems"
+
+modules=()
+while IFS= read -r module; do
+  modules+=("+$module")
+done < <(entries "$manifest" | awk '{ print $1 }' | sort -u)
+
+# Runs a command under a time limit and fails the gate on any non-zero exit.
+run_step() {
+  local label="$1" limit="$2" status=0
+  shift 2
+  "$timeout_cmd" "$limit" "$@" || status=$?
+  if [ "$status" -eq 124 ]; then
+    die "$label timed out after ${limit}s"
+  elif [ "$status" -ne 0 ]; then
+    die "$label exited with status $status"
+  fi
+}
+
+# --wfail turns every logged warning into a build failure, including
+# "declaration uses sorry" and warnings replayed from cached builds.
+run_step "lake build --wfail" "$build_timeout" lake build --wfail
+run_step "lake build --wfail of the listed modules" "$build_timeout" \
+  lake build --wfail "${modules[@]}"
+
+work_dir="$(mktemp -d)"
+trap 'rm -rf "$work_dir"' EXIT
+audit_log="$work_dir/audit.log"
+
+audit_status=0
+"$timeout_cmd" "$audit_timeout" \
+  lake env lean --run "$audit_script" "$manifest" "$allowlist" >"$audit_log" ||
+  audit_status=$?
+cat "$audit_log"
+
+if [ "$audit_status" -eq 124 ]; then
+  die "axiom audit timed out after ${audit_timeout}s"
+elif [ "$audit_status" -ne 0 ]; then
+  die "axiom audit exited with status $audit_status"
+fi
+
+# A zero exit alone is not a pass: the audit must report every listed theorem.
+passed="$(grep -c '^lean-axiom-audit: pass: ' "$audit_log" || true)"
+last_line="$(tail -n 1 "$audit_log")"
+if [ "$last_line" != "lean-axiom-audit: OK $expected" ]; then
+  die "axiom audit did not report 'OK $expected' as its final line"
+fi
+if [ "$passed" != "$expected" ]; then
+  die "axiom audit reported $passed passing theorem(s), expected $expected"
+fi
+
+echo "lean-proof-gate: passed for $expected theorem(s)."

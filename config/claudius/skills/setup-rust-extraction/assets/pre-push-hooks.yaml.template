@@ -1,0 +1,9 @@
+- repo: local
+  hooks:
+    - id: extraction-check
+      name: extracted model check
+      entry: ./scripts/extraction-check.sh
+      language: system
+      pass_filenames: false
+      always_run: true
+      stages: [pre-push]

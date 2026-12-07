@@ -1,0 +1,68 @@
+# DEC-YYYY-MM-DD-<slug>: <title>
+
+<!--
+Guidance comments like this one are ignored by the check. Write each field as
+"- Name: value"; continue a long value on lines indented by two spaces.
+TODO(user) marks what only the person deciding supplies: the function, the
+decision, the decider, the date. Nobody fills these from inference. Write
+"none" or "n/a: <reason>" rather than deleting a field.
+-->
+
+- Authority function: TODO(user) <!-- exactly one name listed in docs/decisions/README.md -->
+- Subject: TODO <!-- what is decided on: Claim ids, release identity, configuration, document version and digest -->
+- Decided by: TODO(user) <!-- exactly as a holder of the function is written in docs/decisions/README.md -->
+- Date: TODO(user) <!-- YYYY-MM-DD; matches the file name -->
+- Governing requirement: TODO(user) <!-- the project's clause references -->
+- Related records: TODO <!-- CLM, INV, ADR, issue, PR; or none -->
+
+## Decision
+
+TODO(user): the decision in the decider's own words, with its scope and
+conditions. Quote the decider when the decision was given verbally.
+
+## Evidence considered
+
+<!-- Producer kind is one or more of: person, AI system, tool. Work a person
+directs a tool or an AI system to produce counts as produced by that person
+for independence; name both. -->
+
+| Evidence | Location | Produced by | Producer kind |
+| --- | --- | --- | --- |
+| TODO | TODO | TODO | TODO |
+
+## Review and independence
+
+- Reviewed by: TODO <!-- people, tools, AI systems; an AI review is evidence, not a human review -->
+- Assessed by a person other than the decider: TODO(user) <!-- name, or no -->
+- Roles held by the decider: TODO(user) <!-- e.g. produced, directed, reviewed, decided -->
+- Limits of independence: TODO(user)
+
+## Dissent
+
+- Dissent and objections: TODO <!-- recorded disagreement, unresolved concerns, or none -->
+
+## Exception
+
+<!-- Only when the function exercised grants an exception to an unmet
+requirement for one identified release. Otherwise "Exception granted: no"
+and the remaining fields may be removed. An exception does not make
+evidence exist and changes no Claim status. -->
+
+- Exception granted: TODO(user) <!-- yes | no -->
+- Affected release: TODO
+- Unmet requirement: TODO
+- Affected claims: TODO
+- Impact: TODO
+- Compensating measures: TODO
+- Accountable owner: TODO(user)
+- Expiry: TODO(user) <!-- YYYY-MM-DD -->
+- Reassessment conditions: TODO
+- Disposition at expiry: TODO(user) <!-- what happens to a deployment still running at expiry -->
+
+## Reopen when
+
+- Reopen when: TODO <!-- new information, changes, or dates that reopen this decision -->
+
+## Not decided here
+
+- Not decided here: TODO <!-- decisions under other functions that this one does not make or imply -->

@@ -1,0 +1,12 @@
+version: 1
+name: qualify-toolchain
+description: >-
+  Draft trial records for a verification route (a chain of tools from source
+  to checked result), report per gate which evidence is recorded, missing, or
+  stale, and draft a measured comparison of two routes for an ADR. Use before
+  relying on a translator, prover, model checker, or proof checker for a
+  claim. Produces evidence and open items only; never records a qualification
+  verdict.
+targets:
+  claude-code:
+    argument-hint: '[new-trial <route> | check [<route>] | compare <route-a> <route-b>]'

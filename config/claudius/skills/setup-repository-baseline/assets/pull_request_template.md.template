@@ -18,6 +18,7 @@ Describe the intent of this change in a few sentences.
 
 ## Checklist
 
+- [ ] The title summarizes the change and follows the repository's title format
 - [ ] Tests or validation steps were updated or run as needed
 - [ ] Documentation was updated when contributor or user behavior changed
 - [ ] `CHANGELOG.md` was updated when the change is release-note-worthy

@@ -1,391 +1,171 @@
 ## Linter and Formatter Configuration Policy - Tamarin
 
+> This document extends `linter-policy-common.md`. To apply it to a repository, run the
+> `/setup-tamarin-lint` skill; this file states what is required and why.
+
+Tamarin has no separate linter or formatter. The quality gates for a `.spthy` theory are
+Tamarin's own well-formedness checks and its lemma results.
+
 ### Required Tools
 
-1. **Tamarin Prover** (REQUIRED - Main Tool)
-   - Security protocol verification tool
-   - Install: https://tamarin-prover.github.io/manual/book/002_installation.html
-   - Run: `tamarin-prover interactive Protocol.spthy`
-   - Verify: `tamarin-prover --version`
+1. **Tamarin Prover** (REQUIRED)
+   - Symbolic verification tool for security protocols
+   - Verify the installation: `tamarin-prover --version` and `tamarin-prover test`
+   - Syntax only: `tamarin-prover --parse-only Protocol.spthy`
+   - Well-formedness: `tamarin-prover --quit-on-warning Protocol.spthy`
+   - Lemmas: `tamarin-prover --quit-on-warning --prove Protocol.spthy`
 
-2. **GraphViz** (REQUIRED - Visualization)
-   - For protocol graph visualization
-   - Install: `apt-get install graphviz` or `brew install graphviz`
+2. **Maude** (REQUIRED - Backend)
+   - Term rewriting engine that Tamarin calls; it must be on `PATH`
 
-3. **Maude** (REQUIRED - Backend)
-   - Term rewriting system used by Tamarin
-   - Required for equational theories
-   - Install as per Tamarin documentation
+3. **GNU `timeout`** (REQUIRED by the gates)
+   - Tamarin has no overall time limit of its own, and proof search may not terminate
 
-### Project Structure
+4. **GraphViz** (OPTIONAL)
+   - Needed only by interactive mode (`tamarin-prover interactive`), never by a gate
 
+### Version Pinning
+
+- Take Tamarin and Maude from the dev shell or another pinned source, and use the same
+  versions in CI. `tamarin-prover test` checks the installed pair.
+- Upgrade as a deliberate change and re-run every gate afterwards. The gates read the
+  `summary of summaries` block, whose wording is version-specific.
+- Run Tamarin in a UTF-8 locale. In a non-UTF-8 locale, such as the default of a minimal
+  container, it aborts while printing with
+  `commitBuffer: invalid argument (cannot encode character ...)`.
+
+### Required Gates
+
+| Gate | Command | Where |
+| --- | --- | --- |
+| Well-formedness of every theory | `./scripts/tamarin-check.sh wellformed` | pre-commit hook, CI |
+| Executability lemmas, then all lemmas | `./scripts/tamarin-check.sh prove` | CI or manual; never a hook |
+
+`./scripts/tamarin-check.sh parse` (syntax only) may replace `wellformed` in the hook when
+loading a theory is too slow for a commit, by the user's decision; `wellformed` then stays
+in CI.
+
+The gates fail closed:
+
+1. **Warnings are failures.** Every run uses `--quit-on-warning`. Well-formedness warnings
+   (unbound variables, facts used with different arities, failed message derivation
+   checks) usually mean that the model is not the one the author intended. Do NOT drop the
+   flag or set `--derivcheck-timeout=0`.
+2. **Only `verified` passes.** `falsified - found trace`, `falsified - no trace found` and
+   `analysis incomplete` all fail, for `all-traces` and `exists-trace` lemmas alike.
+3. **Executability comes first.** An `all-traces` lemma holds vacuously when the protocol
+   cannot run. Each theory names at least one `exists-trace` lemma that shows a complete
+   run, in `tamarin-executability-lemmas.txt`. The gate proves those first and does not
+   rely on any other result of a theory until they are verified. A theory without one
+   needs an explicit recorded decision (`<theory path> -`).
+4. **Every declared lemma must have a result.** A lemma that is present in the source but
+   missing from the summary, for example because a preprocessor flag removed it, fails.
+5. **Nothing to check is a failure.** No `.spthy` file, a missing tool, a missing result
+   summary and a timeout all fail. A timeout is an unknown result; do NOT raise
+   `TAMARIN_PROVE_TIMEOUT` silently to get a run green.
+6. **Proving is not a hook.** It can take minutes or hours.
+
+### What a Pass Does and Does Not Show
+
+- A verified lemma is a result about the symbolic model: perfect cryptography as described
+  by the declared functions and equations, the adversary given by the rules, and only the
+  traces that the restrictions allow.
+- It is not a result about an implementation. It does not cover cryptographic
+  implementations, parsing, entropy, key storage, timing or other side channels, or
+  whether the code follows the modelled message flow.
+- It does not show that the lemma states the intended security property. A lemma can be
+  verified because it is weaker than intended, because a restriction removed the attack
+  traces, or because a compromise rule is missing from the model. That is decided by
+  review.
+- A lemma about an action fact that no rule produces is verified vacuously. Tamarin 1.12.0
+  reports no warning for it, even with `--quit-on-warning`: a secrecy lemma written with a
+  misspelled action name is `verified` although the model leaks the secret. The
+  executability lemmas do not catch this. The gate script therefore fails when a lemma or
+  restriction mentions an action that no rule produces. It compares names only: an action
+  that a rule produces with other arguments, or only on an unreachable path, still needs
+  review.
+- Trace lemmas say nothing about observational equivalence. Privacy properties need
+  `--diff` mode, which these gates do not run.
+- A result holds for the Tamarin version, flags, preprocessor defines and oracle that
+  produced it. Report results as "verified in the symbolic model", never as "the protocol
+  is secure".
+
+### Changes That Are Not Fixes
+
+When a lemma is falsified, incomplete or times out, report the lemma and its status. Do NOT
+make the gate pass by:
+
+- deleting or weakening the lemma, or changing it to `exists-trace`
+- adding or strengthening a `restriction`
+- marking a lemma `reuse` or `sources`, or adding `--auto-sources`
+- removing an adversary capability or a compromise rule
+- annotating a rule `no_derivcheck`
+- excluding the theory, guarding the lemma with a preprocessor flag, removing an
+  executability entry, or weakening the gate script
+
+Each of these changes the model or the claim. They are decisions for the protocol's
+author.
+
+### Items That Need Review
+
+These constructs shape what every other lemma means. Each one carries a comment that
+states why it is justified, and reviewers look at every change to them:
+
+- every `restriction`: it removes traces from consideration
+- lemmas annotated `sources` or `reuse`: later lemmas are proved assuming them
+- lemmas annotated `use_induction`, and proof-guidance settings (`heuristic`, oracles):
+  they do not change what is proved, but an oracle file is part of the reproducible input
+  and is committed next to the theory
+- rules annotated `no_derivcheck`
+- preprocessor flags (`#ifdef`, `-D`) that add or remove rules or lemmas
+- the equational theory (`functions`, `equations`): it defines what the adversary can
+  compute
+
+### Theory Conventions
+
+1. One theory per file; state the protocol, the threat model and the meaning of each
+   action fact in a header comment.
+2. Model compromise explicitly, with a rule and an action fact for every key or state
+   reveal that the threat model allows, and refer to those action facts in the lemmas.
+3. Name lemmas after the property they state, and keep executability lemmas recognisable
+   (for example `executable_...`).
+4. Generate nonces and keys with `Fr(~x)`. Public constants are `$A` or quoted strings.
+5. Prefer `let` bindings and pattern matching on message structure over long nested terms.
+
+Minimal theory that passes both gates, with `can_run` registered as its executability
+lemma:
+
+```tamarin
+theory Minimal
+begin
+
+builtins: hashing
+
+rule Gen:
+    [ Fr(~k) ] --[ Secret(~k), Done(~k) ]-> [ Out(h(~k)) ]
+
+lemma can_run:
+    exists-trace "Ex k #i. Done(k)@i"
+
+lemma secret:
+    "All k #i. Secret(k)@i ==> not (Ex #j. K(k)@j)"
+
+end
 ```
-tamarin-protocol/
-├── protocols/
-│   ├── MainProtocol.spthy      # Main protocol specification
-│   ├── SubProtocols.spthy      # Modular sub-protocols
-│   └── Variants/               # Protocol variants
-│       ├── ProtocolV1.spthy
-│       └── ProtocolV2.spthy
-├── oracles/                    # Oracle files for proof guidance
-│   └── protocol.oracle
-├── theories/                   # Custom equational theories
-│   └── CustomCrypto.spthy
-├── models/                     # Threat models
-│   └── DYModel.spthy
-├── tests/                      # Test cases
-│   ├── BasicTests.spthy
-│   └── AttackScenarios.spthy
-├── Makefile                    # Automation
-└── README.md                   # Documentation
-```
 
-### Tamarin Style Guidelines
+### CI/CD Integration
 
-1. **Theory Header**:
-   ```tamarin
-   /*******************************************************************************
-    * Protocol: [Protocol Name]
-    * Purpose: [Brief description of the protocol]
-    * Author: [Your Name]
-    * Date: [Date]
-    * Version: [Version]
-    *
-    * Status: [Draft/Review/Verified]
-    ******************************************************************************/
-   
-   theory ProtocolName
-   begin
-   
-   /* Import built-in theories */
-   builtins: diffie-hellman, signing, symmetric-encryption, hashing
-   
-   /* Import custom theories if needed */
-   functions: mac/2, verify_mac/3
-   ```
+- CI runs `./scripts/tamarin-check.sh wellformed` and `./scripts/tamarin-check.sh prove`
+  as separate steps, with the same Tamarin and Maude versions as the dev shell.
+- The prove step's own timeout MUST be longer than `TAMARIN_PROVE_TIMEOUT`, so that the
+  script, not the runner, reports the timeout.
+- Observational-equivalence theories are excluded from these gates with
+  `TAMARIN_CHECK_EXCLUDE` and need their own check; record that they are not covered.
+- Without CI, the lemma run happens only when someone invokes it. Do NOT move it into a
+  commit hook to compensate.
 
-2. **Naming Conventions**:
-   ```tamarin
-   /* Rules: Snake_Case with descriptive names */
-   rule Client_Init:
-       [ Fr(~id) ]
-     --[ ClientStarted($A, ~id) ]->
-       [ ClientState($A, ~id, 'init') ]
-   
-   /* Facts: CamelCase, prefixed by purpose */
-   /* Persistent facts: ! prefix */
-   !LongTermKey($A, ~ltk)
-   
-   /* Linear facts: No prefix */
-   ClientState($A, ~id, 'waiting')
-   
-   /* Variables:
-      - ~var: Fresh values
-      - $var: Public values
-      - var: General variables
-   */
-   ```
+### Editor Integration
 
-3. **Function Declarations**:
-   ```tamarin
-   /* Constructors and destructors must be paired */
-   functions: 
-       /* Encryption */
-       aenc/2,        // Asymmetric encryption
-       adec/2,        // Asymmetric decryption
-       
-       /* Digital signatures */
-       sign/2,        // Signing
-       verify/3,      // Verification: verify(msg, sig, pk) = true
-       
-       /* MAC functions */
-       mac/2,         // Message authentication code
-       
-       /* Custom functions with equations */
-       h/1            // Hash function (one-way)
-       
-   equations:
-       /* Decryption */
-       adec(aenc(m, pk(k)), k) = m,
-       
-       /* Signature verification */
-       verify(m, sign(m, k), pk(k)) = true
-   ```
-
-4. **Rule Structure**:
-   ```tamarin
-   rule Rule_Name:
-       let
-           /* Variable bindings for clarity */
-           message = <'Type', $A, $B, ~nonce>
-           signature = sign(message, ltkA)
-           encrypted = aenc(<message, signature>, pkB)
-       in
-       [ /* Premises (consumed facts) */
-         ClientState($A, ~id, 'init'),
-         !LongTermKey($A, ltkA),
-         !PublicKey($B, pkB)
-       ]
-     --[ /* Action facts (for lemmas) */
-         Send($A, $B, encrypted),
-         Honest($A),
-         Honest($B),
-         SecretGenerated(~nonce)
-       ]->
-       [ /* Conclusions (produced facts) */
-         ClientState($A, ~id, 'waiting_response'),
-         Out(encrypted),
-         Secret($A, $B, ~nonce)
-       ]
-   ```
-
-### Security Properties
-
-1. **Authentication Lemmas**:
-   ```tamarin
-   /* Aliveness */
-   lemma aliveness:
-       "All a b t #i. 
-        Commit(a, b, t)@i ==> 
-        (Ex #j. Running(b, a, t)@j) | (Ex #j. Corrupt(b)@j)"
-   
-   /* Weak agreement */
-   lemma weak_agreement:
-       "All a b #i. 
-        Commit(a, b)@i ==> 
-        (Ex #j. Running(b, a)@j & j < i) | (Ex #j. Corrupt(b)@j)"
-   
-   /* Non-injective agreement */
-   lemma non_injective_agreement:
-       "All a b t #i. 
-        Commit(a, b, <'DATA', t>)@i ==> 
-        (Ex #j. Running(b, a, <'DATA', t>)@j & j < i) | 
-        (Ex #j. Corrupt(b)@j)"
-   
-   /* Injective agreement */
-   lemma injective_agreement:
-       "All a b t #i. 
-        Commit(a, b, <'DATA', t>)@i ==> 
-        (Ex #j. Running(b, a, <'DATA', t>)@j & j < i & 
-         not(Ex a2 b2 #i2. Commit(a2, b2, <'DATA', t>)@i2 & 
-         not(#i = #i2))) |
-        (Ex #j. Corrupt(b)@j)"
-   ```
-
-2. **Secrecy Lemmas**:
-   ```tamarin
-   /* Basic secrecy */
-   lemma secret_value:
-       "All x #i. 
-        Secret(x)@i ==> 
-        not(Ex #j. K(x)@j) | 
-        (Ex #j. Corrupt(x)@j & j < i)"
-   
-   /* Forward secrecy */
-   lemma forward_secrecy:
-       "All x #i #j. 
-        Secret(x)@i & K(x)@j ==> 
-        (Ex #k. Corrupt(x)@k & i < k & k < j)"
-   
-   /* Perfect forward secrecy */
-   lemma perfect_forward_secrecy:
-       "All sess key #i #j.
-        SessionKey(sess, key)@i & K(key)@j ==>
-        (Ex actor #k. 
-         SessionInvolves(sess, actor)@i & 
-         Corrupt(actor)@k & i < k)"
-   ```
-
-3. **Privacy Properties**:
-   ```tamarin
-   /* Observational equivalence */
-   lemma anonymity:
-       "All x y #i #j.
-        Choice(x, y)@i & K(x)@j ==> F"
-   ```
-
-### Best Practices
-
-1. **Modular Protocol Design**:
-   ```tamarin
-   /* Separate initialization from protocol logic */
-   rule Initialize_Keys:
-       [ Fr(~ltk) ]
-     --[ KeyGen($A, ~ltk) ]->
-       [ !LongTermKey($A, ~ltk),
-         !PublicKey($A, pk(~ltk)),
-         Out(pk(~ltk)) ]
-   
-   /* Modular sub-protocols */
-   restriction SubProtocol_Ordering:
-       "All x #i #j. 
-        SubProtocol_End(x)@i & SubProtocol_Start(x)@j ==> j < i"
-   ```
-
-2. **Attack Modeling**:
-   ```tamarin
-   /* Explicit corruption */
-   rule Corrupt_LongTermKey:
-       [ !LongTermKey($A, ~ltk) ]
-     --[ Corrupt($A) ]->
-       [ Out(~ltk) ]
-   
-   /* State reveal for forward secrecy */
-   rule Reveal_State:
-       [ ClientState($A, ~id, state) ]
-     --[ RevealState($A, ~id) ]->
-       [ Out(state) ]
-   ```
-
-3. **Restrictions for Well-formedness**:
-   ```tamarin
-   /* Ensure unique initialization */
-   restriction unique_init:
-       "All A #i #j. Init(A)@i & Init(A)@j ==> #i = #j"
-   
-   /* Temporal ordering */
-   restriction response_after_challenge:
-       "All A B x #i #j. 
-        Response(A, B, x)@i & Challenge(A, B, x)@j ==> j < i"
-   
-   /* Type safety */
-   restriction keys_distinct:
-       "All k #i #j. 
-        IsSigningKey(k)@i & IsEncryptionKey(k)@j ==> F"
-   ```
-
-### Proof Strategies
-
-1. **Automatic Proof**:
-   ```bash
-   # Basic automatic proof
-   tamarin-prover --prove Protocol.spthy
-   
-   # With heuristics
-   tamarin-prover --prove --heuristic=O --oraclename=oracle.py Protocol.spthy
-   ```
-
-2. **Interactive Proof**:
-   ```tamarin
-   /* Helper lemmas for complex proofs */
-   lemma helper_unique_nonce [reuse, use_induction]:
-       "All n #i #j. Fresh(n)@i & Fresh(n)@j ==> #i = #j"
-   
-   /* Proof annotations */
-   lemma complex_property [use_induction, heuristic=C]:
-       "..."
-   ```
-
-3. **Oracle Guidance**:
-   ```python
-   #!/usr/bin/env python
-   # oracle.py
-   
-   def oracle(lemma, proof_state):
-       goal = proof_state['goal']
-       
-       # Prioritize certain goals
-       if 'Fresh' in goal:
-           return 1  # High priority
-       elif 'K(' in goal:
-           return 0  # Low priority
-       
-       return None  # Default priority
-   ```
-
-### Common Patterns
-
-1. **Handshake Protocol**:
-   ```tamarin
-   /* Three-way handshake pattern */
-   rule Client_Hello:
-       [ Fr(~nc) ]
-     --[ ClientHello($C, $S, ~nc) ]->
-       [ Out(<'hello', $C, $S, ~nc>),
-         ClientWait($C, $S, ~nc) ]
-   
-   rule Server_Response:
-       [ In(<'hello', $C, $S, nc>),
-         Fr(~ns),
-         !LongTermKey($S, ~ltkS) ]
-     --[ ServerResponse($S, $C, nc, ~ns) ]->
-       [ Out(<'response', $S, $C, nc, ~ns, sign(<nc, ~ns>, ~ltkS)>),
-         ServerWait($S, $C, nc, ~ns) ]
-   
-   rule Client_Confirm:
-       [ ClientWait($C, $S, ~nc),
-         In(<'response', $S, $C, ~nc, ns, sig>),
-         !PublicKey($S, pkS) ]
-     --[ Eq(verify(<~nc, ns>, sig, pkS), true),
-         ClientConfirm($C, $S, ~nc, ns) ]->
-       [ ClientDone($C, $S, ~nc, ns) ]
-   ```
-
-2. **Key Exchange Pattern**:
-   ```tamarin
-   /* Diffie-Hellman key exchange */
-   rule DH_Init:
-       [ Fr(~x) ]
-     --[ DHInit($A, ~x) ]->
-       [ Out('g'^~x),
-         DHState($A, ~x) ]
-   
-   rule DH_Complete:
-       [ DHState($A, ~x),
-         In('g'^y) ]
-     --[ DHComplete($A, 'g'^(~x*y)) ]->
-       [ !SharedKey($A, 'g'^(~x*y)) ]
-   ```
-
-### Testing and Validation
-
-1. **Sanity Checks**:
-   ```tamarin
-   /* Ensure protocol can complete */
-   lemma sanity_completion:
-       exists-trace
-       "Ex A B #i. ProtocolComplete(A, B)@i"
-   
-   /* Check if attack is possible */
-   lemma sanity_attack_possible:
-       exists-trace
-       "Ex x #i. Secret(x)@i & Ex #j. K(x)@j"
-   ```
-
-2. **Makefile for Automation**:
-   ```makefile
-   TAMARIN = tamarin-prover
-   
-   all: verify
-   
-   verify:
-   	$(TAMARIN) --prove MainProtocol.spthy
-   
-   interactive:
-   	$(TAMARIN) interactive MainProtocol.spthy
-   
-   clean:
-   	rm -f *.cache
-   
-   test:
-   	$(TAMARIN) --prove tests/BasicTests.spthy
-   ```
-
-### Editor Support
-
-**VSCode**:
-- Install "Tamarin Language Support" extension
-- Provides syntax highlighting and snippets
-
-**Vim**:
-- Tamarin syntax file available in Tamarin repository
-- Copy to `~/.vim/syntax/spthy.vim`
-
-### Common Pitfalls
-
-1. **Missing freshness assumptions** - Always use Fr() for nonces
-2. **Incorrect equation ordering** - Equations must be confluent
-3. **Unbounded loops** - Use restrictions to bound protocol runs
-4. **Missing corruption rules** - Model all compromise scenarios
-5. **Overly complex rules** - Break down into smaller steps
-6. **Implicit assumptions** - Make all assumptions explicit as restrictions
+Interactive mode (`tamarin-prover interactive <directory>`) and editor syntax support are
+conveniences. No gate depends on them, and a proof constructed interactively counts only
+after the gate reproduces it from the committed files.

@@ -1,0 +1,8 @@
+- repo: local
+  hooks:
+    - id: biome-ci
+      name: Biome lint and format check
+      entry: __PM_RUN__ lint
+      language: system
+      pass_filenames: false
+      always_run: true

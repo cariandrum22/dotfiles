@@ -10,6 +10,9 @@ categories:
   source-governance:
     title: Source Specification Governance
     description: Source-version analysis, traceable review, sealing, adoption, and closure workflows.
+  assurance-governance:
+    title: Assurance Governance
+    description: Decision records, invariant registration, TCB review, and assurance-oriented PR and issue rules.
   foundation:
     title: Cross-Project Foundation
     description: Repository governance, bootstrap, automation, Nix, git hook, and hygiene skills reused across stacks.
@@ -24,13 +27,13 @@ categories:
     description: Formatting, linting, and strict build checks for Haskell projects.
   lean:
     title: Lean
-    description: Lake build and lint checks for Lean projects.
+    description: Lake build and lint checks, plus an opt-in proof acceptance gate.
   python:
     title: Python
     description: Python linting and strict type checking.
   rust:
     title: Rust
-    description: Rust formatting and strict Clippy checks.
+    description: Rust formatting, strict Clippy, and opt-in dependency and build-boundary gates.
   rails-ruby:
     title: Rails / Ruby
     description: Rails-oriented linting, security, typing, database safety, testing, and CI.
@@ -40,6 +43,15 @@ categories:
   sql:
     title: SQL
     description: SQL linting and formatting.
+  go:
+    title: Go
+    description: Go import formatting and strict golangci-lint checks.
+  purescript:
+    title: PureScript
+    description: PureScript formatting and warnings-as-errors build checks.
+  formal-methods:
+    title: Formal Methods
+    description: Parse, well-formedness, and fail-closed run hygiene for TLA+ and Tamarin models.
 skills:
   organize-context:
     category: workflow
@@ -65,48 +77,12 @@ skills:
   setup-nix-flake:
     category: foundation
     kind: bootstrap
-  setup-git-hooks:
-    category: foundation
-    kind: building-block
-  setup-nix-lint:
-    category: foundation
-    kind: building-block
-  setup-shell-lint:
-    category: foundation
-    kind: building-block
-  setup-file-hygiene:
-    category: foundation
-    kind: building-block
-  setup-secrets-scan:
-    category: foundation
-    kind: building-block
-  setup-commitlint:
-    category: foundation
-    kind: building-block
-  setup-nix-ci-lint:
-    category: foundation
-    kind: building-block
   setup-just:
     category: foundation
     kind: bootstrap
-  setup-just-lint:
-    category: foundation
-    kind: building-block
-  setup-biome:
+  setup-typescript-quality:
     category: frontend-typescript
-    kind: building-block
-  setup-pandacss:
-    category: frontend-typescript
-    kind: building-block
-  setup-ts-typecheck:
-    category: frontend-typescript
-    kind: building-block
-  setup-typed-eslint-monorepo:
-    category: frontend-typescript
-    kind: building-block
-  setup-stylelint:
-    category: frontend-typescript
-    kind: building-block
+    kind: orchestrator
   setup-c-lint:
     category: c-cpp
     kind: building-block
@@ -125,54 +101,60 @@ skills:
   setup-ruby-lint:
     category: rails-ruby
     kind: building-block
-  setup-rubocop:
-    category: rails-ruby
-    kind: building-block
-  setup-capybara-lint:
-    category: rails-ruby
-    kind: building-block
-  setup-erb-lint:
-    category: rails-ruby
-    kind: building-block
-  setup-i18n-lint:
-    category: rails-ruby
-    kind: building-block
-  setup-sorbet:
-    category: rails-ruby
-    kind: building-block
-  setup-rails-security:
-    category: rails-ruby
-    kind: building-block
-  setup-rails-db-safety:
-    category: rails-ruby
-    kind: building-block
-  setup-rails-testing:
-    category: rails-ruby
-    kind: building-block
-  setup-rails-ci:
-    category: rails-ruby
-    kind: building-block
-  setup-rails-api:
+  setup-rails-project:
     category: rails-ruby
     kind: orchestrator
-  setup-iac-security:
-    category: iac-tofu
-    kind: building-block
-  setup-tftpl-lint:
-    category: iac-tofu
-    kind: building-block
-  setup-tofu-lint:
-    category: iac-tofu
-    kind: building-block
   setup-tofu-project:
     category: iac-tofu
     kind: orchestrator
-  setup-multicloud-iac-structure:
-    category: iac-tofu
-    kind: orchestrator
-  setup-google-workspace-iac:
+  setup-iac-structure:
     category: iac-tofu
     kind: orchestrator
   setup-sql-lint:
     category: sql
+    kind: building-block
+  adr:
+    category: assurance-governance
+    kind: utility
+  add-invariant:
+    category: assurance-governance
+    kind: utility
+  check-tcb:
+    category: assurance-governance
+    kind: utility
+  claim:
+    category: assurance-governance
+    kind: utility
+  decision-record:
+    category: assurance-governance
+    kind: utility
+  qualify-toolchain:
+    category: assurance-governance
+    kind: utility
+  setup-architecture-template:
+    category: assurance-governance
+    kind: bootstrap
+  setup-release-provenance:
+    category: assurance-governance
+    kind: building-block
+  setup-assurance-governance:
+    category: assurance-governance
+    kind: bootstrap
+  setup-go-lint:
+    category: go
+    kind: building-block
+  setup-purescript-lint:
+    category: purescript
+    kind: building-block
+  setup-tlaplus-lint:
+    category: formal-methods
+    kind: building-block
+  setup-tamarin-lint:
+    category: formal-methods
+    kind: building-block
+  setup-rust-extraction:
+    category: formal-methods
+    kind: building-block
+  setup-kani:
+    category: formal-methods
     kind: building-block

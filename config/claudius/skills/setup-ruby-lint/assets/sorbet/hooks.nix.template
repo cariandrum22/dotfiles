@@ -1,0 +1,1 @@
+ruby-typecheck = mkHook "ruby-typecheck" "bundle exec srb tc";

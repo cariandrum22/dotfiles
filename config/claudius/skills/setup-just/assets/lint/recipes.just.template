@@ -1,0 +1,29 @@
+# =========================================================================
+# Justfile Quality
+# =========================================================================
+
+# Check the formatting of every tracked justfile (check-only)
+meta-check: (_meta-fmt "--check")
+
+# Format every tracked justfile in place
+meta-format: (_meta-fmt "")
+
+# Check that the justfile and its modules compile
+meta-evaluate:
+    @"{{ just_executable() }}" --summary >/dev/null
+
+_meta-fmt mode:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    git rev-parse --is-inside-work-tree >/dev/null
+    count=0
+    status=0
+    while IFS= read -r -d '' file; do
+        count=$((count + 1))
+        "{{ just_executable() }}" --justfile "$file" --fmt {{ mode }} || status=1
+    done < <(git ls-files -z -- justfile '*/justfile' '*.just')
+    if [ "$count" -eq 0 ]; then
+        echo "meta-fmt: no tracked justfile found" >&2
+        exit 1
+    fi
+    exit "$status"

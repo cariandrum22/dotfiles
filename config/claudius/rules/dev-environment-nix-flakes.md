@@ -1,484 +1,173 @@
 ## Development Environment Policy - Nix Flakes
 
+> To apply this policy to a repository, run `/setup-nix-flake`; this file states what is
+> required and why. Nix linting is defined in `linter-policy-nix.md`, task automation in
+> `build-tool-just.md`.
+
 ### Core Principle
 
-**If Nix is available in your environment, use Nix Flakes for all package-level dependencies and development environment management.**
-
-This policy supersedes traditional package managers for development tools and ensures reproducible environments across all team members.
+**If Nix is available, the flake is the single declaration of the development
+environment.** Compilers, runtimes, linters, and command-line tools come from the dev shell
+of `flake.nix`, at the revisions that `flake.lock` pins. Developers and CI use the same
+shell, so a check that passes locally passes in CI for the same reason.
 
 ### Decision Tree
 
 ```
 1. Is Nix installed?
-   ├─ Yes → Use Nix Flakes (this policy)
+   ├─ Yes → Use the flake dev shell (this policy)
    └─ No → Can Nix be installed?
-       ├─ Yes → Install Nix and use Flakes
-       └─ No → Fall back to traditional package managers with clear documentation
+       ├─ Yes → Install Nix, then use the flake dev shell
+       └─ No → Use the language's own tooling and document the versions
 ```
 
-### Coordination with `just`
-
-- Treat `flake.nix` as the canonical declaration of toolchains and shell environments.
-- `just` recipes MAY wrap `nix develop`, `nix build`, or other flake entry points for convenience, but MUST NOT duplicate package installation logic outside the flake.
-- Use the `build-tool-just.md` policy for orchestrating imperative tasks that cannot be expressed declaratively; note that Nix Flakes hold primacy for reproducibility.
+Do not maintain both paths for the same tool. A tool that the flake provides is not
+installed a second time by a script, a recipe, or a CI step.
 
 ### Required Files
 
-#### 1. `flake.nix` (Root Configuration)
+#### 1. `flake.nix`
 
 ```nix
 {
-  description = "Development environment for [PROJECT_NAME]";
+  description = "Development environment for my-project";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     flake-utils.url = "github:numtide/flake-utils";
-    
-    # Language-specific inputs
-    rust-overlay = {
-      url = "github:oxalica/rust-overlay";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
   };
 
-  outputs = { self, nixpkgs, flake-utils, rust-overlay, ... }:
-    flake-utils.lib.eachDefaultSystem (system:
+  outputs =
+    {
+      nixpkgs,
+      flake-utils,
+      ...
+    }:
+    let
+      # Every flake input must support each system listed here.
+      supportedSystems = [
+        "x86_64-linux"
+        "aarch64-linux"
+        "aarch64-darwin"
+      ];
+    in
+    flake-utils.lib.eachSystem supportedSystems (
+      system:
       let
-        overlays = [ (import rust-overlay) ];
-        pkgs = import nixpkgs {
-          inherit system overlays;
+        pkgs = import nixpkgs { inherit system; };
+      in
+      {
+        devShells.default = pkgs.mkShell {
+          packages = [
+            pkgs.just
+          ];
         };
-        
-        # Define tool versions centrally
-        toolVersions = {
-          nodejs = pkgs.nodejs_20;
-          python = pkgs.python311;
-          rust = pkgs.rust-bin.stable.latest.default;
-        };
-        
-      in {
-        devShells = {
-          default = pkgs.mkShell {
-            buildInputs = with pkgs; [
-              # Core development tools
-              just
-              git
-              gnumake
-              direnv
-              
-              # Language-specific tools
-              toolVersions.nodejs
-              toolVersions.python
-              toolVersions.rust
-              
-              # Project-specific tools
-              # Add your specific tools here
-            ];
-            
-            # Environment setup
-            shellHook = ''
-              echo "[INFO] Entering Nix development environment"
-              echo "[INFO] Tool versions:"
-              echo "  Node.js: $(node --version)"
-              echo "  Python: $(python --version)"
-              echo "  Rust: $(rustc --version)"
-              echo "  Just: $(just --version)"
-              
-              # Source additional setup if exists
-              [ -f .envrc.local ] && source .envrc.local
-            '';
-          };
-          
-          # Specialized shells
-          ci = pkgs.mkShell {
-            buildInputs = with pkgs; [
-              # Minimal CI environment
-              just
-              git
-            ];
-          };
-        };
-      });
+      }
+    );
 }
 ```
 
-#### 2. `.envrc` (direnv Integration)
+Rules for this file:
+
+- **Explicit systems.** List the systems the project is developed and checked on. Do NOT
+  use `flake-utils.lib.eachDefaultSystem`: its list contains `x86_64-darwin`, which current
+  nixpkgs no longer supports, and an input without that system makes the flake fail to
+  evaluate.
+- **One shape.** Keep a per-system function with `system` and `pkgs` in its `let` block.
+  Setup skills add bindings and outputs to it.
+- **`packages`, not `buildInputs`,** for dev shell tools.
+- **Inputs follow `nixpkgs`.** Give every additional input
+  `inputs.nixpkgs.follows = "nixpkgs";` when it has a `nixpkgs` input, so that the project
+  evaluates one nixpkgs.
+- **No unused inputs, overlays, or outputs.** Add an input when a tool needs it, not in
+  advance.
+
+#### 2. `flake.lock`
+
+Generated by `nix flake lock` and committed. It pins every input to a revision.
+
+- A branch name in an input URL (`nixpkgs-unstable`) says which branch updates follow.
+  The lock file, not the URL, decides what is built.
+- Update deliberately: `nix flake update` for all inputs or `nix flake update <input>`
+  for one, in a commit of its own.
+- Use `nixpkgs-unstable` for development tooling. Use a release branch
+  (`nixos-<YY.MM>`) when the project needs a stable package set; do not mix both without
+  a reason.
+- `flake.lock` MUST NOT be listed in `.gitignore`.
+
+#### 3. `.envrc`
 
 ```bash
-#!/usr/bin/env bash
-# Automatically load Nix environment
-
+# shellcheck shell=bash
 if ! has nix; then
-  echo "[ERROR] Nix is not installed. Please install Nix first:"
-  echo "   curl -L https://nixos.org/nix/install | sh"
-  exit 1
+  log_error "Nix is not installed. See https://nixos.org/download/"
+  return 1
 fi
 
-# Use flake if available
-if [ -f flake.nix ]; then
-  use flake
-else
-  echo "[WARNING] No flake.nix found. Create one with 'nix flake init'"
-fi
+use flake
 
 # Load local overrides if they exist
-[ -f .envrc.local ] && source_env .envrc.local
+source_env_if_exists .envrc.local
 ```
 
-#### 3. `flake.lock` (Generated - Commit This)
+- Use `return`, not `exit`: direnv sources the file.
+- `.envrc.local` and `.direnv/` are listed in `.gitignore`.
+- Each developer runs `direnv allow` personally. Tools and agents do not run it for them.
 
-This file is automatically generated and MUST be committed to ensure reproducibility.
+### Dev Shell Rules
 
-### Language-Specific Patterns
+1. **Tools only.** The dev shell provides tools. It does not install project dependencies:
+   no `npm ci`, `pip install`, or `bundle install` in `shellHook`. Those are explicit
+   recipes or CI steps.
+2. **`shellHook` is fast, idempotent, and quiet.** It may export variables and install git
+   hooks (git-hooks.nix does this). It must not download, prompt, or print banners.
+3. **Pin versions through nixpkgs attributes** (`pkgs.nodejs_22`, `pkgs.python313`). When a
+   language needs a toolchain that nixpkgs does not carry, the language's setup skill adds
+   the input or overlay for it.
+4. **Platform-specific packages** go through `pkgs.lib.optionals pkgs.stdenv.isLinux` and
+   `pkgs.stdenv.isDarwin`.
+5. **Additional shells** (`devShells.ci`, `devShells.docs`) are allowed when they are
+   smaller than the default shell for a reason. Hooks and the lint workflow use
+   `devShells.default`.
 
-#### JavaScript/TypeScript Projects
+### Flakes and Git
 
-```nix
-devShells.default = pkgs.mkShell {
-  buildInputs = with pkgs; [
-    # Core JS tools
-    nodejs_20
-    nodePackages.pnpm
-    nodePackages.yarn
-    
-    # Development tools
-    nodePackages.typescript
-    nodePackages.typescript-language-server
-    nodePackages.prettier
-    nodePackages.eslint
-    
-    # Build tools
-    just
-    watchexec
-  ];
-  
-  shellHook = ''
-    # Setup npm/pnpm/yarn to use project-local installations
-    export NPM_CONFIG_PREFIX="$PWD/.npm"
-    export PATH="$NPM_CONFIG_PREFIX/bin:$PATH"
-    
-    # Install dependencies if needed
-    if [ -f package.json ] && [ ! -d node_modules ]; then
-      echo "[INFO] Installing npm dependencies..."
-      npm ci
-    fi
-  '';
-};
-```
+A flake in a git repository sees only tracked files. A new `flake.nix`, script, or
+configuration file is invisible to `nix develop` and to path checks such as
+`builtins.pathExists` until `git add` has run. An evaluation error about a missing file
+right after creating it usually means this.
 
-#### Python Projects
+### Coordination with `just`
 
-```nix
-devShells.default = pkgs.mkShell {
-  buildInputs = with pkgs; [
-    # Python and package management
-    (python311.withPackages (ps: with ps; [
-      pip
-      setuptools
-      wheel
-      virtualenv
-    ]))
-    
-    # Python tools
-    poetry
-    ruff
-    mypy
-    black
-    
-    # Development tools
-    just
-    watchexec
-  ];
-  
-  shellHook = ''
-    # Create venv if it doesn't exist
-    if [ ! -d .venv ]; then
-      echo "[INFO] Creating Python virtual environment..."
-      python -m venv .venv
-    fi
-    
-    # Activate venv
-    source .venv/bin/activate
-    
-    # Install dependencies
-    if [ -f requirements.txt ] && [ ! -f .venv/.installed ]; then
-      pip install -r requirements.txt
-      touch .venv/.installed
-    fi
-  '';
-};
-```
+- `flake.nix` declares toolchains; `just` recipes run tasks inside the dev shell.
+- Recipes do not install what the flake provides. See `build-tool-just.md`.
 
-#### Rust Projects
+### CI/CD Integration
 
-```nix
-devShells.default = pkgs.mkShell {
-  buildInputs = with pkgs; [
-    # Rust toolchain
-    rust-bin.stable.latest.default
-    rust-analyzer
-    
-    # Build dependencies
-    pkg-config
-    openssl
-    
-    # Development tools
-    cargo-watch
-    cargo-edit
-    cargo-audit
-    just
-    bacon
-  ];
-  
-  # Platform-specific dependencies
-  buildInputs = with pkgs; lib.optionals stdenv.isDarwin [
-    darwin.apple_sdk.frameworks.Security
-    darwin.apple_sdk.frameworks.SystemConfiguration
-  ];
-  
-  shellHook = ''
-    # Rust environment setup
-    export RUST_SRC_PATH="${pkgs.rust.packages.stable.rustPlatform.rustLibSrc}"
-    export RUST_BACKTRACE=1
-  '';
-};
-```
+CI runs commands through the dev shell:
 
-#### Haskell Projects
-
-```nix
-let
-  compiler = "ghc946";
-  
-in devShells.default = pkgs.mkShell {
-  buildInputs = with pkgs; [
-    # GHC and build tools
-    haskell.compiler.${compiler}
-    haskell.packages.${compiler}.cabal-install
-    haskell.packages.${compiler}.stack
-    haskell.packages.${compiler}.haskell-language-server
-    
-    # Formatting and linting
-    haskell.packages.${compiler}.ormolu
-    haskell.packages.${compiler}.hlint
-    
-    # Development tools
-    just
-    ghcid
-  ];
-  
-  shellHook = ''
-    # Setup Haskell environment
-    export PATH="$HOME/.cabal/bin:$HOME/.local/bin:$PATH"
-  '';
-};
-```
-
-### Integration with Other Tools
-
-#### Just Integration
-
-Create a `justfile` that assumes Nix environment:
-
-```just
-# Check if running in Nix environment
-_require-nix:
-    #!/usr/bin/env bash
-    if [ -z "$IN_NIX_SHELL" ]; then
-        echo "[ERROR] Not in Nix shell. Run 'nix develop' first."
-        exit 1
-    fi
-
-# All recipes depend on Nix environment
-build: _require-nix
-    cargo build
-
-test: _require-nix
-    cargo test
-```
-
-#### CI/CD Integration
-
-**GitHub Actions**:
 ```yaml
-name: CI
-on: [push, pull_request]
-
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      
-      - name: Install Nix
-        uses: cachix/install-nix-action@v24
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-            
-      - name: Setup Cachix
-        uses: cachix/cachix-action@v14
-        with:
-          name: your-cache-name
-          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-          
-      - name: Run tests in Nix shell
-        run: nix develop --command just test
+- name: Run pre-commit hooks
+  run: nix develop -c pre-commit run --all-files --show-diff-on-failure
 ```
 
-### Best Practices
+- Install Nix with one installer action, pinned to a full commit SHA with the version in a
+  comment. `/setup-nix-flake components=ci-lint` generates such a workflow.
+- Do NOT install tools with `nix-env`, `nix profile`, or a language package manager when
+  the dev shell has them.
+- A job needs `contents: read` only, unless a step demonstrably needs more.
 
-1. **Version Pinning**:
-   ```nix
-   # Pin specific versions when needed
-   let
-     nodejs = pkgs.nodejs_20;
-     rust = pkgs.rust-bin.stable."1.75.0".default;
-   in ...
-   ```
+### Secrets
 
-2. **Overlay Usage**:
-   ```nix
-   # Custom package overrides
-   overlays = [
-     (self: super: {
-       my-custom-tool = super.callPackage ./nix/my-tool.nix {};
-     })
-   ];
-   ```
-
-3. **Multi-Shell Environments**:
-   ```nix
-   devShells = {
-     default = mkShell { ... };
-     backend = mkShell { ... };
-     frontend = mkShell { ... };
-     minimal = mkShell { ... };
-   };
-   ```
-
-4. **Secrets Management**:
-   ```nix
-   shellHook = ''
-     # Load secrets from secure location
-     if [ -f ~/.config/project/secrets.env ]; then
-       set -a
-       source ~/.config/project/secrets.env
-       set +a
-     else
-       echo "[WARNING] No secrets file found. Some features may not work."
-     fi
-   '';
-   ```
-
-### Migration Guide
-
-#### From Traditional Setup to Nix
-
-1. **Inventory Current Tools**:
-   ```bash
-   # List all development dependencies
-   which -a node python rust cargo just make
-   ```
-
-2. **Create Initial Flake**:
-   ```bash
-   nix flake init
-   nix develop
-   ```
-
-3. **Test Everything Works**:
-   ```bash
-   # In Nix shell
-   just test  # or your test command
-   ```
-
-4. **Update Documentation**:
-   ```markdown
-   ## Development Setup
-   
-   This project uses Nix for dependency management.
-   
-   1. Install Nix: https://nixos.org/download.html
-   2. Enable flakes: 
-      ```bash
-      echo "experimental-features = nix-command flakes" >> ~/.config/nix/nix.conf
-      ```
-   3. Enter development shell:
-      ```bash
-      nix develop
-      ```
-   ```
-
-### Common Patterns
-
-#### Binary Cache Configuration
-
-```nix
-# In flake.nix
-{
-  nixConfig = {
-    substituters = [
-      "https://cache.nixos.org"
-      "https://your-org.cachix.org"
-    ];
-    trusted-public-keys = [
-      "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
-      "your-org.cachix.org-1:YOUR_PUBLIC_KEY"
-    ];
-  };
-}
-```
-
-#### Platform-Specific Dependencies
-
-```nix
-devShells.default = pkgs.mkShell {
-  buildInputs = with pkgs; [
-    just
-    git
-  ] ++ lib.optionals stdenv.isLinux [
-    # Linux-only packages
-    valgrind
-    perf-tools
-  ] ++ lib.optionals stdenv.isDarwin [
-    # macOS-only packages
-    darwin.apple_sdk.frameworks.Security
-  ];
-};
-```
-
-### Troubleshooting
-
-1. **Flake Not Found**:
-   ```bash
-   # Initialize flake
-   nix flake init
-   nix flake update
-   ```
-
-2. **Binary Cache Misses**:
-   ```bash
-   # Build and push to cache
-   nix build
-   nix copy --to 's3://your-bucket' .#devShells.x86_64-linux.default
-   ```
-
-3. **direnv Not Loading**:
-   ```bash
-   # Allow direnv
-   direnv allow .
-   ```
+- No secret in `flake.nix`, `.envrc`, or `shellHook`.
+- Machine-specific values go into `.envrc.local`, which is not tracked.
 
 ### Compliance Checklist
 
-- [ ] `flake.nix` exists and includes all development dependencies
-- [ ] `flake.lock` is committed to version control
-- [ ] `.envrc` configured for automatic environment loading
-- [ ] README documents Nix requirement and setup
-- [ ] CI/CD uses Nix shells for consistency
-- [ ] No global tool installation instructions (use Nix instead)
-- [ ] All team members use same tool versions via Nix
-- [ ] Binary cache configured for faster builds
-- [ ] Platform-specific dependencies handled correctly
-- [ ] Secrets management doesn't expose sensitive data
+- [ ] `flake.nix` exists, lists its systems explicitly, and provides `devShells.default`
+- [ ] `flake.lock` is committed
+- [ ] `.envrc` uses `use flake`; `.envrc.local` and `.direnv/` are ignored
+- [ ] The dev shell installs no project dependencies and prints no banner
+- [ ] Every extra input follows the project's `nixpkgs`
+- [ ] CI runs its commands through `nix develop`
+- [ ] No tool that the dev shell provides is installed by other means

@@ -1,0 +1,40 @@
+# Architecture Decision Records
+
+## When to record an ADR
+
+The code and manifests are the source of truth for the current implementation
+and its dependencies. An ADR preserves the reasons for choosing a design under
+the constraints of the time and for rejecting the alternatives.
+
+Record an ADR when changing a boundary or dependency direction, the
+persistence consistency model, trusted processing, the scope of a proof, or
+the verification route. For an implementation that departs from the project's
+design principles, identify the isolated crate or module and link the scope
+and results of alternative verification to the relevant row of the
+[invariant register](../invariants.md).
+
+Writing an ADR does not confer approval of an exception. When refactoring
+under the same decision, check whether its rationale still applies.
+
+## Writing and maintaining an ADR
+
+Name the file `NNNN-short-title.md`. Use the layout below. Avoid maintaining
+copies of procedures or APIs. Under "Why", state the specific constraint that
+determined the decision. For each rejected alternative, state the conditions
+under which it would be viable and which conditions could not be met in this
+case. If the decision changes, write a new ADR, mark the old one "Superseded",
+and cross-reference them.
+
+```markdown
+Status  Proposed
+Scope  <crate, boundary and decision in question>
+References  <links to requirements, INV-ID, Claim ID, PR, previous ADR, etc.>
+
+## Why
+
+<The chosen alternative and the reason for choosing it under this constraint>
+
+## Rejected alternatives and reasons
+
+- <Alternative considered>  <Specific reason for rejecting it>
+```

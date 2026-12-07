@@ -1,8 +1,9 @@
 version: 1
 name: setup-haskell-lint
 description: >-
-  Set up Fourmolu, HLint, and a strict Haskell build check with check-only
-  hooks. Use when adding Haskell formatting and lint gates.
+  Set up check-only Ormolu and HLint gates and a strict build that turns GHC
+  warnings into errors for every local component, for Cabal and Stack
+  projects. Use when adding Haskell formatting, lint, and warning gates.
 targets:
   claude-code:
     invocation: manual
