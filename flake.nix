@@ -497,15 +497,9 @@
               pass_filenames = false;
               files = "^scripts/(update-cursor|test-update-cursor)\\.py$";
             };
-            deadnix = {
-              enable = true;
-              settings = {
-                noLambdaArg = true;
-                noLambdaPatternNames = true;
-                noUnderscore = true;
-                quiet = false;
-              };
-            };
+            # Strict defaults: the noLambdaArg, noLambdaPatternNames and noUnderscore
+            # settings each turn a check off.
+            deadnix.enable = true;
             editorconfig-checker = {
               enable = true;
               excludes = [
@@ -546,6 +540,7 @@
             nixfmt = {
               enable = true;
               package = pkgs.nixfmt;
+              args = [ "--check" ];
             };
             prettier = {
               enable = true;
@@ -555,9 +550,12 @@
                 "^.pre-commit-config\\.yaml$"
                 sharedClaudiusSources
               ];
+              settings.write = false;
             };
             ruff = {
               enable = true;
+              # The built-in entry is `ruff check --fix`.
+              args = [ "--no-fix" ];
               excludes = [
                 "emacs\\.d/snippets/.*\\.py$"
               ];
@@ -569,8 +567,9 @@
             };
             shfmt = {
               enable = true;
-              types_or = shellTypes;
-              entry = "${pkgs.shfmt}/bin/shfmt -i 2 -w";
+              # No `types_or`: a `*.sh` file is tagged `shell` only, so narrowing to
+              # `bash`/`sh` would skip it.
+              entry = "${pkgs.shfmt}/bin/shfmt -i 2 -d";
               excludes = [ sharedClaudiusSources ];
             };
             statix = {
@@ -580,7 +579,10 @@
                 format = "stderr";
               };
             };
-            taplo.enable = true;
+            taplo = {
+              enable = true;
+              args = [ "--check" ];
+            };
             yamllint = {
               enable = true;
               excludes = [

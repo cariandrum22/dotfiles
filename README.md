@@ -56,6 +56,17 @@ nix run --impure .#switch
 nix develop
 ```
 
+The pre-commit hooks only check. They never rewrite files, so apply fixes yourself inside the dev
+shell:
+
+```bash
+nix fmt                                   # Nix
+shfmt -i 2 -w <file>                      # shell
+prettier --write <file>                   # Markdown, YAML, JSON
+ruff check --fix <file>                   # Python
+taplo fmt <file>                          # TOML
+```
+
 ### SSH and GPG Agent Forwarding
 
 `switch` selects the forwarding profiles for `takafumi.asano@heilwig` and `claude@chetter`. Follow
