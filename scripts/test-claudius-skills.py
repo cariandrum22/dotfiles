@@ -971,6 +971,83 @@ def check_command_style_skills(errors: list[str]) -> None:
     check_not_contains(errors, organize, "Please provide:")
 
 
+def check_assurance_governance_skills(errors: list[str]) -> None:
+    skills = "config/claudius/skills"
+    reporting_skills = {
+        "adr": [
+            "It is not an approval",
+            "that copy governs",
+            "Leave the status as `Proposed`",
+            "Insufficient evidence for a determination",
+            "references/verification-route.md",
+        ],
+        "add-invariant": [
+            "return a candidate",
+            "that copy governs",
+            "Never reuse a retired ID",
+            "Do not change an existing specification",
+        ],
+        "check-tcb": [
+            "This skill reports",
+            "that copy governs",
+            "is not a human review",
+            "git merge-base",
+            'or "Unconfirmed"',
+            "It does not mean that the change is approved",
+        ],
+    }
+    for name, needles in reporting_skills.items():
+        instructions = f"{skills}/{name}/instructions.md"
+        for needle in needles:
+            check_contains_normalized(errors, instructions, needle)
+        check_not_contains(errors, f"{skills}/{name}/skill.yaml", "invocation: manual")
+
+    route = f"{skills}/adr/references/verification-route.md"
+    check_contains(errors, route, "It qualifies no tool or configuration")
+    check_contains(errors, route, "It establishes no Claim")
+
+    setup = f"{skills}/setup-assurance-governance"
+    instructions = f"{setup}/instructions.md"
+    for needle in [
+        "decides no exception",
+        "report missing assurance fields",
+        "default to `skip`",
+        "Do not invent example rows",
+        "whether the repository is public",
+    ]:
+        check_contains_normalized(errors, instructions, needle)
+    for asset in [
+        "pull_request_assurance.md.template",
+        "invariant_proposal.yml.template",
+        "adr_proposal.yml.template",
+        "claim_reassessment.yml.template",
+        "assurance_exception.yml.template",
+        "adr-README.md.template",
+        "invariants.md.template",
+        "CONTRIBUTING-assurance.md.template",
+    ]:
+        check_contains(errors, instructions, f"assets/{asset}")
+        if not (ROOT / setup / "assets" / asset).is_file():
+            errors.append(f"{setup}/assets/{asset}: missing asset")
+
+    pull_request = f"{setup}/assets/pull_request_assurance.md.template"
+    for needle in ["## Change Class", "Produced by", "Limits of independence"]:
+        check_contains(errors, pull_request, needle)
+    exception = f"{setup}/assets/assurance_exception.yml.template"
+    for needle in ["It grants nothing", "Compensating Measures", "Requested Expiry"]:
+        check_contains(errors, exception, needle)
+    check_contains(
+        errors,
+        f"{setup}/assets/claim_reassessment.yml.template",
+        "separate recorded",
+    )
+    check_contains(
+        errors,
+        "config/claudius/skills/setup-repository-baseline/instructions.md",
+        "/setup-assurance-governance",
+    )
+
+
 def check_python_lint_placeholders(errors: list[str]) -> None:
     instructions = "config/claudius/skills/setup-python-lint/instructions.md"
 
@@ -1101,6 +1178,7 @@ def main() -> int:
     check_git_hooks_skill(errors)
     check_ruby_lint_skill(errors)
     check_command_style_skills(errors)
+    check_assurance_governance_skills(errors)
     check_python_lint_placeholders(errors)
     check_existing_file_merge_policy_details(errors)
     check_shell_template_formatting(errors)

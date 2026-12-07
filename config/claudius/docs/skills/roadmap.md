@@ -101,3 +101,26 @@ Both should compose:
 2. Rewire orchestrators to call the new primary shared baselines.
 3. Reclassify old implementation-focused skills as secondary or internal.
 4. Remove replaced workflow workarounds.
+
+## Assurance governance layer
+
+Status: `adr`, `add-invariant`, `check-tcb`, and `setup-assurance-governance`
+are implemented. The remaining items are open.
+
+These skills record decisions and evidence; they decide nothing. Each one
+defers to a project-local copy of the same procedure, because an assured
+project protects the skills that select its checks.
+
+Open follow-ups:
+
+1. Add an assured Rust backend profile to `setup-quality-profile` that
+   composes repository baseline, assurance governance, the local quality
+   loop, Rust and Lean gates, and GitHub guardrails.
+2. Add a template skill that expands the approved architecture template and
+   verifies its file identities, once the revised template is approved.
+3. Fold `suggest-commit` and `setup-commitlint` into the repository
+   collaboration layer.
+4. Consolidate the lint skills per ecosystem and add the missing toolchains
+   (Go, PureScript, TLA+, Tamarin, Kani).
+5. Reconcile `rules/architecture-ddd-hexagonal.md` with the architecture
+   template's data-contract ports.

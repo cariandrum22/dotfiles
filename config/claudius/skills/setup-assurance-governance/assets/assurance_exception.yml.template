@@ -1,0 +1,76 @@
+name: Assurance Exception Request
+description: Request a decision on an unmet assurance requirement for one release.
+title: "exception: "
+labels:
+  - assurance
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form requests a decision. It grants nothing. Only the risk
+        acceptance authority decides an exception, for one identified
+        release, and that decision is recorded separately. An exception does
+        not make a Claim verified, and release authorization is a further
+        separate decision.
+  - type: input
+    id: release
+    attributes:
+      label: Affected Release
+      description: Version, source revision, configuration, and artifact.
+    validations:
+      required: true
+  - type: textarea
+    id: requirement
+    attributes:
+      label: Unmet Requirement
+      description: The requirement or mandatory evidence that is not met.
+    validations:
+      required: true
+  - type: textarea
+    id: claims
+    attributes:
+      label: Affected Claims
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+    validations:
+      required: true
+  - type: textarea
+    id: compensating
+    attributes:
+      label: Compensating Measures
+    validations:
+      required: true
+  - type: input
+    id: owner
+    attributes:
+      label: Accountable Owner
+    validations:
+      required: true
+  - type: input
+    id: expiry
+    attributes:
+      label: Requested Expiry
+    validations:
+      required: true
+  - type: textarea
+    id: reassessment
+    attributes:
+      label: Reassessment Conditions
+    validations:
+      required: true
+  - type: textarea
+    id: at_expiry
+    attributes:
+      label: Disposition at Expiry
+      description: >-
+        What happens to a deployment that may still be running when the
+        exception expires.
+  - type: textarea
+    id: decision
+    attributes:
+      label: Decision Reference
+      description: Link to the recorded decision once made. Leave blank until then.

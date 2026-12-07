@@ -1,0 +1,11 @@
+version: 1
+name: adr
+description: >-
+  Draft a new Architecture Decision Record or check a change against the
+  existing ADRs. Use when a change alters a boundary, dependency direction,
+  consistency model, trusted processing, proof scope, or verification route,
+  or departs from the project's design principles. Reports missing or outdated
+  decision records; never approves an exception.
+targets:
+  claude-code:
+    argument-hint: '[new "<short title>" | check [<base>..<head>]]'

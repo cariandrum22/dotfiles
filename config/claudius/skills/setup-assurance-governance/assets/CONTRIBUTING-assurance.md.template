@@ -1,0 +1,19 @@
+## Assurance-Relevant Changes
+
+- Change specifications, assumptions, exclusions, models, expected values,
+  and other acceptance inputs in their own pull request. Do not combine them
+  with the implementation or proof that they are used to accept.
+- Do not weaken a requirement, theorem statement, contract, lint, or check to
+  make a change pass. Report the counterexample or diagnostic instead.
+- State in each pull request who produced the change, including any tool or
+  AI system directed by that person, who reviewed it, and the limits of
+  independence. Work by a tool or an AI system is evidence for a decision; it
+  is not a human review or an approval.
+- Record design decisions in `docs/adr/` and tracked properties in
+  `docs/invariants.md`. An ADR or a register row is not an approval and is
+  not evidence that a property holds.
+- Describe a property as verified only within the scope, assumptions, and
+  exclusions of the evidence that exists for the version described.
+- Request an exception to an unmet assurance requirement through the
+  exception issue form. Only the designated authority decides it, for one
+  identified release.

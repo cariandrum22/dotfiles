@@ -1,0 +1,29 @@
+# Invariant Register
+
+Write one property per row such that a counterexample can show a violation.
+
+| ID | Property | Target | Enforcement layers | Verification method | Status |
+| --- | --- | --- | --- | --- | --- |
+
+## Updating and verifying the register
+
+1. Before registration, search for the same property. Assign an unused
+   `INV-NNN` to a new row. Record references to the originating requirement
+   and the human-controlled specification, the applicable inputs, states and
+   boundaries, and the expected outcome. Never reuse a deleted or retired ID
+   for a different property.
+2. Separate the states excluded by types, the relationships established by
+   proof, and the checks that include the environment. Where several methods
+   are needed, state in the verification method column what each covers. Mark
+   new rows without evidence as "Unverified". The specification owner decides
+   on additions or changes to the specification.
+3. After verification, link the actual files and theorem and test names to
+   the target revision, configuration, and run results. State the verified
+   scope in the status column. Record unchecked paths, assumptions, and
+   environmental constraints. A sample execution alone cannot substantiate a
+   property for all inputs.
+4. When a specification, type construction path, boundary contract, or
+   verification condition changes, mark the affected rows "Re-verification
+   required" and state the scope. Show a person the diff for the removal of an
+   ID or the weakening of a requirement. Make the reason for an exception
+   traceable to an [ADR](adr/README.md).

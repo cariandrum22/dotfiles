@@ -1,0 +1,11 @@
+version: 1
+name: add-invariant
+description: >-
+  Turn a new requirement into an invariant whose violation a counterexample
+  can show, and record its target, enforcement layer, and verification
+  reference in the project's invariant register. Use when a requirement,
+  property, or assumption needs to be tracked as INV-NNN. Returns a candidate
+  row when the meaning is not the agent's to decide.
+targets:
+  claude-code:
+    argument-hint: '"<requirement or property to register>"'

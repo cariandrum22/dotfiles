@@ -10,6 +10,9 @@ categories:
   source-governance:
     title: Source Specification Governance
     description: Source-version analysis, traceable review, sealing, adoption, and closure workflows.
+  assurance-governance:
+    title: Assurance Governance
+    description: Decision records, invariant registration, TCB review, and assurance-oriented PR and issue rules.
   foundation:
     title: Cross-Project Foundation
     description: Repository governance, bootstrap, automation, Nix, git hook, and hygiene skills reused across stacks.
@@ -176,3 +179,15 @@ skills:
   setup-sql-lint:
     category: sql
     kind: building-block
+  adr:
+    category: assurance-governance
+    kind: utility
+  add-invariant:
+    category: assurance-governance
+    kind: utility
+  check-tcb:
+    category: assurance-governance
+    kind: utility
+  setup-assurance-governance:
+    category: assurance-governance
+    kind: bootstrap

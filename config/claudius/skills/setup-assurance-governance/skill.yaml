@@ -1,0 +1,14 @@
+version: 1
+name: setup-assurance-governance
+description: >-
+  Add assurance-oriented collaboration rules to a repository that already has
+  a baseline: pull-request fields for change class, affected Claims and
+  invariants, producer and reviewer disclosure; issue forms for invariants,
+  ADR proposals, Claim reassessment, and assurance exception requests; an ADR
+  directory and an invariant register. Use after setup-repository-baseline.
+targets:
+  claude-code:
+    invocation: manual
+    argument-hint: (no arguments required)
+  codex:
+    allow-implicit-invocation: false

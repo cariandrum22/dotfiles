@@ -1,0 +1,11 @@
+Status  Proposed
+Scope  <crate, boundary and decision in question>
+References  <links to requirements, INV-ID, Claim ID, PR, previous ADR, etc.>
+
+## Why
+
+<The chosen alternative and the reason for choosing it under this constraint>
+
+## Rejected alternatives and reasons
+
+- <Alternative considered>  <Specific reason for rejecting it>

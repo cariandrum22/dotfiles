@@ -40,6 +40,8 @@ Create or fill gaps in the following baseline files:
   not here.
 - Use `/setup-quality-profile` when bootstrapping a repository to the shared
   house style end to end.
+- Assurance-oriented pull-request fields, issue forms, the ADR directory, and
+  the invariant register belong in `/setup-assurance-governance`, not here.
 - Keep policy concise, contributor-readable, and stack-agnostic.
 - Preserve existing project-specific content. Merge missing sections instead of
   overwriting files wholesale.

@@ -1,0 +1,12 @@
+version: 1
+name: check-tcb
+description: >-
+  Before submitting a pull request, inspect the diff for changes that affect
+  the trusted computing base, approved specifications, acceptance criteria,
+  or verification conditions. Reports the changes that need a human decision
+  and the areas that were not checked. Use for changes touching specs,
+  invariants, proofs, effects, privileged dependencies, unsafe code, lints,
+  or verification CI.
+targets:
+  claude-code:
+    argument-hint: '[<base>..<head>]'

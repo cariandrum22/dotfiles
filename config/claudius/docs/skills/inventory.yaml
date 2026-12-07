@@ -558,3 +558,48 @@ skills:
     successor: []
     rationale: >-
       Clean language/domain-specific building block with standalone value.
+
+  adr:
+    topic: assurance-governance
+    role: utility
+    exposure: primary
+    future_action: keep-standalone
+    successor: []
+    rationale: >-
+      Drafts and checks decision records in any repository. It reports missing or
+      outdated rationale and never records an approval. A project-local copy of
+      the procedure governs when one exists.
+
+  add-invariant:
+    topic: assurance-governance
+    role: utility
+    exposure: primary
+    future_action: keep-standalone
+    successor: []
+    rationale: >-
+      Registers counterexample-refutable properties in a project's invariant
+      register. The meaning of a requirement stays with its human owner, so the
+      skill returns a candidate row when it has no authority to decide.
+
+  check-tcb:
+    topic: assurance-governance
+    role: utility
+    exposure: primary
+    future_action: keep-standalone
+    successor: []
+    rationale: >-
+      Reports changes to the trusted computing base, protected specifications,
+      and verification conditions before a pull request. In an assured project
+      the project-local copy is a protected input and takes precedence over
+      this shared procedure.
+
+  setup-assurance-governance:
+    topic: assurance-governance
+    role: building-block
+    exposure: primary
+    future_action: compose-into-assured-project-profile
+    successor: []
+    rationale: >-
+      Layers assurance-oriented pull-request fields, issue forms, an ADR
+      directory, and an invariant register on top of the repository baseline.
+      It should be composed by a future assured-project profile.
