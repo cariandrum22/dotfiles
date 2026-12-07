@@ -1048,6 +1048,38 @@ def check_assurance_governance_skills(errors: list[str]) -> None:
     )
 
 
+def check_added_toolchain_lint_skills(errors: list[str]) -> None:
+    skills = "config/claudius/skills"
+    expectations = {
+        "setup-go-lint": [
+            "golangci-lint run",
+            "Keep hooks and CI check-only",
+            "golangci-lint migrate",
+        ],
+        "setup-purescript-lint": [
+            "purs-tidy check",
+            "censors no project warning codes",
+        ],
+        "setup-tlaplus-lint": [
+            "is not a proof for arbitrary sizes",
+            "TODO(user)",
+            "tla-models.txt",
+        ],
+        "setup-tamarin-lint": [
+            "--quit-on-warning",
+            "symbolic model only",
+            "exists-trace",
+        ],
+    }
+    for name, needles in expectations.items():
+        instructions = f"{skills}/{name}/instructions.md"
+        for needle in needles:
+            check_contains_normalized(errors, instructions, needle)
+    profile = f"{skills}/setup-quality-profile/instructions.md"
+    for name in expectations:
+        check_contains(errors, profile, f"/{name}")
+
+
 def check_python_lint_placeholders(errors: list[str]) -> None:
     instructions = "config/claudius/skills/setup-python-lint/instructions.md"
 
@@ -1179,6 +1211,7 @@ def main() -> int:
     check_ruby_lint_skill(errors)
     check_command_style_skills(errors)
     check_assurance_governance_skills(errors)
+    check_added_toolchain_lint_skills(errors)
     check_python_lint_placeholders(errors)
     check_existing_file_merge_policy_details(errors)
     check_shell_template_formatting(errors)

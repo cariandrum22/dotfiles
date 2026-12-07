@@ -1,0 +1,26 @@
+# Model Assumptions: __MODEL_CFG__
+
+Specification: `__SPEC_FILE__`
+Model configuration: `__MODEL_CFG__`
+
+Replace every `TODO(user)` entry. `./scripts/tlaplus-check.sh model` fails
+while any remain. Write `none` with a reason when an item does not apply.
+
+## Finite Bounds
+
+- Populations (values assigned to CONSTANTS such as node or value sets): TODO(user)
+- Queue, buffer, and counter sizes: TODO(user)
+- Exploration restrictions (CONSTRAINT, ACTION_CONSTRAINT, SYMMETRY, VIEW,
+  overridden INIT or NEXT, disabled deadlock checking): TODO(user)
+
+## Fairness Assumptions
+
+- Fairness conditions included in the checked specification, and the actions
+  they cover: TODO(user)
+- Why each fairness condition is justified for the modelled system: TODO(user)
+
+## Obligations Covered by This Model
+
+- Safety properties (INVARIANTS): TODO(user)
+- Liveness properties (PROPERTIES): TODO(user)
+- Properties intentionally not checked by this model: TODO(user)

@@ -1,0 +1,1 @@
+tlaplus-parse = mkHook "tlaplus-parse" "./scripts/tlaplus-check.sh parse";

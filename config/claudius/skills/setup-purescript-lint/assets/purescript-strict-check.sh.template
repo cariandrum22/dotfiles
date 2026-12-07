@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -eu
+
+build_tool="${PURESCRIPT_BUILD_TOOL:-auto}"
+strict_psa_args="${PURESCRIPT_STRICT_PSA_ARGS:---strict --censor-lib}"
+
+detect_build_tool() {
+  if [ "$build_tool" != "auto" ]; then
+    printf '%s\n' "$build_tool"
+    return
+  fi
+
+  if [ -f spago.yaml ]; then
+    printf '%s\n' spago
+    return
+  fi
+
+  if [ -f spago.dhall ]; then
+    printf '%s\n' spago-legacy
+    return
+  fi
+
+  echo "Unable to detect a PureScript build tool. Set PURESCRIPT_BUILD_TOOL=spago or spago-legacy." >&2
+  exit 1
+}
+
+tool="$(detect_build_tool)"
+
+case "$tool" in
+spago)
+  spago build --strict --pedantic-packages
+  ;;
+spago-legacy)
+  if ! command -v psa >/dev/null 2>&1; then
+    echo "psa is required to treat warnings as errors with a spago.dhall project." >&2
+    exit 1
+  fi
+  spago build --purs-args "$strict_psa_args"
+  ;;
+*)
+  echo "Unsupported PureScript build tool: $tool" >&2
+  exit 1
+  ;;
+esac

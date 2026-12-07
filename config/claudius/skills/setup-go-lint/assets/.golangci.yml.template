@@ -1,0 +1,73 @@
+# golangci-lint v2 configuration.
+# Policy: start from every linter and disable only with a stated reason.
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  default: all
+  disable:
+    - exhaustruct # Too strict for most projects
+    - exhaustruct_v5 # Successor of exhaustruct, same reason
+    - depguard # Unnecessary dependency restrictions
+    - wsl # Whitespace linter too pedantic
+    - wsl_v5 # Successor of wsl, same reason
+    - nlreturn # Too opinionated about newlines
+    - mnd # Magic numbers can be acceptable (formerly gomnd)
+    - godox # TODO/FIXME comments are useful
+  settings:
+    gocyclo:
+      min-complexity: 15
+    dupl:
+      threshold: 100
+    goconst:
+      min-len: 3
+      min-occurrences: 3
+    misspell:
+      locale: US
+    lll:
+      line-length: 120
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - experimental
+        - opinionated
+        - performance
+        - style
+    govet:
+      # enable-all includes the shadow analyzer.
+      enable-all: true
+  exclusions:
+    paths:
+      - vendor
+      - testdata
+    rules:
+      - path: _test\.go
+        linters:
+          - dupl
+          - gosec
+          - goconst
+
+formatters:
+  # gofumpt is intentionally not enabled: it is stricter than gofmt.
+  enable:
+    - goimports
+  settings:
+    goimports:
+      # Replace with the module path from go.mod.
+      local-prefixes:
+        - github.com/yourorg/yourproject
+  exclusions:
+    paths:
+      - vendor
+      - testdata
+
+output:
+  formats:
+    text:
+      path: stdout
+      print-linter-name: true
+      print-issued-lines: true
+      colors: true

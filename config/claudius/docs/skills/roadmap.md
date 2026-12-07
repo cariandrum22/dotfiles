@@ -120,7 +120,11 @@ Open follow-ups:
    verifies its file identities, once the revised template is approved.
 3. Fold `suggest-commit` and `setup-commitlint` into the repository
    collaboration layer.
-4. Consolidate the lint skills per ecosystem and add the missing toolchains
-   (Go, PureScript, TLA+, Tamarin, Kani).
+4. Consolidate the lint skills per ecosystem. Go, PureScript, TLA+, and
+   Tamarin now have skills; Kani is still missing, and the Rust and Lean
+   skills do not yet cover dependency allow-lists or proof-gap detection.
+   `rules/linter-policy-go.md` (golangci-lint v1 config) and
+   `rules/linter-policy-purescript.md` (`spago.dhall` build block, psa pipe,
+   censor list) are out of date relative to the skills.
 5. Reconcile `rules/architecture-ddd-hexagonal.md` with the architecture
    template's data-contract ports.

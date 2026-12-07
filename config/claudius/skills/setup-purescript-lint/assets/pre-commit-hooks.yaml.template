@@ -1,0 +1,12 @@
+- repo: local
+  hooks:
+    - id: purs-tidy-check
+      name: purs-tidy check
+      entry: purs-tidy check 'src/**/*.purs' 'test/**/*.purs'
+      language: system
+      pass_filenames: false
+    - id: purescript-strict-check
+      name: strict PureScript build
+      entry: ./scripts/purescript-strict-check.sh
+      language: system
+      pass_filenames: false

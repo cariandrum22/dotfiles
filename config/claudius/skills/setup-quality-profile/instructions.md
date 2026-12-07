@@ -126,6 +126,14 @@ Apply the matching skills only for real surfaces:
   `/setup-python-lint`
 - Generic Ruby (`Gemfile` or `gems.rb`, outside Rails-monorepo scope):
   `/setup-ruby-lint`
+- Go (`go.mod`):
+  `/setup-go-lint`
+- PureScript (`spago.yaml` or `spago.dhall`):
+  `/setup-purescript-lint`
+- TLA+ (`.tla` specifications):
+  `/setup-tlaplus-lint`
+- Tamarin (`.spthy` theories):
+  `/setup-tamarin-lint`
 - TypeScript:
   use `/setup-typed-eslint-monorepo profile=polyglot-oss` for framework-heavy,
   browser-extension, GraphQL, security-sensitive, or functional-rule-heavy

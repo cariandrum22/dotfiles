@@ -603,3 +603,41 @@ skills:
       Layers assurance-oriented pull-request fields, issue forms, an ADR
       directory, and an invariant register on top of the repository baseline.
       It should be composed by a future assured-project profile.
+
+  setup-go-lint:
+    topic: go
+    role: building-block
+    exposure: primary
+    future_action: keep-standalone-and-compose-into-polyglot-profile
+    successor: []
+    rationale: >-
+      Check-only goimports and a strict golangci-lint v2 gate with standalone value.
+
+  setup-purescript-lint:
+    topic: purescript
+    role: building-block
+    exposure: primary
+    future_action: keep-standalone-and-compose-into-polyglot-profile
+    successor: []
+    rationale: >-
+      Check-only purs-tidy and a warnings-as-errors build with standalone value.
+
+  setup-tlaplus-lint:
+    topic: formal-methods
+    role: building-block
+    exposure: primary
+    future_action: keep-standalone-and-compose-into-polyglot-profile
+    successor: []
+    rationale: >-
+      Fast SANY checks in hooks and a separate fail-closed TLC gate. Bounds and
+      fairness stay recorded by the user; a bounded run is not reported as a proof.
+
+  setup-tamarin-lint:
+    topic: formal-methods
+    role: building-block
+    exposure: primary
+    future_action: keep-standalone-and-compose-into-polyglot-profile
+    successor: []
+    rationale: >-
+      Well-formedness hooks and a separate fail-closed lemma run that checks
+      executability lemmas first. Results concern the symbolic model only.

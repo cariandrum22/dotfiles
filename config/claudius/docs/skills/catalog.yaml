@@ -43,6 +43,15 @@ categories:
   sql:
     title: SQL
     description: SQL linting and formatting.
+  go:
+    title: Go
+    description: Go import formatting and strict golangci-lint checks.
+  purescript:
+    title: PureScript
+    description: PureScript formatting and warnings-as-errors build checks.
+  formal-methods:
+    title: Formal Methods
+    description: Parse, well-formedness, and fail-closed run hygiene for TLA+ and Tamarin models.
 skills:
   organize-context:
     category: workflow
@@ -191,3 +200,15 @@ skills:
   setup-assurance-governance:
     category: assurance-governance
     kind: bootstrap
+  setup-go-lint:
+    category: go
+    kind: building-block
+  setup-purescript-lint:
+    category: purescript
+    kind: building-block
+  setup-tlaplus-lint:
+    category: formal-methods
+    kind: building-block
+  setup-tamarin-lint:
+    category: formal-methods
+    kind: building-block

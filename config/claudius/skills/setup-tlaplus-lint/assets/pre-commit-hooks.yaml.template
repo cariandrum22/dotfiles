@@ -1,0 +1,7 @@
+- repo: local
+  hooks:
+    - id: tlaplus-parse
+      name: tla+ parse and semantic check
+      entry: ./scripts/tlaplus-check.sh parse
+      language: system
+      pass_filenames: false

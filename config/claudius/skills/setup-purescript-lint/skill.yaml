@@ -1,0 +1,12 @@
+version: 1
+name: setup-purescript-lint
+description: >-
+  Set up purs-tidy and a strict PureScript build check that treats compiler
+  warnings as errors, with check-only hooks. Use when adding PureScript
+  formatting and lint gates.
+targets:
+  claude-code:
+    invocation: manual
+    argument-hint: '[build_tool=auto|spago|spago-legacy]'
+  codex:
+    allow-implicit-invocation: false

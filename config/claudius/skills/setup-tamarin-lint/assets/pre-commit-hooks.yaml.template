@@ -1,0 +1,8 @@
+- repo: local
+  hooks:
+    - id: tamarin-wellformed
+      name: tamarin well-formedness
+      entry: ./scripts/tamarin-check.sh wellformed
+      language: system
+      files: \.spthy$
+      pass_filenames: false
