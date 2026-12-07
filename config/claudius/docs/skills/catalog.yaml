@@ -137,34 +137,7 @@ skills:
   setup-ruby-lint:
     category: rails-ruby
     kind: building-block
-  setup-rubocop:
-    category: rails-ruby
-    kind: building-block
-  setup-capybara-lint:
-    category: rails-ruby
-    kind: building-block
-  setup-erb-lint:
-    category: rails-ruby
-    kind: building-block
-  setup-i18n-lint:
-    category: rails-ruby
-    kind: building-block
-  setup-sorbet:
-    category: rails-ruby
-    kind: building-block
-  setup-rails-security:
-    category: rails-ruby
-    kind: building-block
-  setup-rails-db-safety:
-    category: rails-ruby
-    kind: building-block
-  setup-rails-testing:
-    category: rails-ruby
-    kind: building-block
-  setup-rails-ci:
-    category: rails-ruby
-    kind: building-block
-  setup-rails-api:
+  setup-rails-project:
     category: rails-ruby
     kind: orchestrator
   setup-iac-security:

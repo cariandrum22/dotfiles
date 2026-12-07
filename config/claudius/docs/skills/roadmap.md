@@ -5,7 +5,10 @@ for modern OSS teams that want shared repository guardrails first and local
 tooling second.
 
 Status: `setup-repository-baseline` is now the first implemented primary skill.
-The remaining items below are still open.
+The Rails consolidation is done: `setup-rails-project` replaced
+`setup-rails-api` and absorbed the nine single-purpose Rails skills as opt-in
+components. `setup-ruby-lint` stays separate for non-Rails Ruby. The remaining
+items below are still open.
 
 ## Target shape
 
@@ -70,7 +73,8 @@ but it should not define the repository's policy surface.
 
 Existing orchestrators should survive, but change responsibilities:
 
-- `setup-rails-api` should evolve toward `setup-rails-project`
+- `setup-rails-project` replaced `setup-rails-api` (done). It reports missing
+  shared baselines but does not run them yet.
 - `setup-tofu-project` should remain primary
 
 Both should compose:

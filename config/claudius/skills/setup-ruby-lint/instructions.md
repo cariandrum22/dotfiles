@@ -51,8 +51,8 @@ Inspect the repository before editing:
 - If it already depends on Minitest or has a conventional `test/` tree, add
   `rubocop-minitest`.
 
-Do NOT add Rails cops here. Rails-specific policy belongs in `/setup-rubocop`
-or `/setup-rails-api`.
+Do NOT add Rails cops here. Rails-specific policy belongs in the `rubocop`
+component of `/setup-rails-project`.
 
 ### 2. Add RuboCop gems to the development toolchain
 
@@ -172,6 +172,7 @@ bin/rubocop --parallel` is also acceptable.
 - Hooks and CI must stay check-only. Do NOT add `-A`, `-a`, or other
   auto-correct flags to hooks.
 - Keep the generic Ruby policy separate from Rails policy. Use
-  `/setup-sorbet` when the repository also wants typed Ruby.
+  `/setup-rails-project components=sorbet` when the repository also wants typed
+  Ruby.
 - Prefer a small baseline plugin set plus narrow, explicit additions over a
   large generic RuboCop stack.

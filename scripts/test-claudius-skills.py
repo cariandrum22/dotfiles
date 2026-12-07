@@ -14,6 +14,30 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+RAILS_PROJECT = "config/claudius/skills/setup-rails-project"
+RAILS_PROJECT_COMPONENTS = {
+    "rubocop": ["rubocop.yml.template"],
+    "erb": ["erb-lint.yml.template", "better_html.rb.template"],
+    "i18n": ["i18n-tasks.yml.template"],
+    "capybara": [],
+    "sorbet": [],
+    "security": [],
+    "db-safety": ["strong_migrations.rb.template"],
+    "testing": ["test_helper.rb.template"],
+    "ci": ["ci.yml.template"],
+}
+REPLACED_RAILS_SKILLS = [
+    "setup-rails-api",
+    "setup-rubocop",
+    "setup-erb-lint",
+    "setup-i18n-lint",
+    "setup-capybara-lint",
+    "setup-sorbet",
+    "setup-rails-security",
+    "setup-rails-db-safety",
+    "setup-rails-testing",
+    "setup-rails-ci",
+]
 
 
 def read(relative_path: str) -> str:
@@ -443,8 +467,8 @@ def check_file_hygiene_skill(errors: list[str]) -> None:
 
 
 def check_rubocop_skill(errors: list[str]) -> None:
-    template = "config/claudius/skills/setup-rubocop/assets/rubocop.yml.template"
-    instructions = "config/claudius/skills/setup-rubocop/instructions.md"
+    template = f"{RAILS_PROJECT}/assets/rubocop/rubocop.yml.template"
+    instructions = f"{RAILS_PROJECT}/references/rubocop.md"
 
     if "__RUBY_VERSION__" in read(template):
         check_contains(errors, instructions, "__RUBY_VERSION__")
@@ -460,8 +484,8 @@ def check_rubocop_skill(errors: list[str]) -> None:
 
 
 def check_rails_ci_skill(errors: list[str]) -> None:
-    template = "config/claudius/skills/setup-rails-ci/assets/ci.yml.template"
-    instructions = "config/claudius/skills/setup-rails-ci/instructions.md"
+    template = f"{RAILS_PROJECT}/assets/ci/ci.yml.template"
+    instructions = f"{RAILS_PROJECT}/references/ci.md"
 
     check_uses_are_sha_pinned(errors, template)
     check_contains(errors, template, "contents: read")
@@ -491,8 +515,69 @@ def check_rails_ci_skill(errors: list[str]) -> None:
     check_contains(errors, instructions, "merge/update it in place")
 
 
+def check_rails_project_skill(errors: list[str]) -> None:
+    instructions = f"{RAILS_PROJECT}/instructions.md"
+    skill = f"{RAILS_PROJECT}/skill.yaml"
+
+    check_contains(errors, skill, "name: setup-rails-project")
+    check_contains(errors, skill, "invocation: manual")
+    check_contains(
+        errors,
+        skill,
+        "components=" + ",".join(RAILS_PROJECT_COMPONENTS),
+    )
+    check_contains(errors, instructions, "`components=...`")
+    check_contains(errors, instructions, "Every component is opt-in")
+    check_contains(errors, instructions, "Do NOT apply all components blindly")
+    check_contains(errors, instructions, "Set up only the components")
+    check_contains(errors, instructions, "`ci` must run last")
+    check_contains(errors, instructions, "/setup-repository-baseline")
+    check_contains(errors, instructions, "/setup-local-quality-loop")
+    check_contains(errors, instructions, "/setup-github-guardrails")
+
+    for component, assets in RAILS_PROJECT_COMPONENTS.items():
+        reference = f"{RAILS_PROJECT}/references/{component}.md"
+        check_contains(errors, instructions, f"`{component}`")
+        check_contains(errors, instructions, f"(references/{component}.md)")
+        if not (ROOT / reference).is_file():
+            errors.append(f"{reference}: missing component reference")
+            continue
+        check_contains(errors, reference, "Existing Configuration Policy")
+        check_not_contains(errors, reference, "](assets/")
+        check_not_contains(errors, reference, "\\x27")
+        check_not_contains(errors, reference, "there is no valid reason to deviate")
+        check_not_contains(errors, reference, "replace** them with the values below")
+        for asset in assets:
+            asset_path = f"assets/{component}/{asset}"
+            check_contains(errors, reference, f"(../{asset_path})")
+            if not (ROOT / RAILS_PROJECT / asset_path).is_file():
+                errors.append(f"{RAILS_PROJECT}/{asset_path}: missing asset")
+
+
+def check_replaced_rails_skills(errors: list[str]) -> None:
+    instructions = f"{RAILS_PROJECT}/instructions.md"
+    skills_dir = ROOT / "config/claudius/skills"
+    errors.extend(
+        f"{name}: replaced by setup-rails-project"
+        for name in REPLACED_RAILS_SKILLS
+        if (skills_dir / name).exists()
+    )
+    pattern = re.compile(
+        "/(?:" + "|".join(REPLACED_RAILS_SKILLS) + r")(?![A-Za-z0-9_-])",
+    )
+    for path in sorted(skills_dir.rglob("*.md")):
+        relative_path = str(path.relative_to(ROOT))
+        if relative_path == instructions:
+            continue
+        match = pattern.search(path.read_text(encoding="utf-8"))
+        if match:
+            errors.append(
+                f"{relative_path}: refers to replaced skill {match.group(0)}",
+            )
+
+
 def check_rails_testing_skill(errors: list[str]) -> None:
-    instructions = "config/claudius/skills/setup-rails-testing/instructions.md"
+    instructions = f"{RAILS_PROJECT}/references/testing.md"
 
     check_contains(errors, instructions, "rspec-rails")
     check_contains(errors, instructions, "spec/spec_helper.rb")
@@ -532,8 +617,8 @@ def check_repository_baseline_skill(errors: list[str]) -> None:
 
 
 def check_i18n_lint_skill(errors: list[str]) -> None:
-    template = "config/claudius/skills/setup-i18n-lint/assets/i18n-tasks.yml.template"
-    instructions = "config/claudius/skills/setup-i18n-lint/instructions.md"
+    template = f"{RAILS_PROJECT}/assets/i18n/i18n-tasks.yml.template"
+    instructions = f"{RAILS_PROJECT}/references/i18n.md"
 
     check_contains(errors, template, "base_locale: __BASE_LOCALE__")
     check_contains(errors, template, "locales: __LOCALES__")
@@ -580,11 +665,8 @@ def check_stylelint_skill(errors: list[str]) -> None:
 
 
 def check_rails_db_safety_skill(errors: list[str]) -> None:
-    template = (
-        "config/claudius/skills/setup-rails-db-safety/assets/"
-        "strong_migrations.rb.template"
-    )
-    instructions = "config/claudius/skills/setup-rails-db-safety/instructions.md"
+    template = f"{RAILS_PROJECT}/assets/db-safety/strong_migrations.rb.template"
+    instructions = f"{RAILS_PROJECT}/references/db-safety.md"
 
     if "__PG_VERSION__" in read(template):
         check_contains(errors, instructions, "__PG_VERSION__")
@@ -1132,7 +1214,7 @@ def check_existing_file_merge_policy_details(errors: list[str]) -> None:
             "If the script already exists",
             "Merge the missing merge-base behavior",
         ],
-        "config/claudius/skills/setup-erb-lint/instructions.md": [
+        f"{RAILS_PROJECT}/references/erb.md": [
             "If `.erb-lint.yml` already exists",
             "If the initializer already exists",
             "If `.github/workflows/ci.yml` exists",
@@ -1164,7 +1246,7 @@ def check_existing_file_merge_policy_details(errors: list[str]) -> None:
             "or replacing mandatory settings",
             "before adding the mandatory recipe name as a wrapper",
         ],
-        "config/claudius/skills/setup-capybara-lint/instructions.md": [
+        f"{RAILS_PROJECT}/references/capybara.md": [
             "If `.rubocop.yml` exists",
             "ask the user before changing it",
             "preserve the current values",
@@ -1174,7 +1256,7 @@ def check_existing_file_merge_policy_details(errors: list[str]) -> None:
             "Do NOT duplicate them",
             "replacing or rewriting those steps",
         ],
-        "config/claudius/skills/setup-sorbet/instructions.md": [
+        f"{RAILS_PROJECT}/references/sorbet.md": [
             "If `.rubocop.yml` exists",
             "ask the user before changing it",
             "existing plugin order",
@@ -1191,7 +1273,7 @@ def check_existing_file_merge_policy_details(errors: list[str]) -> None:
             check_contains(errors, relative_path, needle)
     check_contains_normalized(
         errors,
-        "config/claudius/skills/setup-capybara-lint/instructions.md",
+        f"{RAILS_PROJECT}/references/capybara.md",
         "Do not append duplicate rule blocks",
     )
 
@@ -1210,6 +1292,8 @@ def main() -> int:
     check_file_hygiene_skill(errors)
     check_rubocop_skill(errors)
     check_rails_ci_skill(errors)
+    check_rails_project_skill(errors)
+    check_replaced_rails_skills(errors)
     check_rails_testing_skill(errors)
     check_repository_baseline_skill(errors)
     check_i18n_lint_skill(errors)

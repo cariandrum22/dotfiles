@@ -94,7 +94,7 @@ naming surface for the core `CI - Lint` workflow.
 
 #### `rails-monorepo`
 
-Run `/setup-rails-api`.
+Run `/setup-rails-project`.
 
 Then run `/setup-typed-eslint-monorepo` for the frontend and package surfaces that need more than
 Biome, passing `profile=rails-monorepo`.
@@ -141,8 +141,8 @@ Apply the matching skills only for real surfaces:
   browser-extension, GraphQL, security-sensitive, or functional-rule-heavy
   surfaces; otherwise use `/setup-ts-typecheck` and optionally `/setup-biome`
 
-If the Ruby surface also uses Sorbet, layer `/setup-sorbet` after
-`/setup-ruby-lint`.
+If the Ruby surface also uses Sorbet, layer
+`/setup-rails-project components=sorbet` after `/setup-ruby-lint`.
 
 If the repository actually contains a Rails API plus additional app surfaces
 under one root, stop and switch to `rails-monorepo` instead of partially

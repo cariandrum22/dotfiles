@@ -152,7 +152,8 @@ Use `/setup-python-lint`.
 
 Use `/setup-ruby-lint` for general Ruby surfaces.
 
-If the repository also uses typed Ruby, layer `/setup-sorbet` on top.
+If the repository also uses typed Ruby, layer
+`/setup-rails-project components=sorbet` on top.
 
 ### TypeScript
 

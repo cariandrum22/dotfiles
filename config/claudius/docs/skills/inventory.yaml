@@ -59,7 +59,8 @@ proposed_primary_skills:
     purpose: Rails-focused project baseline that composes repo baseline, local quality
       loop choice, and Rails/Ruby quality gates.
     notes:
-      - Existing setup-rails-api can evolve into this.
+      - Implemented. It replaced setup-rails-api and absorbed the single-purpose
+        Rails skills as opt-in components.
   setup-tofu-project:
     purpose: IaC-focused project baseline that composes repo baseline, local quality
       loop choice, and Terraform/OpenTofu quality gates.
@@ -368,124 +369,17 @@ skills:
       Generic Ruby RuboCop setup is useful outside Rails projects and should stay
       separate from Rails-specific RuboCop policy.
 
-  setup-rubocop:
-    topic: rails-ruby
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-rails-project-baseline
-    successor:
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      Important, but Rails users usually want a broader quality baseline than only
-      RuboCop wiring.
-
-  setup-capybara-lint:
-    topic: rails-ruby
-    role: building-block
-    exposure: internal
-    future_action: compose-into-rails-project-baseline
-    successor:
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      Too granular for a primary skill. Better selected automatically when the
-      project actually uses Capybara/system tests.
-
-  setup-erb-lint:
-    topic: rails-ruby
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-rails-project-baseline
-    successor:
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      Useful only for view-heavy Rails apps, so it should be a domain component
-      rather than a top-level universal skill.
-
-  setup-i18n-lint:
-    topic: rails-ruby
-    role: building-block
-    exposure: internal
-    future_action: compose-into-rails-project-baseline
-    successor:
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      Valuable when i18n complexity exists, but too detailed to foreground.
-
-  setup-sorbet:
-    topic: rails-ruby
-    role: building-block
-    exposure: secondary
-    future_action: keep-standalone-and-compose-into-rails-project-baseline
-    successor:
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      Sorbet adoption is a meaningful standalone decision, but should still compose
-      into the full Rails baseline.
-
-  setup-rails-security:
-    topic: rails-ruby
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-rails-project-baseline
-    successor:
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      Security scanning belongs in the standard Rails stack, not as one of the first
-      skills the user has to discover manually.
-
-  setup-rails-db-safety:
-    topic: rails-ruby
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-rails-project-baseline
-    successor:
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      High-value guardrail, but specific enough that it fits better inside a Rails
-      project baseline.
-
-  setup-rails-testing:
-    topic: rails-ruby
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-rails-project-baseline
-    successor:
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      Coverage and test harness setup are standard baseline concerns for Rails rather
-      than a standalone first-contact skill.
-
-  setup-rails-ci:
-    topic: rails-ruby
-    role: building-block
-    exposure: internal
-    future_action: split-between-github-guardrails-and-rails-project-baseline
-    successor:
-      - setup-github-guardrails
-      - setup-rails-project
-      - setup-rails-api
-    rationale: >-
-      CI is important, but should align with broader GitHub guardrails and derive from
-      the chosen project baseline.
-
-  setup-rails-api:
+  setup-rails-project:
     topic: rails-ruby
     role: orchestrator
     exposure: primary
-    future_action: evolve-into-setup-rails-project
-    successor:
-      - setup-rails-project
+    future_action: keep-and-realign-around-repo-baseline
+    successor: []
     rationale: >-
-      Already close to the right granularity: one user-facing Rails baseline that
-      composes many narrower building blocks.
+      One user-facing Rails baseline. It replaced setup-rails-api and absorbed the
+      former RuboCop, ERB, i18n, Capybara, Sorbet, security, database safety,
+      testing, and Rails CI skills as opt-in components. It reports missing shared
+      baselines and should later hand them off to the cross-project baseline skills.
 
   setup-iac-security:
     topic: iac-tofu
