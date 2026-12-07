@@ -1,0 +1,18 @@
+version: 1
+name: setup-iac-structure
+description: >-
+  Create or migrate the structure of an OpenTofu/Terraform IaC repository from
+  opt-in components: a corporate multi-cloud, multi-region layout with explicit
+  stack state boundaries, global/regional splits, provider ownership paths,
+  deployment catalogs, and reusable module placement for AWS, Azure, and GCP
+  OpenTofu/Terragrunt repositories; and a Google Workspace and Cloud Identity
+  IaC structure with state boundaries, credential policy, group-management
+  modes, and AWS federation separation.
+targets:
+  claude-code:
+    invocation: manual
+    argument-hint: >-
+      [components=multicloud,google-workspace] [new|migrate]
+      [optional target clouds/regions] [optional domain/customer]
+  codex:
+    allow-implicit-invocation: false

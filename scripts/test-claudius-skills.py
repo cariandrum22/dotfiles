@@ -62,6 +62,31 @@ REPLACED_TS_QUALITY_SKILLS = [
     "setup-stylelint",
     "setup-pandacss",
 ]
+TOFU_PROJECT = "config/claudius/skills/setup-tofu-project"
+TOFU_PROJECT_COMPONENTS = {
+    "lint": ["hooks.nix.template"],
+    "tftpl": [
+        "hooks.nix.template",
+        "pre-commit-hooks.yaml.template",
+        "tftpl.vars.json.template",
+        "tftpl-validate.sh.template",
+    ],
+    "security": ["hooks.nix.template"],
+}
+REPLACED_TOFU_SKILLS = [
+    "setup-tofu-lint",
+    "setup-tftpl-lint",
+    "setup-iac-security",
+]
+IAC_STRUCTURE = "config/claudius/skills/setup-iac-structure"
+IAC_STRUCTURE_COMPONENTS: dict[str, list[str]] = {
+    "multicloud": [],
+    "google-workspace": [],
+}
+REPLACED_IAC_STRUCTURE_SKILLS = [
+    "setup-multicloud-iac-structure",
+    "setup-google-workspace-iac",
+]
 
 
 def read(relative_path: str) -> str:
@@ -148,7 +173,7 @@ def check_ci_skill(errors: list[str]) -> None:
 
 
 def check_tofu_skill(errors: list[str]) -> None:
-    tofu_hook = "config/claudius/skills/setup-tofu-lint/assets/hooks.nix.template"
+    tofu_hook = f"{TOFU_PROJECT}/assets/lint/hooks.nix.template"
     check_contains(errors, tofu_hook, 'temp_data_root="$(mktemp -d)"')
     check_contains(errors, tofu_hook, "TF_DATA_DIR=\"$data_dir\"")
     check_contains(errors, tofu_hook, "TF_IN_AUTOMATION=true")
@@ -234,8 +259,8 @@ def check_commitlint_skill(errors: list[str]) -> None:
 
 
 def check_tftpl_lint_skill(errors: list[str]) -> None:
-    script = "config/claudius/skills/setup-tftpl-lint/assets/tftpl-validate.sh.template"
-    instructions = "config/claudius/skills/setup-tftpl-lint/instructions.md"
+    script = f"{TOFU_PROJECT}/assets/tftpl/tftpl-validate.sh.template"
+    instructions = f"{TOFU_PROJECT}/references/tftpl.md"
 
     check_contains(errors, script, "hcl_string()")
     check_contains(errors, script, 'file_expr="$(hcl_string "${file}")"')
@@ -385,7 +410,7 @@ def check_profile_policy(errors: list[str]) -> None:
     local_loop = "config/claudius/skills/setup-local-quality-loop/instructions.md"
     check_contains(errors, local_loop, "CI does not skip local hooks by default")
 
-    tofu_project = "config/claudius/skills/setup-tofu-project/instructions.md"
+    tofu_project = f"{TOFU_PROJECT}/instructions.md"
     check_contains(errors, tofu_project, "`/setup-github-guardrails tofu-infra`")
     check_contains(
         errors,
@@ -746,8 +771,24 @@ def check_rails_db_safety_skill(errors: list[str]) -> None:
 
 
 def check_tofu_project_skill(errors: list[str]) -> None:
-    instructions = "config/claudius/skills/setup-tofu-project/instructions.md"
+    instructions = f"{TOFU_PROJECT}/instructions.md"
+    skill = f"{TOFU_PROJECT}/skill.yaml"
+    tftpl = f"{TOFU_PROJECT}/references/tftpl.md"
+    local_loop = "config/claudius/skills/setup-local-quality-loop/instructions.md"
     content = read(instructions)
+
+    check_component_skill(errors, TOFU_PROJECT, TOFU_PROJECT_COMPONENTS)
+    check_contains(errors, skill, "allow-implicit-invocation: false")
+    check_contains(errors, skill, "comma-separated commitlint scopes")
+    check_contains(errors, skill, "engine=tofu vars_file=tftpl.vars.json")
+    check_contains(errors, instructions, "never a\ncomponent list")
+    check_contains(errors, instructions, "component-only run")
+    check_contains(errors, instructions, "`lint`, `security`: propose these by default")
+    check_contains(errors, instructions, "/setup-git-hooks")
+    check_contains(errors, instructions, "must run before `/setup-nix-ci-lint`")
+    check_contains(errors, tftpl, "other than `components=...`")
+    check_contains(errors, local_loop, "`/setup-tofu-project components=lint`")
+    check_contains(errors, local_loop, "`/setup-tofu-project components=security`")
     after_completion = content.split("## After Completion", 1)[1]
     required = after_completion.split("Also mention these optional", 1)[0]
 
@@ -763,6 +804,31 @@ def check_tofu_project_skill(errors: list[str]) -> None:
         )
     if ".typos.toml" in required:
         errors.append(f"{instructions}: .typos.toml is listed as a required config")
+
+
+def check_replaced_tofu_skills(errors: list[str]) -> None:
+    check_replaced_skills(errors, TOFU_PROJECT, REPLACED_TOFU_SKILLS)
+
+
+def check_iac_structure_skill(errors: list[str]) -> None:
+    instructions = f"{IAC_STRUCTURE}/instructions.md"
+    skill = f"{IAC_STRUCTURE}/skill.yaml"
+    multicloud = f"{IAC_STRUCTURE}/references/multicloud.md"
+
+    check_component_skill(errors, IAC_STRUCTURE, IAC_STRUCTURE_COMPONENTS)
+    check_contains(errors, skill, "allow-implicit-invocation: false")
+    check_contains(errors, skill, "[new|migrate]")
+    check_contains(errors, skill, "[optional target clouds/regions]")
+    check_contains(errors, skill, "[optional domain/customer]")
+    check_contains(errors, instructions, "`new` or `migrate`")
+    check_contains(errors, instructions, "never a component list")
+    check_contains(errors, instructions, "`multicloud` runs first")
+    check_contains(errors, instructions, "/setup-tofu-project")
+    check_contains(errors, multicloud, "without the\n`components=...` token")
+
+
+def check_replaced_iac_structure_skills(errors: list[str]) -> None:
+    check_replaced_skills(errors, IAC_STRUCTURE, REPLACED_IAC_STRUCTURE_SKILLS)
 
 
 def check_c_lint_skill(errors: list[str]) -> None:
@@ -808,10 +874,10 @@ def check_just_lint_skill(errors: list[str]) -> None:
 
 
 def check_google_workspace_iac_skill(errors: list[str]) -> None:
-    skill = "config/claudius/skills/setup-google-workspace-iac/skill.yaml"
-    instructions = "config/claudius/skills/setup-google-workspace-iac/instructions.md"
+    skill = f"{IAC_STRUCTURE}/skill.yaml"
+    instructions = f"{IAC_STRUCTURE}/references/google-workspace.md"
 
-    check_contains(errors, skill, "name: setup-google-workspace-iac")
+    check_contains(errors, skill, "name: setup-iac-structure")
     check_contains(errors, skill, "Google Workspace")
     check_contains(errors, skill, "Cloud Identity")
     check_contains(errors, skill, "allow-implicit-invocation: false")
@@ -841,9 +907,7 @@ def check_google_workspace_iac_skill(errors: list[str]) -> None:
 
 
 def check_multicloud_iac_structure_skill(errors: list[str]) -> None:
-    instructions = (
-        "config/claudius/skills/setup-multicloud-iac-structure/instructions.md"
-    )
+    instructions = f"{IAC_STRUCTURE}/references/multicloud.md"
 
     check_contains(
         errors,
@@ -902,9 +966,11 @@ def check_shell_template_formatting(errors: list[str]) -> None:
         errors.append("shfmt is required to validate shell skill templates")
         return
 
+    skills_dir = ROOT / "config/claudius/skills"
     shell_templates = sorted(
         str(path.relative_to(ROOT))
-        for path in (ROOT / "config/claudius/skills").glob("*/assets/*.sh.template")
+        for pattern in ("*/assets/*.sh.template", "*/assets/*/*.sh.template")
+        for path in skills_dir.glob(pattern)
     )
     if not shell_templates:
         return
@@ -1320,7 +1386,7 @@ def check_existing_file_merge_policy_details(errors: list[str]) -> None:
             "If `.sqlfluff` already exists",
             "Do not replace the file wholesale",
         ],
-        "config/claudius/skills/setup-tftpl-lint/instructions.md": [
+        f"{TOFU_PROJECT}/references/tftpl.md": [
             "If the variables file already exists",
             "If the script already exists",
         ],
@@ -1384,6 +1450,9 @@ def main() -> int:
     check_stylelint_skill(errors)
     check_rails_db_safety_skill(errors)
     check_tofu_project_skill(errors)
+    check_replaced_tofu_skills(errors)
+    check_iac_structure_skill(errors)
+    check_replaced_iac_structure_skills(errors)
     check_c_lint_skill(errors)
     check_just_skill(errors)
     check_just_lint_skill(errors)

@@ -83,8 +83,8 @@ profile reference.
 
 Add these component skills before generating CI:
 
-1. `/setup-tofu-lint`
-2. `/setup-iac-security`
+1. `/setup-tofu-project components=lint`
+2. `/setup-tofu-project components=security`
 
 #### `polyglot-oss`
 

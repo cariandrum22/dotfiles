@@ -128,22 +128,10 @@ skills:
   setup-rails-project:
     category: rails-ruby
     kind: orchestrator
-  setup-iac-security:
-    category: iac-tofu
-    kind: building-block
-  setup-tftpl-lint:
-    category: iac-tofu
-    kind: building-block
-  setup-tofu-lint:
-    category: iac-tofu
-    kind: building-block
   setup-tofu-project:
     category: iac-tofu
     kind: orchestrator
-  setup-multicloud-iac-structure:
-    category: iac-tofu
-    kind: orchestrator
-  setup-google-workspace-iac:
+  setup-iac-structure:
     category: iac-tofu
     kind: orchestrator
   setup-sql-lint:

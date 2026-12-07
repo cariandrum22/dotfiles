@@ -10,8 +10,11 @@ The Rails consolidation is done: `setup-rails-project` replaced
 components. `setup-ruby-lint` stays separate for non-Rails Ruby. The
 Frontend/TypeScript consolidation is done: `setup-typescript-quality` absorbed
 `setup-biome`, `setup-ts-typecheck`, `setup-typed-eslint-monorepo`,
-`setup-stylelint`, and `setup-pandacss` as opt-in components. The remaining
-items below are still open.
+`setup-stylelint`, and `setup-pandacss` as opt-in components. The IaC/OpenTofu
+consolidation is done: `setup-tofu-project` absorbed `setup-tofu-lint`,
+`setup-tftpl-lint`, and `setup-iac-security` as opt-in components, and
+`setup-iac-structure` replaced `setup-multicloud-iac-structure` and
+`setup-google-workspace-iac`. The remaining items below are still open.
 
 ## Target shape
 
@@ -78,7 +81,8 @@ Existing orchestrators should survive, but change responsibilities:
 
 - `setup-rails-project` replaced `setup-rails-api` (done). It reports missing
   shared baselines but does not run them yet.
-- `setup-tofu-project` should remain primary
+- `setup-tofu-project` should remain primary. It absorbed the OpenTofu lint,
+  tftpl lint, and IaC security skills as opt-in components (done).
 
 Both should compose:
 

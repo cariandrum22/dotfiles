@@ -66,6 +66,8 @@ proposed_primary_skills:
       loop choice, and Terraform/OpenTofu quality gates.
     notes:
       - Existing setup-tofu-project is already close to this role.
+      - It absorbed the OpenTofu lint, tftpl lint, and IaC security skills as
+        opt-in components.
 
 skills:
   organize-context:
@@ -343,38 +345,6 @@ skills:
       testing, and Rails CI skills as opt-in components. It reports missing shared
       baselines and should later hand them off to the cross-project baseline skills.
 
-  setup-iac-security:
-    topic: iac-tofu
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-tofu-project-baseline
-    successor:
-      - setup-tofu-project
-    rationale: >-
-      Important but too narrow for initial discovery. Best bundled into the IaC
-      project baseline.
-
-  setup-tftpl-lint:
-    topic: iac-tofu
-    role: building-block
-    exposure: internal
-    future_action: compose-into-tofu-project-baseline
-    successor:
-      - setup-tofu-project
-    rationale: >-
-      Only relevant when templatefile usage exists, so it should not be a primary
-      top-level skill.
-
-  setup-tofu-lint:
-    topic: iac-tofu
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-tofu-project-baseline
-    successor:
-      - setup-tofu-project
-    rationale: >-
-      Core IaC quality checks belong in the OpenTofu project baseline.
-
   setup-tofu-project:
     topic: iac-tofu
     role: orchestrator
@@ -383,31 +353,30 @@ skills:
     successor: []
     rationale: >-
       Already a strong top-level skill. It should keep its role, but hand off shared
-      governance and local backend choice to cross-project baseline skills.
+      governance and local backend choice to cross-project baseline skills. It
+      absorbed the former OpenTofu lint, tftpl lint, and IaC security skills as
+      the opt-in components lint, tftpl, and security. Each component stays
+      individually selectable through components=..., which runs only the listed
+      components. The commitlint scope argument is unchanged.
 
-  setup-multicloud-iac-structure:
+  setup-iac-structure:
     topic: iac-tofu
     role: orchestrator
     exposure: primary
     future_action: keep-as-primary-architecture-skill
     successor: []
     rationale: >-
-      Multi-cloud and multi-region repository shape is a durable architecture
-      concern that should be handled before project-specific OpenTofu quality gates.
-      It standardizes stack state boundaries, global/regional splits, provider-native
-      ownership paths, and deployment catalog placement across AWS, Azure, and GCP.
-
-  setup-google-workspace-iac:
-    topic: iac-tofu
-    role: orchestrator
-    exposure: primary
-    future_action: keep-as-primary-identity-iac-skill
-    successor: []
-    rationale: >-
-      Google Workspace and Cloud Identity need a dedicated identity-governance
-      IaC model separate from Google Cloud project infrastructure. This skill
-      covers Workspace state boundaries, group-management modes, credential
-      policy, and AWS federation separation.
+      One user-facing IaC repository structure skill. It absorbed the former
+      multi-cloud IaC structure and Google Workspace IaC skills as the opt-in
+      components multicloud and google-workspace. Repository shape is a durable
+      architecture concern that should be handled before project-specific OpenTofu
+      quality gates. multicloud standardizes stack state boundaries,
+      global/regional splits, provider-native ownership paths, and deployment
+      catalog placement across AWS, Azure, and GCP. google-workspace keeps the
+      dedicated identity-governance model for Google Workspace and Cloud Identity,
+      separate from Google Cloud project infrastructure: Workspace state
+      boundaries, group-management modes, credential policy, and AWS federation
+      separation.
 
   setup-sql-lint:
     topic: sql

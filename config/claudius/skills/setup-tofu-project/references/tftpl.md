@@ -2,6 +2,9 @@
 
 Add a strict validation hook for `.tftpl` files by rendering them with `templatefile()` in Terraform/OpenTofu console. This detects syntax errors and missing variables early.
 
+In this file, `$ARGUMENTS` means the `key=value` pairs in the skill arguments
+other than `components=...`.
+
 **The argument `$ARGUMENTS` is an optional list of `key=value` pairs**:
 
 - `engine`: `tofu` or `terraform` (default: `tofu` if available, otherwise `terraform`)
@@ -10,31 +13,8 @@ Add a strict validation hook for `.tftpl` files by rendering them with `template
 
 If no argument is given, use the defaults above.
 
-## Existing Configuration Policy
-
-Before changing an existing repository file, inspect the current content and ask the user to confirm the proposed change. This applies even when the change is additive, such as merging config keys, appending CI steps, adding package scripts, normalizing workflow names, or updating tool versions.
-
-Do not ask when creating a missing file from this skill's template or when the user explicitly requested applying all changes without confirmation. Preserve project-specific settings and avoid replacing entire files unless the user approves that replacement.
-
-When an existing file is involved, present a concise change plan before editing:
-
-- `file`: target path
-- `current_state`: what exists and whether this skill owns it
-- `operation`: `skip`, `merge`, `update`, `replace`, or `create-adjacent`
-- `proposed_delta`: exact setting, block, command, or path change to add or modify
-- `risk`: compatibility, policy, or behavior risk
-- `question`: the approval needed from the user
-
-Default to `skip` or `merge`. Use `replace` only when the user explicitly
-approves replacing that file.
-
-If the user explicitly requested applying all changes without confirmation, do
-not wait for approval after presenting the plan. Still follow the plan, preserve
-project-specific settings, and do not use `replace` unless the user explicitly
-allowed replacement.
-
-Otherwise, if multiple existing files are affected, batch them in one plan and
-wait for approval before editing any of them.
+Component `tftpl` of `/setup-tofu-project`. The Existing Configuration Policy in
+the skill's `instructions.md` applies to every step below.
 
 ## Prerequisites
 
@@ -58,7 +38,7 @@ Do NOT apply both paths. Choose exactly one.
 
 #### A-1. Add hooks to `flake.nix`
 
-Add the hook from [hooks.nix.template](assets/hooks.nix.template) into the `hooks = { ... }` block inside `git-hooks.lib.${system}.run`. Do NOT duplicate if it already exists.
+Add the hook from [hooks.nix.template](../assets/tftpl/hooks.nix.template) into the `hooks = { ... }` block inside `git-hooks.lib.${system}.run`. Do NOT duplicate if it already exists.
 
 Hook added:
 
@@ -72,7 +52,7 @@ Hook added:
 
 If `.pre-commit-config.yaml` does not exist, create it.
 
-Add the hook from [pre-commit-hooks.yaml.template](assets/pre-commit-hooks.yaml.template) to the `repos` list. Do NOT duplicate if it already exists.
+Add the hook from [pre-commit-hooks.yaml.template](../assets/tftpl/pre-commit-hooks.yaml.template) to the `repos` list. Do NOT duplicate if it already exists.
 
 Hook added:
 
@@ -83,7 +63,7 @@ Hook added:
 ### 2. Create `tftpl.vars.json`
 
 If `tftpl.vars.json` does not exist, create it in the project root using the
-template in [tftpl.vars.json.template](assets/tftpl.vars.json.template).
+template in [tftpl.vars.json.template](../assets/tftpl/tftpl.vars.json.template).
 Populate it with all variables required by your templates.
 
 If the variables file already exists, inspect it and ask the user before
@@ -93,7 +73,7 @@ delete project-specific sample values.
 ### 3. Create `scripts/tftpl-validate.sh`
 
 If `scripts/tftpl-validate.sh` does not exist, create it using the template in
-[tftpl-validate.sh.template](assets/tftpl-validate.sh.template). Make it
+[tftpl-validate.sh.template](../assets/tftpl/tftpl-validate.sh.template). Make it
 executable (`chmod +x`).
 
 If the script already exists, inspect it and ask the user before changing it.
