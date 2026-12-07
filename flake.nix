@@ -481,6 +481,14 @@
               pass_filenames = false;
               files = "^scripts/(build-ai-tools|update-ai-tools-all|test-update-ai-tools-all)\\.sh$|^\\.github/workflows/update-ai-tools\\.yml$";
             };
+            commitlint-pre-push-regression = {
+              enable = true;
+              name = "commitlint-pre-push-regression";
+              entry = "${pkgs.bash}/bin/bash -c 'COMMITLINT_BIN=${pkgs.commitlint}/bin/commitlint ${pkgs.bash}/bin/bash scripts/test-commitlint-pre-push.sh'";
+              language = "system";
+              pass_filenames = false;
+              files = "^scripts/(commitlint-pre-push|test-commitlint-pre-push)\\.sh$|^commitlint\\.config\\.cjs$";
+            };
             cursor-updater-regression = {
               enable = true;
               name = "cursor-updater-regression";
@@ -601,11 +609,16 @@
               package = commitizenPackage;
               stages = [ "commit-msg" ];
             };
-            commitlint-pre-push = mkBashHook {
-              name = "commitlint-pre-push";
-              stages = [ "pre-push" ];
-              script = "COMMITLINT_BIN=${pkgs.commitlint}/bin/commitlint ./scripts/commitlint-pre-push.sh";
-            };
+            commitlint-pre-push =
+              mkBashHook {
+                name = "commitlint-pre-push";
+                stages = [ "pre-push" ];
+                script = "COMMITLINT_BIN=${pkgs.commitlint}/bin/commitlint ./scripts/commitlint-pre-push.sh";
+              }
+              // {
+                # Commit messages are linted, not files: run even when the push changes none.
+                always_run = true;
+              };
           };
         in
         {
