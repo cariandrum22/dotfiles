@@ -525,7 +525,8 @@
             };
             fish = {
               enable = true;
-              entry = "${pkgs.fish}/bin/fish --no-execute";
+              # `fish --no-execute a b` parses only `a`, so check one file per run.
+              entry = "${pkgs.bash}/bin/bash -c 'status=0; for file in \"$@\"; do ${pkgs.fish}/bin/fish --no-execute \"$file\" || status=1; done; exit $status' --";
               files = "\\.fish$";
             };
             markdownlint = {
