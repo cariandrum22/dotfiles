@@ -1,4 +1,3 @@
-
 #######################################
 # Detect system architecture and OS
 # Globals:
