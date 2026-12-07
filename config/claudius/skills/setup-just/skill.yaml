@@ -1,10 +1,14 @@
 version: 1
 name: setup-just
-description: Set up a justfile with mandatory recipes and strict shell safety settings.
-  Use when bootstrapping task automation for a new project.
+description: >-
+  Set up a justfile with mandatory recipes and strict shell safety settings.
+  Use when bootstrapping task automation for a new project. Also applies its
+  own opt-in component: justfile formatting check and syntax validation hooks
+  (just --fmt --check, just --evaluate). Use when adding justfile quality
+  checks to a project.
 targets:
   claude-code:
     invocation: manual
-    argument-hint: '[project name, e.g. "my-project"]'
+    argument-hint: '[components=lint] [project name, e.g. "my-project"]'
   codex:
     allow-implicit-invocation: false

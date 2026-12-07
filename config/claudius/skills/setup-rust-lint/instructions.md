@@ -321,7 +321,7 @@ If the user also wants these gates before each push, add only the selected
 hooks at the `pre-push` stage:
 
 - Path A: [pre-push-hooks.nix.template](assets/pre-push-hooks.nix.template),
-  which needs the `mkHookWithStages` helper from `/setup-git-hooks`.
+  which needs the `mkHookWithStages` helper from `/setup-local-quality-loop components=git-hooks`.
 - Path B: [pre-push-hooks.yaml.template](assets/pre-push-hooks.yaml.template).
   Tell the user to run `pre-commit install --hook-type pre-push`.
 

@@ -14,7 +14,13 @@ Frontend/TypeScript consolidation is done: `setup-typescript-quality` absorbed
 consolidation is done: `setup-tofu-project` absorbed `setup-tofu-lint`,
 `setup-tftpl-lint`, and `setup-iac-security` as opt-in components, and
 `setup-iac-structure` replaced `setup-multicloud-iac-structure` and
-`setup-google-workspace-iac`. The remaining items below are still open.
+`setup-google-workspace-iac`. The cross-project foundation consolidation is
+done: `setup-local-quality-loop` absorbed `setup-git-hooks`,
+`setup-shell-lint`, `setup-file-hygiene`, `setup-secrets-scan`, and
+`setup-commitlint` as components, `setup-nix-flake` absorbed `setup-nix-lint`
+and `setup-nix-ci-lint` as opt-in components, and `setup-just` absorbed
+`setup-just-lint` as an opt-in component. The remaining items below are still
+open.
 
 ## Target shape
 
@@ -61,6 +67,12 @@ Current skills such as `setup-git-hooks`, `setup-commitlint`,
 become building blocks behind this adapter instead of the first user-facing
 entry points.
 
+Status: done for the building blocks. They are now the `git-hooks`,
+`commitlint`, `file-hygiene`, `shell`, and `secrets` components of
+`setup-local-quality-loop`, each still selectable on its own with
+`components=...`. The backend choice above is still open: the components
+remain `git-hooks.nix` based.
+
 ### 4. Optional Nix workspace
 
 Keep Nix explicit and optional through a dedicated skill such as
@@ -74,6 +86,12 @@ This skill can compose:
 - `setup-nix-ci-lint`
 
 but it should not define the repository's policy surface.
+
+Status: partly done. `setup-nix-flake` absorbed `setup-nix-lint` and
+`setup-nix-ci-lint` as the opt-in components `lint` and `ci-lint`.
+`setup-git-hooks` became the `git-hooks` component of
+`setup-local-quality-loop`. A separate `setup-nix-workspace` skill does not
+exist yet.
 
 ### 5. Domain baselines stay, but compose shared baselines
 
@@ -96,7 +114,9 @@ Both should compose:
 1. Demote Git and hook implementation details
    Treat `setup-commitlint`, `setup-git-hooks`, `setup-file-hygiene`,
    `setup-secrets-scan`, and `setup-nix-ci-lint` as components rather than
-   primary entry points.
+   primary entry points. Done: the first four are components of
+   `setup-local-quality-loop`, and `setup-nix-ci-lint` is the `ci-lint`
+   component of `setup-nix-flake`.
 
 2. Keep strong language-specific building blocks
    Preserve `setup-python-lint`, `setup-c-lint`, and `setup-sql-lint` as
@@ -132,7 +152,8 @@ Open follow-ups:
    loop, Rust and Lean gates, and GitHub guardrails.
 2. Add a template skill that expands the approved architecture template and
    verifies its file identities, once the revised template is approved.
-3. Fold `suggest-commit` and `setup-commitlint` into the repository
+3. Fold `suggest-commit` and the `commitlint` component of
+   `setup-local-quality-loop` (formerly `setup-commitlint`) into the repository
    collaboration layer.
 4. Consolidate the lint skills per ecosystem. Go, PureScript, TLA+,
    Tamarin, and Kani now have skills. `setup-rust-lint` has opt-in

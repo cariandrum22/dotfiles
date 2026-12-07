@@ -16,7 +16,7 @@ the skill's `instructions.md` applies to every step below.
 - `tsc` must be available in the environment:
   - Nix: `pkgs.typescript` in `devShells.default.packages`
   - npm: `typescript` in `devDependencies`
-- For Nix Flake projects: the project must have `git-hooks.nix` integrated in `flake.nix`. If not, tell the user to run `/setup-git-hooks` first.
+- For Nix Flake projects: the project must have `git-hooks.nix` integrated in `flake.nix`. If not, tell the user to run `/setup-local-quality-loop components=git-hooks` first.
 - For non-Nix projects: `pre-commit` must be installed.
 
 ## Steps

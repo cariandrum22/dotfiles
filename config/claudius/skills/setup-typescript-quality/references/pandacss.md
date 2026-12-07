@@ -18,7 +18,7 @@ the skill's `instructions.md` applies to every step below.
 - The project must have a `package.json`.
 - The project should be React, React Router, Vite, Storybook, or another JS/TS frontend that can run PandaCSS.
 - `node` must be available where hooks run.
-- If the project uses Nix Flakes and git-hooks.nix, ensure `/setup-git-hooks` has already been applied.
+- If the project uses Nix Flakes and git-hooks.nix, ensure `/setup-local-quality-loop components=git-hooks` has already been applied.
 - If the project needs JS/TS linting or type checking, compose this component with `/setup-typescript-quality components=biome,typecheck` ([biome.md](biome.md), [typecheck.md](typecheck.md)).
 
 ## Steps

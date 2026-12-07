@@ -3,10 +3,22 @@ name: setup-local-quality-loop
 description: >-
   Establish a shared local quality loop for a Nix-based repository by composing
   git-hooks.nix, shared lint and secrets hooks, commitlint, and repo-wide lint
-  CI. Supported profiles: rails-monorepo, tofu-infra, and polyglot-oss.
+  CI. Supported profiles: rails-monorepo, tofu-infra, and polyglot-oss. Also
+  applies its own components one at a time: git-hooks.nix (cachix/git-hooks.nix)
+  infrastructure with the mkHook helpers, shell script lint hooks (shellcheck,
+  shfmt), file hygiene hooks (editorconfig, whitespace, line endings, large
+  files, data format validation, markdownlint, typos), secret detection hooks
+  (gitleaks, ripsecrets, detect-aws-credentials, detect-private-keys), and
+  commitlint with Conventional Commits rules, commit-msg and pre-push hooks,
+  and GitHub Actions CI. Use when setting up the loop or adding one of these
+  hook sets to a Nix flake project.
 targets:
   claude-code:
     invocation: manual
-    argument-hint: '[rails-monorepo|tofu-infra|polyglot-oss]'
+    argument-hint: >-
+      [rails-monorepo|tofu-infra|polyglot-oss]
+      [components=git-hooks,shell,file-hygiene,secrets,commitlint]
+      [optional: comma-separated commitlint scopes, e.g.
+      "api,web,ci,deps,docs,nix,scripts,tooling"]
   codex:
     allow-implicit-invocation: false

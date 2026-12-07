@@ -77,33 +77,9 @@ skills:
   setup-nix-flake:
     category: foundation
     kind: bootstrap
-  setup-git-hooks:
-    category: foundation
-    kind: building-block
-  setup-nix-lint:
-    category: foundation
-    kind: building-block
-  setup-shell-lint:
-    category: foundation
-    kind: building-block
-  setup-file-hygiene:
-    category: foundation
-    kind: building-block
-  setup-secrets-scan:
-    category: foundation
-    kind: building-block
-  setup-commitlint:
-    category: foundation
-    kind: building-block
-  setup-nix-ci-lint:
-    category: foundation
-    kind: building-block
   setup-just:
     category: foundation
     kind: bootstrap
-  setup-just-lint:
-    category: foundation
-    kind: building-block
   setup-typescript-quality:
     category: frontend-typescript
     kind: orchestrator

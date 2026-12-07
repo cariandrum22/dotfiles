@@ -2,7 +2,15 @@
 
 Create a `justfile` with mandatory baseline recipes and strict shell safety settings.
 
+It also carries the justfile checks as the opt-in component `lint`. This skill
+replaces `/setup-just-lint`. The component keeps its former procedure, hook
+ids, recipe names, and generated file names, so repositories set up by the
+former skill stay compatible.
+
 **The argument `$ARGUMENTS` is the project name** used for metadata in the justfile (e.g. `my-project`). If no argument is given, infer from the current directory name.
+
+`$ARGUMENTS` may also carry `components=...`; see Arguments below. The project
+name is `$ARGUMENTS` without the `components=...` token.
 
 ## Existing Configuration Policy
 
@@ -33,6 +41,56 @@ wait for approval before editing any of them.
 ## Prerequisites
 
 - `just` must be available in the environment. If the project uses Nix Flakes, `just` MUST be declared in `flake.nix` `devShells.default.buildInputs` (or equivalent). If `just` is not available, tell the user to add `pkgs.just` to their dev shell or install `just` via their system package manager. Do NOT proceed without confirming availability.
+- The `lint` component adds hooks. For Nix Flake projects, `git-hooks.nix` must
+  be integrated in `flake.nix`. If it is not, tell the user to run
+  `/setup-local-quality-loop components=git-hooks` first. For non-Nix projects,
+  `pre-commit` must be installed.
+- The reference lists the full prerequisites of the component. Check them
+  before applying it.
+
+## Components
+
+| Component | Sets up | Procedure |
+|---|---|---|
+| `lint` | Justfile formatting check and syntax validation hooks (`just-fmt-check`, `just-evaluate`) and the `meta-check`, `meta-format`, and `meta-evaluate` recipes | [lint.md](references/lint.md) |
+
+Templates live in `assets/<component>/`. The justfile template stays in
+`assets/`.
+
+## Arguments
+
+`$ARGUMENTS` is optional and may provide:
+
+- `components=...`: a comma-separated list of the component names above.
+- the project name for the justfile metadata.
+
+Example: `/setup-just components=lint`
+
+Everything other than the `components=...` token is the project name, never a
+component list. It keeps the meaning it had before the component was added.
+The component takes no arguments.
+
+`components=...` also selects the kind of run:
+
+- Without `components=...`: justfile run. Run Steps 1 to 6 below and apply no
+  component. This is what `/setup-just` always did.
+- With `components=...`: component-only run. Skip Steps 1 to 6 and apply only
+  the listed components in Step 7. This is what `/setup-just-lint` did on its
+  own.
+
+If a project name is given in a component-only run, report that the justfile
+steps are not part of that run and ask.
+
+## Component Selection
+
+Every component is opt-in. Read `$ARGUMENTS`.
+
+If the user passed `components=...`, use that comma-separated list. Accept only
+the names in the table above. If a name is unknown, report it and ask.
+
+Otherwise apply no component. Do NOT apply all components blindly: the
+mandatory justfile stays minimal. Set up only the components the user names
+through `components=...`, and mention the others as a next step.
 
 ## Steps
 
@@ -134,11 +192,19 @@ Run `just --evaluate` to confirm the justfile parses without errors. Also run
 template. If either command fails, fix syntax or canonical formatting before
 finishing. Do NOT leave a broken or non-canonical generated justfile.
 
+### 7. Apply the selected components
+
+Run this step only in a component-only run.
+
+- `lint`: read [lint.md](references/lint.md) and follow that procedure.
+
+Summarize which components were applied and which were skipped.
+
 ## Important Notes
 
 - The file MUST be named `justfile` (lowercase, no extension). Do NOT use `Justfile`, `justfile.just`, or any other variant.
 - `set shell` is non-negotiable. Projects MUST use bash strict mode. If a specific recipe needs different shell behavior, use a shebang line (`#!/usr/bin/env bash` with custom options) within that recipe only.
-- Do NOT add optional recipes (build, test, lint, format, deploy, docker, release, ci, etc.) — those belong in project-specific extensions or other skills.
+- Do NOT add optional recipes (build, test, lint, format, deploy, docker, release, ci, etc.) — those belong in project-specific extensions or other skills. The `meta-*` recipes of the `lint` component are added only when that component is selected.
 - Do NOT add color variables, decorative output, or emoji to the mandatory template. Keep it minimal and functional.
 - Do NOT add a `version` variable that reads from a `VERSION` file — version management is project-specific.
 - If the user has an existing justfile with custom recipes, preserve all of them unchanged. Only add missing mandatory recipes and settings.

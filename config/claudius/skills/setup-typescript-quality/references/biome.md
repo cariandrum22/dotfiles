@@ -10,7 +10,7 @@ the skill's `instructions.md` applies to every step below.
 ## Prerequisites
 
 - The project must have a `package.json` in the root.
-- For Nix Flake projects: the project must have `git-hooks.nix` integrated in `flake.nix` (with `mkHook`/`mkHookWithStages` helpers available). If not, tell the user to run `/setup-git-hooks` first.
+- For Nix Flake projects: the project must have `git-hooks.nix` integrated in `flake.nix` (with `mkHook`/`mkHookWithStages` helpers available). If not, tell the user to run `/setup-local-quality-loop components=git-hooks` first.
 - For non-Nix projects: `pre-commit` must be installed, or the user must handle hook integration manually.
 
 ## Steps
@@ -90,7 +90,7 @@ Add the following scripts to `package.json` if they do not already exist. Do NOT
 
 ### 5. Add pre-commit hooks
 
-Determine the hook integration method (same logic as `/setup-just-lint` Step 1).
+Determine the hook integration method (same logic as `/setup-just components=lint` Step 1).
 
 #### Path A: Nix git-hooks.nix
 

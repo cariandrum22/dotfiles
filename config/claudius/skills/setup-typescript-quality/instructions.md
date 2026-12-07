@@ -41,7 +41,7 @@ wait for approval before editing any of them.
   environment. Do NOT generate `tsconfig.json`.
 - The `biome`, `typecheck`, and `pandacss` components add hooks. For Nix Flake
   projects, `git-hooks.nix` must be integrated in `flake.nix`. If not, tell the
-  user to run `/setup-git-hooks` first. For non-Nix projects, `pre-commit` must
+  user to run `/setup-local-quality-loop components=git-hooks` first. For non-Nix projects, `pre-commit` must
   be installed, or the user must handle hook integration manually.
 - The `pandacss` component needs `node` where hooks run.
 - Each reference lists the full prerequisites of its component. Check them

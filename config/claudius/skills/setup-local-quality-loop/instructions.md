@@ -3,11 +3,12 @@
 Establish a fast local-and-CI feedback loop for a Nix-based repository without inventing a new
 project-specific policy surface.
 
-**The argument `$ARGUMENTS` is required** and must be one of:
-
-- `rails-monorepo`
-- `tofu-infra`
-- `polyglot-oss`
+It also carries the shared hook building blocks as components: `git-hooks`,
+`shell`, `file-hygiene`, `secrets`, and `commitlint`. This skill replaces
+`/setup-git-hooks`, `/setup-shell-lint`, `/setup-file-hygiene`,
+`/setup-secrets-scan`, and `/setup-commitlint`. Each component keeps its former
+procedure, hook ids, script names, and generated file names, so repositories
+set up by the former skills stay compatible.
 
 ## Existing Configuration Policy
 
@@ -35,9 +36,98 @@ allowed replacement.
 Otherwise, if multiple existing files are affected, batch them in one plan and
 wait for approval before editing any of them.
 
+## Prerequisites
+
+- A profile run expects a Nix-flake project with a root `flake.nix`. Step 1
+  adds the `git-hooks.nix` infrastructure that every later step depends on.
+- The `shell`, `file-hygiene`, `secrets`, and `commitlint` components add hooks
+  to `flake.nix`. `git-hooks.nix` must be integrated in `flake.nix`. In a
+  component-only run, if it is not, tell the user to run
+  `/setup-local-quality-loop components=git-hooks` first, or to add `git-hooks`
+  to the component list.
+- The `commitlint` component needs the `mkHook`/`mkHookWithStages` helpers that
+  the `git-hooks` component adds, and the `commitlint` package in the dev
+  shell.
+- Each reference lists the full prerequisites of its component. Check them
+  before applying that component.
+
+## Components
+
+| Component | Sets up | Procedure |
+|---|---|---|
+| `git-hooks` | git-hooks.nix (cachix/git-hooks.nix) infrastructure in `flake.nix`: the `git-hooks` input, the `mkHook`/`mkHookWithStages` helpers, the `pre-commit-check` binding, and devShell wiring | [git-hooks.md](references/git-hooks.md) |
+| `shell` | Shell script lint hooks (shellcheck, shfmt) | [shell.md](references/shell.md) |
+| `file-hygiene` | File hygiene hooks (editorconfig, whitespace, line endings, large files, data format validation, markdownlint, typos) | [file-hygiene.md](references/file-hygiene.md) |
+| `secrets` | Secret detection hooks (gitleaks, ripsecrets, detect-aws-credentials, detect-private-keys) | [secrets.md](references/secrets.md) |
+| `commitlint` | commitlint with Conventional Commits rules, `commitlint.config.cjs`, `scripts/commitlint-pre-push.sh`, the `commitlint` and `commitlint-pre-push` hooks (commit-msg + pre-push), and GitHub Actions CI steps | [commitlint.md](references/commitlint.md) |
+
+Templates live in `assets/<component>/`. The `git-hooks` component has no
+templates. The `commitlint` component has a supporting reference in
+`references/commitlint/`.
+
+## Arguments
+
+`$ARGUMENTS` may provide:
+
+- a profile name: `rails-monorepo`, `tofu-infra`, or `polyglot-oss`.
+- `components=...`: a comma-separated list of the component names above.
+- a comma-separated list of commitlint scopes for the `commitlint` component,
+  such as `api,web,ci,deps,docs,nix,scripts,tooling`.
+
+Examples:
+
+- `/setup-local-quality-loop tofu-infra`
+- `/setup-local-quality-loop components=git-hooks`
+- `/setup-local-quality-loop components=commitlint api,web,ci,deps,docs`
+
+`components=...` selects the kind of run:
+
+- Without `components=...`: profile run. The profile name is required and must
+  be one of the three names above. Run every step of the Steps below. This is
+  what `/setup-local-quality-loop` always did.
+- With `components=...`: component-only run. Apply only the listed components
+  and skip the profile references and the steps that run other skills. No
+  profile name is needed. This is what `/setup-git-hooks`,
+  `/setup-shell-lint`, `/setup-file-hygiene`, `/setup-secrets-scan`, and
+  `/setup-commitlint` did on their own.
+
+A bare word that equals one of the three profile names is the profile. Any
+other bare comma-separated list is a commitlint scope list, never a
+component list.
+
+The scope list keeps the meaning it had in `/setup-commitlint`. Pass it to the
+`commitlint` component unchanged; [commitlint.md](references/commitlint.md)
+defines how to read it and what to infer when it is omitted. The other
+components take no arguments.
+
+If neither a profile name nor `components=...` is given, stop and ask which
+profile or which components to use. If a profile name is given in a
+component-only run, report that the profile steps are not part of that run and
+ask. If a commitlint scope list is given in a profile run, report that Step 3
+takes the scopes from the profile reference and ask. If a commitlint scope list
+is given and the `commitlint` component is not selected, report it and ask.
+
+## Component Selection
+
+Read `$ARGUMENTS`.
+
+With `components=...`: Every component is opt-in. Use that comma-separated
+list. Accept only the names in the table above. If a name is unknown, report it
+and ask. Set up only the components in the list.
+Do NOT apply all components blindly.
+
+Apply the listed components in the order of the table above, not in the order
+given: `git-hooks` runs first because every other component adds hooks to the
+block it creates. For each component, read its reference file and follow that
+procedure.
+
+Without `components=...` (profile run): all five components are the shared
+foundation of every profile, as they were when this skill ran the former
+skills. Steps 1 and 3 below apply them; do not ask which ones to set up.
+
 ## Profile References
 
-Read the matching quality-profile reference before editing:
+In a profile run, read the matching quality-profile reference before editing:
 
 - `rails-monorepo`:
   [../setup-quality-profile/references/rails-monorepo.md](../setup-quality-profile/references/rails-monorepo.md)
@@ -55,15 +145,21 @@ Extract:
 
 ## Steps
 
+These steps are the profile run. A component-only run applies only the
+components selected under Component Selection and then finishes with Step 6.
+
+For each component step, read its reference file and follow that procedure.
+For each skill step, follow the instructions defined in that skill.
+
 ### 1. Establish the shared Nix hook foundation
 
-Apply these component skills in order:
+Apply these components and skills in order:
 
-1. `/setup-git-hooks`
-2. `/setup-nix-lint`
-3. `/setup-shell-lint`
-4. `/setup-file-hygiene`
-5. `/setup-secrets-scan`
+1. `git-hooks` component: [git-hooks.md](references/git-hooks.md)
+2. `/setup-nix-flake components=lint`
+3. `shell` component: [shell.md](references/shell.md)
+4. `file-hygiene` component: [file-hygiene.md](references/file-hygiene.md)
+5. `secrets` component: [secrets.md](references/secrets.md)
 
 If the repository does not contain a root `flake.nix`, stop and tell the user that this skill
 expects a Nix-flake project.
@@ -109,17 +205,20 @@ surface.
 
 ### 3. Add commitlint with the profile scopes
 
-For `rails-monorepo` and `tofu-infra`, run `/setup-commitlint` with the exact
-scope list from the profile reference.
+Apply the `commitlint` component: read
+[commitlint.md](references/commitlint.md).
 
-For `polyglot-oss`, run `/setup-commitlint` without explicit scopes so it can
+For `rails-monorepo` and `tofu-infra`, apply it with the exact scope list from
+the profile reference.
+
+For `polyglot-oss`, apply it without explicit scopes so it can
 infer the repository taxonomy, then preserve the shared baseline scopes from
 the profile reference and trim anything that does not map to a real durable
 domain in the target repository.
 
 ### 4. Generate the repo-wide lint workflow
 
-Run `/setup-nix-ci-lint` after all hooks are in place.
+Run `/setup-nix-flake components=ci-lint` after all hooks are in place.
 
 ### 5. Normalize the naming surface
 
@@ -136,6 +235,7 @@ After generation, ensure the local and CI surface matches the profile:
 
 Summarize:
 
+- which components were applied and which were skipped
 - which hooks were added
 - which commit scopes were used
 - whether any hook names were normalized
@@ -146,4 +246,11 @@ Summarize:
 - This skill establishes the shared feedback loop. Stack-specific application or platform skills
   should be layered on top by `/setup-quality-profile`.
 - Keep root hook names stable even if the underlying command changes.
+- The `git-hooks` component must run first: every other component and every
+  hook-adding skill depends on the `git-hooks.nix` wiring and the `mkHook`
+  helpers it adds.
+- `/setup-nix-flake components=ci-lint` must run after all hooks are in place
+  because it reads the final hook configuration to generate CI.
+- After a component-only run, summarize only what the applied components
+  changed. The naming-surface checks in Step 5 belong to a profile run.
 - Do NOT silently drop commitlint or PR-title lint from the lint workflow.

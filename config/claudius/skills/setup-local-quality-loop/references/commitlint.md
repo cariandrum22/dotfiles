@@ -3,6 +3,9 @@
 Set up commitlint with robust Conventional Commits rules, local git hooks, and
 CI enforcement.
 
+In this file, `$ARGUMENTS` means the commitlint scope list in the skill
+arguments, without the profile name and the `components=...` token.
+
 **The argument `$ARGUMENTS` is optional** and may provide a comma-separated list
 of desired scopes for this project (e.g.
 `api,web,ci,deps,docs,nix,scripts,tooling`).
@@ -11,40 +14,17 @@ If `$ARGUMENTS` is omitted, infer and optimize the scope taxonomy from the
 existing repository structure and any existing `commitlint.config.cjs`.
 
 Read
-[references/scope-taxonomy.md](references/scope-taxonomy.md)
+[commitlint/scope-taxonomy.md](commitlint/scope-taxonomy.md)
 before deriving the final scope list.
 
-## Existing Configuration Policy
-
-Before changing an existing repository file, inspect the current content and ask the user to confirm the proposed change. This applies even when the change is additive, such as merging config keys, appending CI steps, adding package scripts, normalizing workflow names, or updating tool versions.
-
-Do not ask when creating a missing file from this skill's template or when the user explicitly requested applying all changes without confirmation. Preserve project-specific settings and avoid replacing entire files unless the user approves that replacement.
-
-When an existing file is involved, present a concise change plan before editing:
-
-- `file`: target path
-- `current_state`: what exists and whether this skill owns it
-- `operation`: `skip`, `merge`, `update`, `replace`, or `create-adjacent`
-- `proposed_delta`: exact setting, block, command, or path change to add or modify
-- `risk`: compatibility, policy, or behavior risk
-- `question`: the approval needed from the user
-
-Default to `skip` or `merge`. Use `replace` only when the user explicitly
-approves replacing that file.
-
-If the user explicitly requested applying all changes without confirmation, do
-not wait for approval after presenting the plan. Still follow the plan, preserve
-project-specific settings, and do not use `replace` unless the user explicitly
-allowed replacement.
-
-Otherwise, if multiple existing files are affected, batch them in one plan and
-wait for approval before editing any of them.
+Component `commitlint` of `/setup-local-quality-loop`. The Existing Configuration Policy in
+the skill's `instructions.md` applies to every step below.
 
 ## Prerequisites
 
 - The project must have `git-hooks.nix` integrated in `flake.nix` (with
   `mkHook`/`mkHookWithStages` helpers available). If not, tell the user to run
-  the `setup-git-hooks` skill first.
+  `/setup-local-quality-loop components=git-hooks` first.
 - `commitlint` package must be available in the dev shell. If not already
   present, add `pkgs.commitlint` to `devShells.default.packages`.
 
@@ -94,7 +74,7 @@ time and narrow enough to help routing, review, and release notes.
 ### 2. Create or update `commitlint.config.cjs`
 
 Create or update the file in the project root using the template in
-[commitlint.config.cjs.template](assets/commitlint.config.cjs.template).
+[commitlint.config.cjs.template](../assets/commitlint/commitlint.config.cjs.template).
 Replace `__SCOPES__` with the optimized scopes formatted as JavaScript array
 entries.
 
@@ -109,7 +89,7 @@ If the file already exists:
 ### 3. Create `scripts/commitlint-pre-push.sh`
 
 If `scripts/commitlint-pre-push.sh` does not exist, create it using the template
-in [commitlint-pre-push.sh.template](assets/commitlint-pre-push.sh.template).
+in [commitlint-pre-push.sh.template](../assets/commitlint/commitlint-pre-push.sh.template).
 Make it executable (`chmod +x`).
 
 If the script already exists, inspect it and ask the user before changing it.
@@ -141,7 +121,7 @@ exists, create `.github/workflows/lint.yml`.
 
 Add these three steps **after** the "Run pre-commit hooks" step (or at the end
 of the job if no such step exists). Use the template in
-[ci-steps.yml.template](assets/ci-steps.yml.template).
+[ci-steps.yml.template](../assets/commitlint/ci-steps.yml.template).
 
 Do NOT duplicate if commit lint steps already exist. If they exist but use a
 simpler strategy (e.g. `HEAD~1`), explain the proposed merge-base update and ask

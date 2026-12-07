@@ -7,36 +7,13 @@ As of 2026-02, the justfile ecosystem provides **no third-party linters**. This 
 - `just --fmt --check --unstable` — formatting conformance (check-only, no auto-fix)
 - `just --evaluate` — variable resolution and recipe parse validation
 
-## Existing Configuration Policy
-
-Before changing an existing repository file, inspect the current content and ask the user to confirm the proposed change. This applies even when the change is additive, such as merging config keys, appending CI steps, adding package scripts, normalizing workflow names, or updating tool versions.
-
-Do not ask when creating a missing file from this skill's template or when the user explicitly requested applying all changes without confirmation. Preserve project-specific settings and avoid replacing entire files unless the user approves that replacement.
-
-When an existing file is involved, present a concise change plan before editing:
-
-- `file`: target path
-- `current_state`: what exists and whether this skill owns it
-- `operation`: `skip`, `merge`, `update`, `replace`, or `create-adjacent`
-- `proposed_delta`: exact setting, block, command, or path change to add or modify
-- `risk`: compatibility, policy, or behavior risk
-- `question`: the approval needed from the user
-
-Default to `skip` or `merge`. Use `replace` only when the user explicitly
-approves replacing that file.
-
-If the user explicitly requested applying all changes without confirmation, do
-not wait for approval after presenting the plan. Still follow the plan, preserve
-project-specific settings, and do not use `replace` unless the user explicitly
-allowed replacement.
-
-Otherwise, if multiple existing files are affected, batch them in one plan and
-wait for approval before editing any of them.
+Component `lint` of `/setup-just`. The Existing Configuration Policy in
+the skill's `instructions.md` applies to every step below.
 
 ## Prerequisites
 
 - `just` (>= 1.0.0) must be available in the environment.
-- For Nix Flake projects: the project must have `git-hooks.nix` integrated in `flake.nix` (with `mkHook`/`mkHookWithStages` helpers available). If not, tell the user to run `/setup-git-hooks` first.
+- For Nix Flake projects: the project must have `git-hooks.nix` integrated in `flake.nix` (with `mkHook`/`mkHookWithStages` helpers available). If not, tell the user to run `/setup-local-quality-loop components=git-hooks` first.
 - For non-Nix projects: `pre-commit` must be installed.
 
 ## Steps
@@ -56,7 +33,7 @@ Do NOT apply both paths. Choose exactly one.
 
 #### A-1. Add hooks to `flake.nix`
 
-Add the hooks from [hooks.nix.template](assets/hooks.nix.template) into the `hooks = { ... }` block inside `git-hooks.lib.${system}.run`. Do NOT duplicate hooks that already exist — if a hook already exists, skip it.
+Add the hooks from [hooks.nix.template](../assets/lint/hooks.nix.template) into the `hooks = { ... }` block inside `git-hooks.lib.${system}.run`. Do NOT duplicate hooks that already exist — if a hook already exists, skip it.
 
 Hooks added:
 
@@ -75,7 +52,7 @@ Verify that `pkgs.just` is listed in `devShells.default.packages` (or `buildInpu
 
 If `.pre-commit-config.yaml` does not exist, create it.
 
-Add the hooks from [pre-commit-hooks.yaml.template](assets/pre-commit-hooks.yaml.template) to the `repos` list. Do NOT duplicate hooks that already exist — if hooks with IDs `just-fmt-check` or `just-evaluate` already exist, skip them.
+Add the hooks from [pre-commit-hooks.yaml.template](../assets/lint/pre-commit-hooks.yaml.template) to the `repos` list. Do NOT duplicate hooks that already exist — if hooks with IDs `just-fmt-check` or `just-evaluate` already exist, skip them.
 
 Hooks added:
 

@@ -40,7 +40,7 @@ wait for approval before editing any of them.
   `git-hooks.nix` infrastructure that every later step depends on.
 - The `lint` and `security` components add hooks to `flake.nix`.
   `git-hooks.nix` must be integrated in `flake.nix`. In a component-only run,
-  if it is not, tell the user to run `/setup-git-hooks` first.
+  if it is not, tell the user to run `/setup-local-quality-loop components=git-hooks` first.
 - The `tftpl` component needs `tofu` or `terraform` in the environment and a
   variables JSON file for template rendering. It supports both Nix
   `git-hooks.nix` and pre-commit local hooks.
@@ -64,7 +64,7 @@ Templates live in `assets/<component>/`.
 - `components=...`: a comma-separated list of the component names above.
 - a comma-separated list of allowed commitlint scopes, such as
   `ci,deps,docs,envs,modules,nix,scripts,security,tooling`. If no scope list is
-  given, run `/setup-commitlint` without explicit scopes so it can infer the
+  given, run `/setup-local-quality-loop components=commitlint` without explicit scopes so it can infer the
   repository taxonomy.
 - `engine=...`, `vars_file=...`, `console_dir=...`: `key=value` pairs for the
   `tftpl` component.
@@ -88,7 +88,7 @@ defines how to read them and the defaults when they are omitted. The `lint` and
   `/setup-tftpl-lint`, and `/setup-iac-security` did on their own.
 
 If a commitlint scope list is given in a component-only run, report that
-`/setup-commitlint` is not part of that run and ask. If `engine=...`,
+`/setup-local-quality-loop components=commitlint` is not part of that run and ask. If `engine=...`,
 `vars_file=...`, or `console_dir=...` is given and the `tftpl` component is not
 selected, report it and ask.
 
@@ -120,19 +120,19 @@ In a component-only run, apply only steps 6 to 8, and only for the listed
 components. In a full project setup, skip the component steps that were not
 selected.
 
-### Step 1: `/setup-git-hooks`
+### Step 1: `/setup-local-quality-loop components=git-hooks`
 Add `git-hooks.nix` infrastructure to `flake.nix` (input, helpers, devShell wiring).
 
-### Step 2: `/setup-nix-lint`
+### Step 2: `/setup-nix-flake components=lint`
 Add Nix lint hooks (nixfmt, statix, deadnix) and `nix fmt` formatter output.
 
-### Step 3: `/setup-shell-lint`
+### Step 3: `/setup-local-quality-loop components=shell`
 Add shell script linting (shellcheck, shfmt).
 
-### Step 4: `/setup-file-hygiene`
+### Step 4: `/setup-local-quality-loop components=file-hygiene`
 Add file quality checks (editorconfig, whitespace, large files, data format validation, markdownlint, typos).
 
-### Step 5: `/setup-secrets-scan`
+### Step 5: `/setup-local-quality-loop components=secrets`
 Add secret detection (gitleaks, ripsecrets, detect-aws-credentials, detect-private-keys).
 
 ### Step 6: `lint` component
@@ -147,12 +147,12 @@ Add the `tftpl-validate` hook, `scripts/tftpl-validate.sh`, and `tftpl.vars.json
 Read [security.md](references/security.md).
 Add IaC security scanning (tfsec, trivy).
 
-### Step 9: `/setup-commitlint`
+### Step 9: `/setup-local-quality-loop components=commitlint`
 Add commitlint with Conventional Commits rules, git hooks, and CI enforcement.
 Pass the commitlint scope list from `$ARGUMENTS` through only when explicit scopes were provided; otherwise let
-`/setup-commitlint` infer and optimize scopes from the repository layout.
+`/setup-local-quality-loop components=commitlint` infer and optimize scopes from the repository layout.
 
-### Step 10: `/setup-nix-ci-lint`
+### Step 10: `/setup-nix-flake components=ci-lint`
 Generate `.github/workflows/lint.yml` from the flake.nix hook configuration using Determinate Systems actions.
 
 ### Step 11: `/setup-github-guardrails tofu-infra`
@@ -180,9 +180,9 @@ Also summarize any remaining reproducibility gaps:
 ## Important Notes
 
 - Each step is idempotent — if hooks or config already exist, they are skipped, not duplicated.
-- The execution order matters: `setup-git-hooks` must run first as all other skills depend on it.
-- `/setup-nix-ci-lint` must run after all hooks are in place because it reads the final hook configuration to generate CI.
+- The execution order matters: `/setup-local-quality-loop components=git-hooks` must run first as all other skills depend on it.
+- `/setup-nix-flake components=ci-lint` must run after all hooks are in place because it reads the final hook configuration to generate CI.
 - `/setup-github-guardrails` must run after workflows exist so it can normalize the hosted enforcement surface.
-- The `lint`, `tftpl`, and `security` components must run before `/setup-nix-ci-lint` for the same reason: each one adds hooks.
+- The `lint`, `tftpl`, and `security` components must run before `/setup-nix-flake components=ci-lint` for the same reason: each one adds hooks.
 - After a component-only run, list only what the applied components need. The config-file and reproducibility lists above belong to a full project setup.
 - This skill is designed for OpenTofu IaC projects. For application projects with different language tooling, use the individual skills selectively instead.

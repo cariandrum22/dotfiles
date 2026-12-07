@@ -1,10 +1,19 @@
 version: 1
 name: setup-nix-flake
-description: Create a minimal Nix Flake skeleton (flake.nix + .envrc) for a new project.
-  Use when bootstrapping a Nix-based development environment.
+description: >-
+  Create a minimal Nix Flake skeleton (flake.nix + .envrc) for a new project.
+  Use when bootstrapping a Nix-based development environment. Also applies its
+  own opt-in components: Nix lint hooks (nixfmt, statix, deadnix) with the
+  nix fmt formatter output, and a GitHub Actions lint CI workflow generated
+  from the flake.nix hook configuration with Determinate Systems Nix actions,
+  minimal permissions, project-flake-managed tools, and local/CI hook parity.
+  Use when adding Nix-specific linting or a reproducible lint CI to a Nix
+  project with pre-commit hooks.
 targets:
   claude-code:
     invocation: manual
-    argument-hint: '[project description, e.g. "Development environment for my-api"]'
+    argument-hint: >-
+      [components=lint,ci-lint]
+      [project description, e.g. "Development environment for my-api"]
   codex:
     allow-implicit-invocation: false

@@ -44,7 +44,7 @@ wait for approval before editing any of them.
 - The project must have a `pyproject.toml` in the root. If not, tell the user
   to create one first (`uv init`, `poetry init`, or manually).
 - For Nix Flake projects: the project must have `git-hooks.nix` integrated in
-  `flake.nix`. If not, tell the user to run the `setup-git-hooks` skill first.
+  `flake.nix`. If not, tell the user to run `/setup-local-quality-loop components=git-hooks` first.
 - For non-Nix projects: `pre-commit` must be installed.
 
 ## Steps

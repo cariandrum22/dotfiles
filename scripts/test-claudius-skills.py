@@ -87,6 +87,41 @@ REPLACED_IAC_STRUCTURE_SKILLS = [
     "setup-multicloud-iac-structure",
     "setup-google-workspace-iac",
 ]
+LOCAL_LOOP = "config/claudius/skills/setup-local-quality-loop"
+LOCAL_LOOP_COMPONENTS: dict[str, list[str]] = {
+    "git-hooks": [],
+    "shell": ["hooks.nix.template"],
+    "file-hygiene": ["hooks.nix.template"],
+    "secrets": ["hooks.nix.template"],
+    "commitlint": [
+        "commitlint.config.cjs.template",
+        "commitlint-pre-push.sh.template",
+        "ci-steps.yml.template",
+    ],
+}
+REPLACED_LOCAL_LOOP_SKILLS = [
+    "setup-git-hooks",
+    "setup-shell-lint",
+    "setup-file-hygiene",
+    "setup-secrets-scan",
+    "setup-commitlint",
+]
+NIX_FLAKE = "config/claudius/skills/setup-nix-flake"
+NIX_FLAKE_COMPONENTS = {
+    "lint": ["hooks.nix.template", "formatter.nix.template"],
+    "ci-lint": ["lint.yml.template"],
+}
+REPLACED_NIX_FLAKE_SKILLS = [
+    "setup-nix-lint",
+    "setup-nix-ci-lint",
+]
+JUST = "config/claudius/skills/setup-just"
+JUST_COMPONENTS = {
+    "lint": ["hooks.nix.template", "pre-commit-hooks.yaml.template"],
+}
+REPLACED_JUST_SKILLS = [
+    "setup-just-lint",
+]
 
 
 def read(relative_path: str) -> str:
@@ -149,7 +184,7 @@ def check_uses_are_sha_pinned(errors: list[str], relative_path: str) -> None:
 
 
 def check_ci_skill(errors: list[str]) -> None:
-    ci_template = "config/claudius/skills/setup-nix-ci-lint/assets/lint.yml.template"
+    ci_template = f"{NIX_FLAKE}/assets/ci-lint/lint.yml.template"
     check_uses_are_sha_pinned(errors, ci_template)
     check_contains(errors, ci_template, "contents: read")
     check_contains(errors, ci_template, "--show-diff-on-failure")
@@ -157,7 +192,7 @@ def check_ci_skill(errors: list[str]) -> None:
     check_not_contains(errors, ci_template, "SKIP:")
     check_not_regex(errors, ci_template, r"uses:\s+[^@\s]+@v\d+")
 
-    ci_instructions = "config/claudius/skills/setup-nix-ci-lint/instructions.md"
+    ci_instructions = f"{NIX_FLAKE}/references/ci-lint.md"
     check_contains(errors, ci_instructions, "`tflint` | `nix develop -c tflint --init`")
     check_contains(errors, ci_instructions, "Do not skip hooks in CI by default.")
     check_contains(errors, ci_instructions, "`pre-commit-check.enabledPackages`")
@@ -200,18 +235,15 @@ def check_tofu_skill(errors: list[str]) -> None:
     )
     check_not_regex(errors, tofu_hook, r"init -backend=false(?! -lockfile=readonly)")
 
-    formatter = "config/claudius/skills/setup-nix-lint/assets/formatter.nix.template"
+    formatter = f"{NIX_FLAKE}/assets/lint/formatter.nix.template"
     check_contains(errors, formatter, 'git ls-files -- "$@"')
     check_not_contains(errors, formatter, 'exec ${pkgs.nixfmt}/bin/nixfmt "$@"')
 
 
 def check_commitlint_skill(errors: list[str]) -> None:
-    template = "config/claudius/skills/setup-commitlint/assets/ci-steps.yml.template"
-    instructions = "config/claudius/skills/setup-commitlint/instructions.md"
-    pre_push = (
-        "config/claudius/skills/setup-commitlint/assets/"
-        "commitlint-pre-push.sh.template"
-    )
+    template = f"{LOCAL_LOOP}/assets/commitlint/ci-steps.yml.template"
+    instructions = f"{LOCAL_LOOP}/references/commitlint.md"
+    pre_push = f"{LOCAL_LOOP}/assets/commitlint/commitlint-pre-push.sh.template"
 
     check_contains(errors, template, "BEFORE_SHA: ${{ github.event.before }}")
     check_contains(
@@ -364,9 +396,22 @@ def check_lean_lint_skill(errors: list[str]) -> None:
 
 
 def check_just_skill(errors: list[str]) -> None:
-    template = "config/claudius/skills/setup-just/assets/justfile.template"
-    instructions = "config/claudius/skills/setup-just/instructions.md"
+    template = f"{JUST}/assets/justfile.template"
+    instructions = f"{JUST}/instructions.md"
+    skill = f"{JUST}/skill.yaml"
 
+    check_component_skill(errors, JUST, JUST_COMPONENTS)
+    check_contains(errors, skill, "allow-implicit-invocation: false")
+    check_contains(errors, skill, "[project name,")
+    check_contains(errors, instructions, "never a\ncomponent list")
+    check_contains(errors, instructions, "component-only run")
+    check_contains(errors, instructions, "Otherwise apply no component")
+    check_contains(errors, instructions, "### 7. Apply the selected components")
+    check_contains(
+        errors,
+        instructions,
+        "`/setup-local-quality-loop components=git-hooks`",
+    )
     check_contains(errors, template, "set positional-arguments")
     check_contains(errors, template, "set export")
     check_contains(errors, template, "{{ project_name }}")
@@ -407,7 +452,7 @@ def check_profile_policy(errors: list[str]) -> None:
     )
     check_contains(errors, guardrails, "If the peeled ref is absent")
 
-    local_loop = "config/claudius/skills/setup-local-quality-loop/instructions.md"
+    local_loop = f"{LOCAL_LOOP}/instructions.md"
     check_contains(errors, local_loop, "CI does not skip local hooks by default")
 
     tofu_project = f"{TOFU_PROJECT}/instructions.md"
@@ -464,8 +509,8 @@ def check_pandacss_skill(errors: list[str]) -> None:
 
 
 def check_file_hygiene_skill(errors: list[str]) -> None:
-    hooks = "config/claudius/skills/setup-file-hygiene/assets/hooks.nix.template"
-    instructions = "config/claudius/skills/setup-file-hygiene/instructions.md"
+    hooks = f"{LOCAL_LOOP}/assets/file-hygiene/hooks.nix.template"
+    instructions = f"{LOCAL_LOOP}/references/file-hygiene.md"
 
     check_contains(errors, hooks, "final-newline-check")
     check_contains(errors, hooks, "trailing-whitespace-check")
@@ -646,7 +691,11 @@ def check_typescript_quality_skill(errors: list[str]) -> None:
     check_contains(errors, instructions, "### 2. Check overlaps and conflicts")
     check_contains(errors, instructions, "do not set up both for one surface")
     check_contains(errors, instructions, "Do NOT remove anything")
-    check_contains(errors, instructions, "/setup-git-hooks")
+    check_contains(
+        errors,
+        instructions,
+        "`/setup-local-quality-loop components=git-hooks`",
+    )
     for name in TS_QUALITY_ESLINT_REFERENCES:
         check_contains(errors, eslint, f"(eslint/{name})")
         if not (ROOT / TS_QUALITY / "references/eslint" / name).is_file():
@@ -774,7 +823,7 @@ def check_tofu_project_skill(errors: list[str]) -> None:
     instructions = f"{TOFU_PROJECT}/instructions.md"
     skill = f"{TOFU_PROJECT}/skill.yaml"
     tftpl = f"{TOFU_PROJECT}/references/tftpl.md"
-    local_loop = "config/claudius/skills/setup-local-quality-loop/instructions.md"
+    local_loop = f"{LOCAL_LOOP}/instructions.md"
     content = read(instructions)
 
     check_component_skill(errors, TOFU_PROJECT, TOFU_PROJECT_COMPONENTS)
@@ -784,8 +833,16 @@ def check_tofu_project_skill(errors: list[str]) -> None:
     check_contains(errors, instructions, "never a\ncomponent list")
     check_contains(errors, instructions, "component-only run")
     check_contains(errors, instructions, "`lint`, `security`: propose these by default")
-    check_contains(errors, instructions, "/setup-git-hooks")
-    check_contains(errors, instructions, "must run before `/setup-nix-ci-lint`")
+    check_contains(
+        errors,
+        instructions,
+        "`/setup-local-quality-loop components=git-hooks`",
+    )
+    check_contains(
+        errors,
+        instructions,
+        "must run before `/setup-nix-flake components=ci-lint`",
+    )
     check_contains(errors, tftpl, "other than `components=...`")
     check_contains(errors, local_loop, "`/setup-tofu-project components=lint`")
     check_contains(errors, local_loop, "`/setup-tofu-project components=security`")
@@ -831,6 +888,70 @@ def check_replaced_iac_structure_skills(errors: list[str]) -> None:
     check_replaced_skills(errors, IAC_STRUCTURE, REPLACED_IAC_STRUCTURE_SKILLS)
 
 
+def check_local_quality_loop_skill(errors: list[str]) -> None:
+    instructions = f"{LOCAL_LOOP}/instructions.md"
+    skill = f"{LOCAL_LOOP}/skill.yaml"
+    commitlint = f"{LOCAL_LOOP}/references/commitlint.md"
+
+    check_component_skill(errors, LOCAL_LOOP, LOCAL_LOOP_COMPONENTS)
+    check_contains(errors, skill, "allow-implicit-invocation: false")
+    check_contains(errors, skill, "[rails-monorepo|tofu-infra|polyglot-oss]")
+    check_contains(errors, skill, "comma-separated commitlint scopes")
+    check_contains(errors, instructions, "never a\ncomponent list")
+    check_contains(errors, instructions, "component-only run")
+    check_contains(errors, instructions, "profile run")
+    check_contains(errors, instructions, "`git-hooks` runs first")
+    check_contains(errors, instructions, "do not ask which ones to set up")
+    check_contains(errors, instructions, "`/setup-nix-flake components=lint`")
+    check_contains(errors, instructions, "`/setup-nix-flake components=ci-lint`")
+    check_contains(errors, instructions, "expects a Nix-flake project")
+    check_contains(errors, commitlint, "without the profile name")
+    check_contains(errors, commitlint, "(commitlint/scope-taxonomy.md)")
+    check_not_contains(errors, commitlint, "](references/")
+    if not (ROOT / LOCAL_LOOP / "references/commitlint/scope-taxonomy.md").is_file():
+        errors.append(
+            f"{LOCAL_LOOP}/references/commitlint/scope-taxonomy.md: missing reference",
+        )
+
+
+def check_replaced_local_quality_loop_skills(errors: list[str]) -> None:
+    check_replaced_skills(errors, LOCAL_LOOP, REPLACED_LOCAL_LOOP_SKILLS)
+
+
+def check_nix_flake_skill(errors: list[str]) -> None:
+    instructions = f"{NIX_FLAKE}/instructions.md"
+    skill = f"{NIX_FLAKE}/skill.yaml"
+    ci_lint = f"{NIX_FLAKE}/references/ci-lint.md"
+
+    check_component_skill(errors, NIX_FLAKE, NIX_FLAKE_COMPONENTS)
+    check_contains(errors, skill, "allow-implicit-invocation: false")
+    check_contains(errors, skill, "[project description,")
+    check_contains(errors, instructions, "never a component list")
+    check_contains(errors, instructions, "component-only run")
+    check_contains(errors, instructions, "Otherwise apply no component")
+    check_contains(errors, instructions, "### 7. Apply the selected components")
+    check_contains(errors, instructions, "`ci-lint` must run last")
+    check_contains(
+        errors,
+        instructions,
+        "`/setup-local-quality-loop components=git-hooks`",
+    )
+    check_contains(errors, ci_lint, "`assets/commitlint/ci-steps.yml.template`")
+    errors.extend(
+        f"{NIX_FLAKE}/assets/{name}: missing asset"
+        for name in ["flake.nix.template", "envrc.template"]
+        if not (ROOT / NIX_FLAKE / "assets" / name).is_file()
+    )
+
+
+def check_replaced_nix_flake_skills(errors: list[str]) -> None:
+    check_replaced_skills(errors, NIX_FLAKE, REPLACED_NIX_FLAKE_SKILLS)
+
+
+def check_replaced_just_skills(errors: list[str]) -> None:
+    check_replaced_skills(errors, JUST, REPLACED_JUST_SKILLS)
+
+
 def check_c_lint_skill(errors: list[str]) -> None:
     instructions = "config/claudius/skills/setup-c-lint/instructions.md"
     hooks = "config/claudius/skills/setup-c-lint/assets/hooks.nix.template"
@@ -855,8 +976,8 @@ def check_c_lint_skill(errors: list[str]) -> None:
 
 
 def check_just_lint_skill(errors: list[str]) -> None:
-    instructions = "config/claudius/skills/setup-just-lint/instructions.md"
-    hooks = "config/claudius/skills/setup-just-lint/assets/hooks.nix.template"
+    instructions = f"{JUST}/references/lint.md"
+    hooks = f"{JUST}/assets/lint/hooks.nix.template"
 
     check_contains(errors, hooks, 'mkHook "just-evaluate" "just --evaluate"')
     check_not_contains(errors, hooks, "just --evaluate --justfile")
@@ -1162,7 +1283,7 @@ def check_codex_rendered_setup_skill_policy(errors: list[str]) -> None:
 
 
 def check_git_hooks_skill(errors: list[str]) -> None:
-    instructions = "config/claudius/skills/setup-git-hooks/instructions.md"
+    instructions = f"{LOCAL_LOOP}/references/git-hooks.md"
 
     check_contains_normalized(errors, instructions, "report the proposed rename")
     check_contains_normalized(errors, instructions, "ask the user before changing it")
@@ -1358,7 +1479,7 @@ def check_python_lint_placeholders(errors: list[str]) -> None:
 
 def check_existing_file_merge_policy_details(errors: list[str]) -> None:
     expectations = {
-        "config/claudius/skills/setup-commitlint/instructions.md": [
+        f"{LOCAL_LOOP}/references/commitlint.md": [
             "If the script already exists",
             "Merge the missing merge-base behavior",
         ],
@@ -1378,7 +1499,7 @@ def check_existing_file_merge_policy_details(errors: list[str]) -> None:
             "If the script already exists",
             "Merge missing Lean quality checks",
         ],
-        "config/claudius/skills/setup-secrets-scan/instructions.md": [
+        f"{LOCAL_LOOP}/references/secrets.md": [
             "include exactly one `--config .gitleaks.toml`",
             "ask the user before changing it",
         ],
@@ -1390,7 +1511,7 @@ def check_existing_file_merge_policy_details(errors: list[str]) -> None:
             "If the variables file already exists",
             "If the script already exists",
         ],
-        "config/claudius/skills/setup-just/instructions.md": [
+        f"{JUST}/instructions.md": [
             "or replacing mandatory settings",
             "before adding the mandatory recipe name as a wrapper",
         ],
@@ -1399,7 +1520,7 @@ def check_existing_file_merge_policy_details(errors: list[str]) -> None:
             "ask the user before changing it",
             "preserve the current values",
         ],
-        "config/claudius/skills/setup-nix-ci-lint/instructions.md": [
+        f"{NIX_FLAKE}/references/ci-lint.md": [
             "check whether equivalent commitlint or PR-title",
             "Do NOT duplicate them",
             "replacing or rewriting those steps",
@@ -1453,8 +1574,13 @@ def main() -> int:
     check_replaced_tofu_skills(errors)
     check_iac_structure_skill(errors)
     check_replaced_iac_structure_skills(errors)
+    check_local_quality_loop_skill(errors)
+    check_replaced_local_quality_loop_skills(errors)
+    check_nix_flake_skill(errors)
+    check_replaced_nix_flake_skills(errors)
     check_c_lint_skill(errors)
     check_just_skill(errors)
+    check_replaced_just_skills(errors)
     check_just_lint_skill(errors)
     check_google_workspace_iac_skill(errors)
     check_multicloud_iac_structure_skill(errors)

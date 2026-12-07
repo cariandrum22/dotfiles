@@ -48,13 +48,19 @@ proposed_primary_skills:
     notes:
       - This is where current git hook and local lint setup skills should converge.
       - Backend selection should be explicit rather than hard-coded to Nix.
+      - It absorbed the git-hooks.nix, shell lint, file hygiene, secrets scan, and
+        commitlint skills as components. Backend selection is still open; the
+        components remain git-hooks.nix based.
   setup-nix-workspace:
     purpose: >-
       Optional Nix-based workspace bootstrap for teams that want reproducible local
       environments and hook execution through flakes.
     notes:
       - Keep separate from repository governance.
-      - Can compose setup-git-hooks and Nix-specific lint/CI helpers when selected.
+      - Can compose the git-hooks component of setup-local-quality-loop and the
+        lint and ci-lint components of setup-nix-flake when selected.
+      - setup-nix-flake absorbed the Nix lint and Nix CI lint skills as opt-in
+        components, so it is already close to this role.
   setup-rails-project:
     purpose: Rails-focused project baseline that composes repo baseline, local quality
       loop choice, and Rails/Ruby quality gates.
@@ -132,7 +138,14 @@ skills:
     rationale: >-
       This skill coordinates local hooks, commitlint, and repo-wide lint CI for a
       chosen repository profile. It should stay separate from hosted GitHub policy
-      while sharing the same naming and check contract.
+      while sharing the same naming and check contract. It absorbed the former
+      git-hooks.nix, shell lint, file hygiene, secrets scan, and commitlint skills
+      as the components git-hooks, shell, file-hygiene, secrets, and commitlint.
+      A profile run applies all five as before. Each component stays individually
+      selectable through components=..., which runs only the listed components.
+      Hosted secret scanning and PR-title lint should still become the primary
+      guardrails in setup-github-guardrails, with these local hooks as optional
+      acceleration.
 
   setup-quality-profile:
     topic: foundation
@@ -153,90 +166,11 @@ skills:
       - setup-nix-workspace
     rationale: >-
       Valuable for teams choosing Nix, but optional relative to repository
-      governance and collaboration rules.
-
-  setup-git-hooks:
-    topic: foundation
-    role: substrate
-    exposure: secondary
-    future_action: absorb-into-backend-selection
-    successor:
-      - setup-local-quality-loop
-      - setup-nix-workspace
-    rationale: >-
-      Hook infrastructure is important, but should be selected or adapted by a
-      higher-level local quality skill instead of being the first user-facing step.
-
-  setup-nix-lint:
-    topic: foundation
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-nix-workspace
-    successor:
-      - setup-nix-workspace
-      - setup-local-quality-loop
-    rationale: >-
-      Useful once Nix is selected, but too implementation-specific to be a primary
-      repo-baseline entry point.
-
-  setup-shell-lint:
-    topic: foundation
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-local-quality-loop
-    successor:
-      - setup-local-quality-loop
-    rationale: >-
-      Good guardrail, but one of several local quality checks rather than a top-level
-      setup experience.
-
-  setup-file-hygiene:
-    topic: foundation
-    role: building-block
-    exposure: secondary
-    future_action: compose-into-local-quality-loop
-    successor:
-      - setup-local-quality-loop
-      - setup-repository-baseline
-    rationale: >-
-      File hygiene matters broadly, but its policy belongs in the repo baseline while
-      its local enforcement belongs in the local quality loop.
-
-  setup-secrets-scan:
-    topic: foundation
-    role: building-block
-    exposure: secondary
-    future_action: split-between-platform-and-local-enforcement
-    successor:
-      - setup-github-guardrails
-      - setup-local-quality-loop
-    rationale: >-
-      Secret scanning is important, but should prefer hosted scanning and CI as the
-      primary guardrail, with local hooks as optional acceleration.
-
-  setup-commitlint:
-    topic: foundation
-    role: building-block
-    exposure: internal
-    future_action: fold-into-github-guardrails-and-local-quality-loop
-    successor:
-      - setup-github-guardrails
-      - setup-local-quality-loop
-    rationale: >-
-      Commit-message policy is real, but direct commitlint setup is too narrow for a
-      primary skill. PR-title lint and squash-merge policy should dominate.
-
-  setup-nix-ci-lint:
-    topic: foundation
-    role: building-block
-    exposure: internal
-    future_action: fold-into-github-guardrails-when-nix-backend-selected
-    successor:
-      - setup-github-guardrails
-      - setup-nix-workspace
-    rationale: >-
-      CI generation from Nix hook config is useful, but only after a Nix substrate
-      has been chosen.
+      governance and collaboration rules. It absorbed the former Nix lint and Nix
+      CI lint skills as the opt-in components lint and ci-lint. A run without
+      components=... still creates only the flake skeleton. Each component stays
+      individually selectable through components=..., which runs only the listed
+      components.
 
   setup-just:
     topic: foundation
@@ -246,17 +180,9 @@ skills:
     successor: []
     rationale: >-
       Task runner bootstrap is optional infrastructure. It should not be conflated
-      with repository governance.
-
-  setup-just-lint:
-    topic: foundation
-    role: building-block
-    exposure: internal
-    future_action: compose-into-local-quality-loop-when-just-is-adopted
-    successor:
-      - setup-local-quality-loop
-    rationale: >-
-      Only relevant after choosing just, so it should not remain prominent on its own.
+      with repository governance. It absorbed the former just lint skill as the
+      opt-in component lint, which is only relevant after choosing just. A run
+      without components=... still creates only the justfile.
 
   setup-typescript-quality:
     topic: frontend-typescript
