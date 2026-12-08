@@ -117,7 +117,15 @@ form.
 [ci-steps.yml.template](../assets/commitlint/ci-steps.yml.template) defines
 three steps: commit messages on push, commit messages on pull requests, and
 the pull request title. The title is linted with the same configuration
-because it becomes the subject of a squash merge.
+because it becomes the subject of a squash merge. GitHub appends ` (#<number>)`
+to that subject, so the step lints the title with that suffix: a title that
+fits `header-max-length` only without the suffix fails here, instead of
+leaving an over-long subject on the default branch.
+
+- The `commitlint-pre-push` hook skips commits that are already on a
+  remote-tracking ref, such as the squash merges of the default branch
+  merged into a feature branch. They were checked where they were made; the
+  hook still lints every new commit of the push.
 
 - The steps read only the local clone and make no network call. They need
   the checkout to use `fetch-depth: 0` and fail on a shallow clone; the

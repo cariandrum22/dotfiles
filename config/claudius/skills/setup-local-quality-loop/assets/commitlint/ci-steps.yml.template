@@ -63,12 +63,17 @@
       - name: Lint PR title
         if: github.event_name == 'pull_request'
         env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           if [ -z "${PR_TITLE//[[:space:]]/}" ]; then
             echo "::error::The pull request title is empty." >&2
             exit 1
           fi
-          # Read the title from stdin. With `--edit`, a title that starts
-          # with `#` is dropped as a comment and passes without being linted.
-          printf '%s\n' "$PR_TITLE" | nix develop -c commitlint --config commitlint.config.cjs
+          # Lint the subject a squash merge writes: the title followed by
+          # " (#<number>)", so that the subject on the default branch also
+          # fits header-max-length. Read it from stdin. With `--edit`, a
+          # title that starts with `#` is dropped as a comment and passes
+          # without being linted.
+          printf '%s (#%s)\n' "$PR_TITLE" "$PR_NUMBER" |
+            nix develop -c commitlint --config commitlint.config.cjs

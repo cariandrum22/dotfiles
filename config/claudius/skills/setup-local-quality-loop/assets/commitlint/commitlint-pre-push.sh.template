@@ -15,6 +15,10 @@
 # commit reachable from the pushed tip that is on no remote-tracking ref is
 # linted; for a root push that is the whole history.
 #
+# In every case, a commit that is already on a remote-tracking ref is not
+# linted again: it came from upstream (such as a merged default branch, whose
+# squash-merge subjects carry a " (#N)" suffix) or was linted when pushed.
+#
 # Everything else is an error. The hook must never pass without linting.
 #
 # Usage: commitlint-pre-push.sh [path to commitlint]
@@ -48,7 +52,7 @@ command -v "$commitlint_bin" >/dev/null 2>&1 ||
   die "commitlint binary not found: $commitlint_bin"
 
 lint_range() {
-  local from_sha="$1" to_sha="$2" count
+  local from_sha="$1" to_sha="$2" count new sha failed=0
   count="$(git rev-list --count "$from_sha..$to_sha")"
   if [ "$count" -eq 0 ]; then
     # commitlint exits 0 on an empty range. That is only legitimate for a push
@@ -57,7 +61,24 @@ lint_range() {
     note "push to $remote_name adds no commits, nothing to lint"
     return 0
   fi
-  "$commitlint_bin" --config "$config_path" --from "$from_sha" --to "$to_sha"
+  # Commits already on a remote-tracking ref came from upstream, for example
+  # the default branch merged into this one, whose squash-merge subjects end
+  # in " (#N)". They were checked where they were made; lint only the new ones.
+  new="$(git rev-list --count "$from_sha..$to_sha" --not --remotes)"
+  if [ "$new" -eq "$count" ]; then
+    "$commitlint_bin" --config "$config_path" --from "$from_sha" --to "$to_sha"
+  elif [ "$new" -eq 0 ]; then
+    note "all $count commits in $from_sha..$to_sha are on a remote-tracking ref," \
+      "nothing to lint"
+  else
+    note "skipping $((count - new)) commits that are on a remote-tracking ref," \
+      "linting $new commits one by one"
+    for sha in $(git rev-list --reverse "$from_sha..$to_sha" --not --remotes); do
+      git log -1 --format=%B "$sha" |
+        "$commitlint_bin" --config "$config_path" || failed=1
+    done
+    return "$failed"
+  fi
 }
 
 # Print the merge base of $1 with the first default branch of the remote that

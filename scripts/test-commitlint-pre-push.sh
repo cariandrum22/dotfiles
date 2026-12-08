@@ -214,6 +214,30 @@ fixture_git update-ref refs/remotes/origin/main "$bad"
 expect_pass "no range, bad commit before the merge base" \
   PRE_COMMIT_REMOTE_NAME=origin PRE_COMMIT_LOCAL_BRANCH=refs/heads/main
 
+# N11: a branch that merges the default branch pushes the upstream commits
+# too. A squash-merge subject there ends in " (#N)" and can exceed the header
+# limit; it is on a remote-tracking ref already, so it is not linted again.
+long_subject="feat: $(printf 'x%.0s' $(seq 1 92)) (#12)"
+upstream="$(fixture_git commit-tree "$tree" -p "$base" -m "$long_subject")"
+feature_old="$(fixture_git commit-tree "$tree" -p "$base" -m "feat: start the feature")"
+merge_upstream="$(fixture_git commit-tree "$tree" -p "$feature_old" -p "$upstream" \
+  -m "Merge branch 'main' into feature")"
+feature_new="$(fixture_git commit-tree "$tree" -p "$merge_upstream" -m "fix: finish it")"
+feature_bad="$(fixture_git commit-tree "$tree" -p "$merge_upstream" -m "Finish it.")"
+fixture_git update-ref refs/remotes/origin/main "$upstream"
+expect_pass "merged default branch, long upstream subject" \
+  PRE_COMMIT_FROM_REF="$feature_old" PRE_COMMIT_TO_REF="$feature_new" \
+  PRE_COMMIT_REMOTE_NAME=origin
+grep -q "skipping 1 commits" "$output_log" ||
+  fail "merged default branch: expected the upstream commit to be skipped"
+expect_fail "merged default branch, bad new commit" "type-empty" \
+  PRE_COMMIT_FROM_REF="$feature_old" PRE_COMMIT_TO_REF="$feature_bad" \
+  PRE_COMMIT_REMOTE_NAME=origin
+fixture_git update-ref -d refs/remotes/origin/main
+expect_fail "long subject not on a remote" "header-max-length" \
+  PRE_COMMIT_FROM_REF="$feature_old" PRE_COMMIT_TO_REF="$feature_new" \
+  PRE_COMMIT_REMOTE_NAME=origin
+
 rm "$fixture/commitlint.config.cjs"
 expect_fail "missing config" "commitlint config not found" \
   PRE_COMMIT_FROM_REF="$base" PRE_COMMIT_TO_REF="$good2"

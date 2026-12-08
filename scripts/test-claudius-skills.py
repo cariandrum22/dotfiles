@@ -411,7 +411,20 @@ def check_commitlint_skill(errors: list[str]) -> None:
     check_contains(
         errors,
         template,
-        "printf '%s\\n' \"$PR_TITLE\" | nix develop -c commitlint",
+        "printf '%s (#%s)\\n' \"$PR_TITLE\" \"$PR_NUMBER\" |",
+    )
+    # N11: the title is linted as the squash-merge subject, with " (#N)".
+    check_contains(
+        errors,
+        template,
+        "PR_NUMBER: ${{ github.event.pull_request.number }}",
+    )
+    check_contains(errors, instructions, "GitHub appends ` (#<number>)`")
+    # N11: commits merged in from upstream are skipped, new ones still linted.
+    check_contains(
+        errors,
+        pre_push,
+        'new="$(git rev-list --count "$from_sha..$to_sha" --not --remotes)"',
     )
     check_contains(errors, template, 'git log -1 --format=%B "$PUSH_SHA" | lint')
     check_not_regex(errors, template, r"commitlint[^\n]*--edit")
