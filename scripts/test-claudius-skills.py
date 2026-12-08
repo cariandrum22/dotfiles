@@ -3171,6 +3171,10 @@ def check_stack_ci_components(errors: list[str]) -> None:
         f"{governance}/assets/negative-controls/ci-steps.yml.template",
         f"{governance}/assets/protected-inputs/ci-steps.yml.template",
         f"{rust}/assets/base/ci-steps.yml.template",
+        f"{skills}/setup-rust-extraction/assets/ci-steps.yml.template",
+        f"{skills}/setup-haskell-lint/assets/ci-steps.yml.template",
+        f"{skills}/setup-python-lint/assets/ci-steps.yml.template",
+        f"{skills}/setup-c-lint/assets/ci-steps.yml.template",
     ):
         check_not_regex(errors, asset, r"(?m)^- name:")
         check_contains(errors, asset, "      - name: ")

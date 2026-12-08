@@ -134,12 +134,14 @@ Add the hook from
 
 #### CI
 
-Propose [ci-steps.yml.template](assets/ci-steps.yml.template) as a step of
-the job that has the pinned tools, as its own change, and ask before changing
-the workflow. The job timeout must be longer than
-`EXTRACTION_TIMEOUT_SECONDS` so the script, not the runner, reports the
-timeout. If the project has no CI, tell the user the gate then runs only by
-hand; do NOT invent a workflow file.
+The `ci` component of `/setup-lean-lint` creates `CI - Lean` with a
+`Rust Extraction` job when `scripts/extraction-check.sh` exists; run it after
+this skill when the project has no Lean workflow yet. Otherwise propose
+[ci-steps.yml.template](assets/ci-steps.yml.template) as a step of the job
+that has the pinned tools, as its own change, and ask before changing the
+workflow. The job timeout must be longer than `EXTRACTION_TIMEOUT_SECONDS` so
+the script, not the runner, reports the timeout. If the project has no CI and
+the user does not want one, tell the user the gate then runs only by hand.
 
 ### 4. Protected inputs
 

@@ -23,7 +23,7 @@ generate a workflow and it does not write CI steps.
 | `.github/workflows/lint.yml` (`CI - Lint`) | `/setup-nix-flake components=ci-lint`, the only writer of the lint workflow |
 | Commit message and pull request title steps | `commitlint` component of `/setup-local-quality-loop` |
 | Git history secret scan step | `secrets` component of `/setup-local-quality-loop` |
-| Stack workflows such as `CI - Rails` | the stack skill, for example `/setup-rails-project components=ci` |
+| Stack workflows such as `CI - Rails`, `CI - Rust`, `CI - Lean`, `CI - Kani`, `CI - TLA+`, `CI - Tamarin`, `CI - Assurance` | the stack skill's `ci` component, for example `/setup-rails-project components=ci` or `/setup-kani components=ci` |
 | Workflow and job names, `permissions`, Action pinning, triggers, required checks, branch protection | this skill |
 | Credential separation check (`scripts/workflow-credentials-check.py`, `.github/credential-contexts.json`) | this skill proposes; the user approves both as protected inputs |
 
