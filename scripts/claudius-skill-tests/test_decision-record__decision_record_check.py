@@ -366,6 +366,21 @@ def review_cases() -> None:
         0,
         "0 error(s)",
     )
+    # N16: a value that is only an autolink is filled; a <placeholder> is not.
+    expect(
+        "N16 autolink-only value",
+        edited("- Subject: the adder\n", "- Subject: <https://example.invalid/1>\n"),
+        [],
+        0,
+        "1 record(s): 0 error(s), 0 open",
+    )
+    expect(
+        "N16 placeholder value",
+        edited("- Subject: the adder\n", "- Subject: <subject>\n"),
+        ["--allow-open"],
+        0,
+        "Subject is not filled in",
+    )
 
 
 def main() -> int:

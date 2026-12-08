@@ -111,7 +111,9 @@ HEADING = re.compile(r"^## (.+?)\s*$")
 FIELD = re.compile(r"^- ([A-Z][A-Za-z -]*): ?(.*)$")
 SEPARATOR = re.compile(r"^\|[\s|:-]+\|$")
 NAME = re.compile(r"^(DEC-(\d{4}-\d{2}-\d{2})-[a-z0-9]+(?:-[a-z0-9]+)*)\.md$")
-OPEN = re.compile(r"\bTODO\b|^<[^>]*>$")
+# A value that is only <something> is a placeholder, unless it is an autolink
+# such as <https://...>, which the templates ask for.
+OPEN = re.compile(r"\bTODO\b|^<(?![a-z][a-z0-9+.-]*://)[^>]*>$")
 DEC_ID = re.compile(r"\bDEC-\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*")
 CLM_ID = re.compile(r"\bCLM-\d{3,}\b")
 INV_ID = re.compile(r"\bINV-\d{3,}\b")
