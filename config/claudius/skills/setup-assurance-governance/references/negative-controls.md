@@ -93,8 +93,10 @@ fails while its manifest has no entries. Treat it the same way:
 - Do not wire the pre-push hook while the list is empty; it would fail every
   push. Propose it together with the first approved controls, or later in a
   change of its own.
-- The CI step may be added before the first controls. It then fails, and
-  that failure is reported as pending user input, not as a defect. Do not
+- Add the CI job in the same change as the first approved controls,
+  together with the hook, not before: an empty list makes it fail on every
+  pull request. A project whose workflow already runs the gate keeps it;
+  report that failure as pending user input, not as a defect. Do not
   propose the job as a required status check until the list has at least
   one approved control and one run on the actual runner has passed.
 - Never add a placeholder or trivially rejected control to turn the gate

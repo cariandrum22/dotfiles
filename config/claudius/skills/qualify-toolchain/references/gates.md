@@ -95,3 +95,10 @@ compares the version recorded in the trial with that file:
 - Tools without a pin file: record the version and digest the tool reported,
   and leave the pin file column as `-`; `check` reports the tool as
   `unpinned` and cannot detect a change then
+
+A dependency lock as a whole (`Cargo.lock`, `lake-manifest.json`,
+`flake.lock`) is not a tool row. Record it in the "Inputs" table with its
+SHA-256, so that `check` reports any change to it. A tool row names a lock
+as its `Pin file` only for one tool whose version string appears in that
+lock, such as a proof library at its locked revision; `check` looks for
+that string in the file, so a version of `-` is reported as `stale`.

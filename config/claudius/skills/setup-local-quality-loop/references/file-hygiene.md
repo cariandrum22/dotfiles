@@ -81,11 +81,18 @@ the default rules. When one fails them, report it as a defect of that
 template with the hook output; do not create a configuration file or disable
 a rule to make it pass unless the user asks for that.
 
-One known exception: the assurance records (claims, decisions, trials,
-release bindings) keep each table row on one line, because their checkers
-read one row per line, and filled rows exceed 80 columns. When a project uses
-those records, propose a `.markdownlint.*` file with only
-`MD013: { tables: false }` and ask the user; never disable MD013 entirely.
+One known exception: the assurance and governance records keep each table
+row on one line, because their checkers read one row per line, and filled
+rows exceed 80 columns. They also hold complete tool output in code blocks,
+which is pasted as it is. This covers the records of
+`/setup-assurance-governance` (assumptions, effect boundaries,
+specification examples, the invariant register), which are the first to
+fail, and the claims, decisions, trials, and release bindings of the other
+assurance skills. When a project uses those records, propose a
+`.markdownlint.*` file with only `MD013: { tables: false, code_blocks: false }`
+and ask the user; never disable MD013 entirely. Prose and fields still wrap
+at 80 columns; a field whose value is one long word, such as a digest, passes
+without wrapping.
 
 The `markdownlint` hook runs `markdownlint-cli`, which does not read
 `.markdownlint-cli2.*` files. If the project has only such a file, stop and

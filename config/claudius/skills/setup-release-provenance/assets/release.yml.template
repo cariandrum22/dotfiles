@@ -60,6 +60,20 @@ jobs:
       - name: Build artifact
         run: __BUILD_COMMAND__
 
+      # The build output is copied under the release name here, so that the
+      # build command and the artifact name cannot drift apart.
+      - name: Copy artifact to dist
+        env:
+          BUILT_PATH: __BUILT_PATH__
+        run: |
+          set -euo pipefail
+          if [ ! -f "$BUILT_PATH" ]; then
+            echo "The build did not write $BUILT_PATH." >&2
+            exit 1
+          fi
+          mkdir -p dist
+          cp -- "$BUILT_PATH" "dist/__ARTIFACT_NAME__"
+
       - name: Record release configuration
         run: |
           set -euo pipefail

@@ -68,9 +68,8 @@ When the user asks for the proposal as a change rather than as a list, the
 skill may prepare it as a **pull request that is never merged by the skill
 or by the person who directed it**:
 
-- It changes only the manifest, plus, for the first entries, the hook
-  wiring described below. Every file it touches is listed at its head, so
-  the mixed-change check passes with its notice.
+- It changes only the manifest. Every file it touches is listed at its
+  head, so the mixed-change check passes with its notice.
 - Its title and description say that it is a proposal: the digests are
   those of the files at its head commit, nobody has approved them, and
   merging it is the approval.
@@ -86,24 +85,35 @@ manifest on the base branch has no entries and the check fails closed.
 
 ### Adding the first entries
 
-The first entries are a change of their own, made after the gates they
-protect exist:
+The hook and the CI job of this component fail while the manifest has no
+entries, so neither is wired before the first entries are merged. The
+sequence has two pull requests:
 
-1. Every gate script, manifest of required items, allow-list, hook
-   definition, and CI workflow that the manifest will list is already on
-   the base branch, including the CI job of this component. That job is
-   not a required check yet; it fails while the manifest has no entries
-   and the repository variables are unset.
-2. The proposal pull request adds the entries, with the digests of the
-   files at its head commit. It may also wire the local hook (the `flake.nix` or
-   `.pre-commit-config.yaml` change below), together with that file's
-   entry, because the hook fails every commit while the manifest is empty.
-   It contains nothing else.
-3. The acceptance authority reviews it, computes both digests from its
-   head commit, sets the repository variables, re-runs the CI job, and
-   merges it.
-4. Only then is the CI job proposed as a required status check
+1. **Before.** Every gate script, manifest of required items, allow-list,
+   hook definition, and CI workflow that the manifest will list is already
+   on the base branch. The `protected-inputs-check` hook and the
+   `Protected Inputs` job are not.
+2. **The proposal.** A pull request that adds only the entries, with the
+   digests of the files at its head commit, in the form above. The
+   acceptance authority reviews it and merges it; that merge is the
+   approval. No CI job checks the manifest yet, so no repository variable
+   is needed for it.
+3. **The wiring.** After that merge, a pull request of its own adds the
+   hook (the `flake.nix` or `.pre-commit-config.yaml` change below) and the
+   `Protected Inputs` job (the `ci` component; see [ci.md](ci.md)). Both
+   files are listed, so the same pull request updates their entries, as
+   "Updating the entries of listed files" below describes. The acceptance
+   authority computes both digests from its head commit, sets the
+   repository variables, re-runs the job, and merges it. Until then the
+   job fails closed.
+4. Only then is the job proposed as a required status check
    (`/setup-github-guardrails`), as its own change.
+
+A quality profile that numbers these steps (for example steps 15 and 15b of
+`assured-rust-backend`) describes the same sequence. A project whose
+workflow already runs the check before the first entries (an existing
+setup) keeps it: the job fails until the authority sets the variables from
+the head of the proposal, and the proposal then changes only the manifest.
 
 ### Updating the entries of listed files
 
@@ -275,9 +285,17 @@ deadlock:
 1. The pull request changes only protected inputs (the mixed-change step
    passes with its notice) and gets the protected-input review.
 2. The acceptance authority computes the new digest from the reviewed
-   commit itself (`git show <head-sha>:docs/assurance/protected-inputs.sha256
-   | sha256sum`, likewise for the script), records the decision, and sets
-   the variable to it.
+   commit itself, records the decision, and sets the variable to it:
+
+   ```sh
+   sha=<reviewed head commit>
+   git show "${sha}:docs/assurance/protected-inputs.sha256" | sha256sum
+   git show "${sha}:scripts/protected-inputs-check.sh" | sha256sum
+   ```
+
+   Keep the braces and the quotes: in zsh, `$sha:s...` is read as a
+   modifier of `$sha`, and `git show` then prints nothing, whose digest
+   (`e3b0c442...`) is the digest of empty input.
 3. Re-run the failed job of that pull request; it now passes. Merge it at
    once (or let the merge queue take it alone).
 
@@ -335,9 +353,8 @@ change as the work the inputs are used to accept.
   It needs the `mkHook` helper from `/setup-local-quality-loop components=git-hooks`.
 - Path B (pre-commit): [pre-commit-hooks.yaml.template](../assets/protected-inputs/pre-commit-hooks.yaml.template).
 - While the manifest has no entries the hook fails every commit. Do not
-  wire it before the first entries: propose it in the first-entries pull
-  request ("Adding the first entries" above), or later in a change of its
-  own.
+  wire it before the first entries are merged: propose it in the wiring
+  pull request of "Adding the first entries" above.
 - CI: the `ci` component creates or merges the `Protected Inputs` job of
   `CI - Assurance`; see [ci.md](ci.md). Without it, propose the steps of
   [ci-steps.yml.template](../assets/protected-inputs/ci-steps.yml.template)
@@ -345,9 +362,10 @@ change as the work the inputs are used to accept.
   script, run the identity check, and, for pull requests and merge queue
   groups, the mixed-change check. Confirm the checkout uses
   `fetch-depth: 0` and do not add a `git fetch`. The workflow is itself a
-  protected input: propose the change as its own pull request. Do not
-  propose the job as a required status check until the first entries are
-  merged and the repository variables are set. If the
+  protected input: propose the change as its own pull request, the wiring
+  pull request of "Adding the first entries". Do not propose the job as a
+  required status check until the first entries are merged and the
+  repository variables are set. If the
   project has no CI, say that the check then runs only locally and without
   an anchor.
 

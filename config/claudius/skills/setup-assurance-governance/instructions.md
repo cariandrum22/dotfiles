@@ -72,7 +72,7 @@ wait for approval before editing any of them.
 | `assumptions` | `docs/assurance/assumptions.md` | [assumptions.md](references/assumptions.md) |
 | `spec-examples` | `docs/assurance/spec-examples/<spec>.md` | [spec-examples.md](references/spec-examples.md) |
 | `negative-controls` | `docs/assurance/negative-controls.txt`, `scripts/negative-controls-check.sh`, hook, CI step | [negative-controls.md](references/negative-controls.md) |
-| `ci` | `.github/workflows/ci-assurance.yml` (`CI - Assurance`, jobs `Protected Inputs` and `Negative Controls`) when no workflow runs these gates; otherwise a proposed merge | [ci.md](references/ci.md) |
+| `ci` | `.github/workflows/ci-assurance.yml` (`CI - Assurance`, jobs `Protected Inputs` and `Negative Controls`) when no workflow runs these gates; otherwise a proposed merge. Each job is added once its gate has entries | [ci.md](references/ci.md) |
 
 Templates of `base` are in `assets/`; those of the other components are in
 `assets/<component>/`.
@@ -182,12 +182,13 @@ what would make its failure block other work:
 
 | Gate | Fails until | Defer until then |
 | --- | --- | --- |
-| `protected-inputs` | the manifest has entries and the repository variables are set | the local hook and the required status check ([protected-inputs.md](references/protected-inputs.md)) |
-| `negative-controls` | the list has at least one approved control | the pre-push hook and the required status check ([negative-controls.md](references/negative-controls.md)) |
+| `protected-inputs` | the manifest has entries and the repository variables are set | the local hook and the CI job (a pull request after the first entries are merged), then the required status check ([protected-inputs.md](references/protected-inputs.md)) |
+| `negative-controls` | the list has at least one approved control | the pre-push hook and the CI job (the change that adds the first approved controls), then the required status check ([negative-controls.md](references/negative-controls.md)) |
 | Bounded checks and model checks with per-harness or per-model assumption records (`/setup-kani`, `/setup-tlaplus-lint`) | no record contains `TODO(user)` | the required status check |
 
-A CI job of such a gate may run before then; report its failure as pending
-user input, naming the inputs it waits for. A result produced while an
+A CI job that already runs such a gate (an existing workflow, or a Kani or
+TLA+ job whose assumption records are still open) fails until then; report
+its failure as pending user input, naming the inputs it waits for. A result produced while an
 assumption record is still `TODO(user)` is not evidence: its bounds and
 preconditions are unstated. A trial or Claim that cites it records the
 gate as failing and the record as open, and does not count the run as a

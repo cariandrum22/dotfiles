@@ -49,15 +49,17 @@ commits or a "documentation only" difference. Do one of these:
 - **Tag the verified commit.** The release workflow and the binding check
   must already exist at that commit, because the tag runs the workflow as
   it is there. Set up this skill before the verification run that the
-  release will rely on, and record the binding record and the release
-  decision after the tag, in later commits; they are not part of the
-  release.
+  release will rely on (a quality profile places it before its trials), and
+  record the binding record and the release decision after the tag, in
+  later commits; they are not part of the release.
 - **Re-verify at the release commit.** When the commit to be tagged is not
   the verified one, run the verification again at that commit (the CI runs
   of the commit, or a new trial), record the new source revision and
   configuration digest in a new trial or in the Claim record, then tag that
-  commit and copy the new values into the binding record. The earlier
-  evidence covers only its own commit.
+  commit and copy the new values into the binding record. The new trial
+  names the tagged commit as its source revision, so it cannot be part of
+  that commit: commit it after the tag and before the binding record. The
+  earlier evidence covers only its own commit.
 
 Never move a tag to a different commit, and never edit the `Verified source
 revision` of a binding record to match the attested commit.
@@ -98,14 +100,45 @@ verification result.
 
 ## When the configuration differs
 
-The check compares digests and fails on any difference. A configuration
-difference that can affect the claimed property needs evidence produced for
-the release configuration; then the Claim record or trial records the new
-digest and the binding record copies it. A difference that cannot affect the
-property needs a recorded basis in the Claim record or trial. Only then may
-the binding record name the release configuration's digest, and its
-`Configuration difference basis` points to that basis. Never change the
-digest in the binding record without such a source.
+The check compares digests and fails on any difference. Some routes can
+never run under the release configuration: Kani, for example, builds with
+its own pinned nightly toolchain and the `dev` profile, so the digest of a
+Kani run never equals that of a release built with the stable compiler and
+the `release` profile. A binding that relies on such a route takes one of
+two paths; nothing else makes the check pass, and neither is taken by a
+skill:
+
+1. **A recorded basis for each difference.** A person records, in the
+   source record, each difference between the configuration the evidence
+   ran under and the release configuration, and why it cannot affect the
+   claimed property: the trial's "Treatment of each difference" or the
+   Claim record's "Configuration differences". With that basis the person
+   also names the release configuration digest it covers. The binding
+   record then names that release digest as `Verified configuration
+   digest`, and its `Configuration difference basis` points to the section
+   of the source record that holds the basis. The source record's own
+   `Verified configuration digest` stays the digest of the run.
+2. **Evidence produced under the release configuration.** A route that
+   runs with the release compiler, profile, target, and features (such as
+   the project's tests built with the release settings) is recorded in a
+   trial or the Claim record with its own digest, which then equals the
+   release digest. The binding record copies that digest and writes
+   `none: identical` as its basis. A difference that can affect the
+   property always needs this path.
+
+Which configuration a binding records: one binding names one source
+record. When it names a Claim record that relies on several routes, the
+Claim's "Verified identity" holds the digest, and each route that compiles
+the released code (Kani, tests) needs one of the two paths above. A route
+that never compiles the released code, such as a Lean or TLA+ model, has no
+build configuration; what connects it to the release is a link in the
+Claim's chain of connections, not the configuration digest.
+
+A skill computes digests, copies them, and reports a difference. It never
+writes the basis or the treatment of a difference, never fills
+`Configuration difference basis` with anything but `none: identical` for
+digests that are equal, and never changes the digest in the binding record
+without one of the two sources above.
 
 ## What the release decision record cites
 

@@ -157,6 +157,18 @@ hook entry and follows the existing configuration policy.
   `lake lint` then runs Lean's built-in linters over the default targets.
   Check that `lake help lint` of the project's toolchain mentions
   `builtinLint`; Lean 4.27.0 does not have it, 4.33.0 and 4.36.0 do.
+  There are two kinds, and the output names only one of them:
+  - Text linters (such as unused variables) run while Lake builds the
+    targets with the linter options in effect. A warning of one is printed
+    and makes `lake lint` exit nonzero. A clean run prints nothing for them.
+  - Environment linters inspect the elaborated declarations after the
+    build. None is enabled by default; a `linter.*` option (in
+    `leanOptions`, a `set_option`, or `lake lint --linters`) enables one.
+    `-- No environment linters were run for <module>.` means that none was
+    enabled, not that lint was skipped: the text linters still ran.
+
+  Tell the user which linters this choice runs, and that environment
+  linters need a recorded choice of `linter.*` options, which is theirs.
 - **A lint driver the project already depends on.** A package can name a
   driver from a dependency as `lintDriver = "<package>/<name>"`. A project
   that already requires Batteries (directly or through Mathlib) can use its
