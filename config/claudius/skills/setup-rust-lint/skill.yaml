@@ -3,12 +3,13 @@ name: setup-rust-lint
 description: >-
   Set up check-only cargo fmt and strict cargo clippy gates for a Cargo
   project, with lint levels in [workspace.lints] and a pinned toolchain, plus
-  opt-in cargo-deny, no_std build, and crate dependency-direction gates and
-  dynamic-analysis guidance (Miri, Loom, proptest, cargo-fuzz). Use when
-  adding Rust formatting, lint, and dependency gates.
+  opt-in cargo-deny, no_std build, and crate dependency-direction gates,
+  dynamic-analysis guidance (Miri, Loom, proptest, cargo-fuzz), and the
+  CI - Rust workflow. Use when adding Rust formatting, lint, and dependency
+  gates.
 targets:
   claude-code:
     invocation: manual
-    argument-hint: '[components=deny,no-std,crate-deps,dynamic-analysis]'
+    argument-hint: '[components=deny,no-std,crate-deps,dynamic-analysis,ci]'
   codex:
     allow-implicit-invocation: false

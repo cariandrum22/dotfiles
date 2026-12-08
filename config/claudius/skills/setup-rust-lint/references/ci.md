@@ -1,7 +1,13 @@
 # CI and pre-push wiring
 
-Shared by all components of `/setup-rust-lint`. The template is
-[ci-steps.yml.template](../assets/base/ci-steps.yml.template).
+Shared by all components of `/setup-rust-lint`. Two templates:
+
+- [ci-rust.yml.template](../assets/ci/ci-rust.yml.template): the whole
+  `CI - Rust` workflow for a Nix flake project, created by the `ci`
+  component.
+- [ci-steps.yml.template](../assets/base/ci-steps.yml.template): the steps
+  alone, without Nix, for merging into a job that installs the toolchain
+  itself. Its steps are indented for the `steps:` list of a job.
 
 ## CI baseline
 
@@ -42,14 +48,41 @@ Notes:
 
 ## Steps
 
-- If the project already has a CI workflow, propose adding the base steps and
-  the steps for the selected components, and ask the user before changing the
-  workflow. Do NOT duplicate steps that already run the same command. Make
-  sure the job provides `cargo-deny`, the `no_std` target, and Python 3.15 or
-  newer when the matching steps are added.
-- If the project has no CI, tell the user the commands and that the component
-  gates currently run only when invoked manually. Do NOT invent a workflow
-  file.
+Find the target first: a workflow named `CI - Rust`, else
+`.github/workflows/ci-rust.yml`, else another workflow that already runs
+`cargo clippy` or `./scripts/cargo-fmt-check.sh`.
+
+- **A target exists.** Inspect it and propose adding the base steps and the
+  steps for the selected components as a change plan; ask the user before
+  changing the workflow. Do NOT duplicate steps that already run the same
+  command. Make sure the job provides `cargo-deny`, the `no_std` target, and
+  Python 3.15 or newer when the matching steps are added. Keep the
+  project's triggers, runner, and job names, but report a job name other
+  than `Rust Lint` when a quality profile requires that name.
+- **No target, `ci` component selected.** Create
+  `.github/workflows/ci-rust.yml` from
+  [ci-rust.yml.template](../assets/ci/ci-rust.yml.template). Replace
+  `__DEFAULT_BRANCH__` with the default branch
+  (`git symbolic-ref --short refs/remotes/origin/HEAD` without `origin/`; ask
+  if it cannot be determined). Drop the steps of the components that are not
+  set up. The template runs every step in the Nix dev shell, so the shell
+  must provide the toolchain of `rust-toolchain.toml`, Python 3.15 or newer,
+  and `cargo-deny` when `deny` is set up. Without a flake, replace
+  `nix develop -c` and the Nix steps with the toolchain and Python steps of
+  [ci-steps.yml.template](../assets/base/ci-steps.yml.template), and keep the
+  workflow name, job name, permissions, and timeout.
+- **No target, `ci` not selected.** Tell the user the commands, that the
+  gates currently run only when invoked manually, and that
+  `components=ci` creates the workflow. Do NOT create a workflow file
+  outside the `ci` component.
+
+The workflow template provides the name `CI - Rust` and the job `Rust Lint`
+(a required-check name, unique across workflows), `permissions:
+contents: read`, a job timeout, a per-ref `concurrency` group, a checkout with
+`persist-credentials: false`, and actions pinned to full commit SHAs with the
+version in a comment. Keep every `uses:` pinned; to change a version, resolve
+the tag to its commit and update the comment in the same change. Do not write
+a SHA from memory.
 
 ## Minimum supported Rust version
 

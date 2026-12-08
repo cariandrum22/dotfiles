@@ -1,0 +1,106 @@
+# Component `ci` of /setup-assurance-governance: the `CI - Assurance`
+# workflow. Keep only the jobs of the components that are set up:
+# - `Protected Inputs` (component `protected-inputs`): fails until the
+#   manifest has entries and the acceptance authority has set both repository
+#   variables. Add it when the user decides, together with the hook.
+# - `Negative Controls` (component `negative-controls`).
+#
+# Every job is check-only. This workflow is itself a protected input: propose
+# it, and every later change to it, as its own pull request. Actions are
+# pinned to full commit SHAs; resolve the SHA of a newer tag with
+# `gh api repos/<owner>/<repo>/commits/refs/tags/<tag> --jq .sha`.
+name: CI - Assurance
+
+on:
+  pull_request:
+  push:
+    branches:
+      - __DEFAULT_BRANCH__
+  # Add `merge_group:` here when the repository uses a merge queue; the
+  # mixed-change step reads the group's base and head from that event.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  protected-inputs:
+    name: Protected Inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The mixed-change step reads the merge base from the local clone.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The expected digests are repository variables that only the
+      # acceptance authority sets. A commit cannot change them, so the
+      # producer of a change cannot approve its own manifest. An empty
+      # variable fails the step.
+      - name: Verify the protected-inputs check script
+        env:
+          CHECK_SHA256: ${{ vars.PROTECTED_INPUTS_CHECK_SHA256 }}
+        run: |
+          if [ -z "$CHECK_SHA256" ]; then
+            echo "PROTECTED_INPUTS_CHECK_SHA256 is not set; nothing was verified." >&2
+            exit 1
+          fi
+          printf '%s  %s\n' "$CHECK_SHA256" scripts/protected-inputs-check.sh | sha256sum -c -
+
+      - name: Check protected inputs
+        env:
+          MANIFEST_SHA256: ${{ vars.PROTECTED_INPUTS_MANIFEST_SHA256 }}
+        run: bash scripts/protected-inputs-check.sh --expect-manifest-sha256 "$MANIFEST_SHA256"
+
+      # Fails a pull request or merge queue group that changes a protected
+      # input together with any other file. Base and head come from the
+      # event. Any other event that reaches the step fails it.
+      - name: Check protected inputs are changed alone
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MQ_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MQ_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          case "$EVENT_NAME" in
+          pull_request) base="$PR_BASE_SHA" head="$PR_HEAD_SHA" ;;
+          merge_group) base="$MQ_BASE_SHA" head="$MQ_HEAD_SHA" ;;
+          *)
+            echo "unexpected event $EVENT_NAME; nothing was checked." >&2
+            exit 1
+            ;;
+          esac
+          bash scripts/protected-inputs-check.sh --changed-since "$base" --head "$head"
+
+  negative-controls:
+    name: Negative Controls
+    runs-on: ubuntu-24.04
+    # Longer than the number of controls times NEGATIVE_CONTROLS_TIMEOUT, so
+    # that the script, not the runner, reports a timeout.
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
+
+      - name: Cache Nix store
+        uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+
+      # The controls run the project's checkers, which the dev shell provides.
+      # NEGATIVE_CONTROLS_TIMEOUT is the limit per control, in seconds.
+      - name: Run negative controls
+        env:
+          NEGATIVE_CONTROLS_TIMEOUT: "300"
+        run: nix develop -c bash scripts/negative-controls-check.sh

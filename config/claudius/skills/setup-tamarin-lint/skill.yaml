@@ -2,10 +2,11 @@ version: 1
 name: setup-tamarin-lint
 description: >-
   Set up Tamarin prover well-formedness hooks and a separate lemma-run check
-  for .spthy theories. Use when adding Tamarin quality gates.
+  for .spthy theories, and on request the CI - Tamarin workflow. Use when
+  adding Tamarin quality gates.
 targets:
   claude-code:
     invocation: manual
-    argument-hint: '[hook_mode=wellformed|parse]'
+    argument-hint: '[hook_mode=wellformed|parse] [components=ci]'
   codex:
     allow-implicit-invocation: false

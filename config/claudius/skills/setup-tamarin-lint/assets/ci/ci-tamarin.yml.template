@@ -1,0 +1,50 @@
+# Component `ci` of /setup-tamarin-lint: the `CI - Tamarin` workflow with the
+# job `Tamarin Prove`. Check-only; runs in the project's Nix dev shell, which
+# provides tamarin-prover, maude, and coreutils. Actions are pinned to full
+# commit SHAs; resolve the SHA of a newer tag with
+# `gh api repos/<owner>/<repo>/commits/refs/tags/<tag> --jq .sha`.
+name: CI - Tamarin
+
+on:
+  pull_request:
+  push:
+    branches:
+      - __DEFAULT_BRANCH__
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tamarin-prove:
+    name: Tamarin Prove
+    runs-on: ubuntu-24.04
+    # Each theory is loaded under TAMARIN_LOAD_TIMEOUT and proved in runs of
+    # TAMARIN_PROVE_TIMEOUT each (executability lemmas first, then all
+    # lemmas). Keep this longer than the sum over all theories, so that the
+    # script, not the runner, reports a timeout.
+    timeout-minutes: 30
+    env:
+      # The limits the user chose, in seconds.
+      TAMARIN_LOAD_TIMEOUT: "120"
+      TAMARIN_PROVE_TIMEOUT: "600"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
+
+      - name: Cache Nix store
+        uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+
+      - name: Check Tamarin theories are well formed
+        run: nix develop -c ./scripts/tamarin-check.sh wellformed
+
+      - name: Prove Tamarin lemmas
+        run: nix develop -c ./scripts/tamarin-check.sh prove

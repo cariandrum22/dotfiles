@@ -201,14 +201,36 @@ NOT add the `--auto-sources` flag, as part of this setup.
 
 ### 5. Wire the lemma run into CI
 
-The lemma run command is `./scripts/tamarin-check.sh prove`.
+The lemma run command is `./scripts/tamarin-check.sh prove`. `$ARGUMENTS` may
+contain `components=ci`, the only opt-in component: the `CI - Tamarin`
+workflow. Report any other component name and ask.
 
-- If the project already has a CI workflow, propose a separate job or step for
-  this command and ask the user before changing the workflow.
-- If the project has no CI, tell the user the command and that it must run
-  outside hooks. Do NOT invent a workflow file.
+Find the target first: a workflow named `CI - Tamarin`, else
+`.github/workflows/ci-tamarin.yml`, else another workflow that already runs
+`./scripts/tamarin-check.sh prove`.
+
+- **A target exists.** Inspect it and propose, as a change plan, a separate
+  `Tamarin Prove` job from
+  [ci-tamarin.yml.template](assets/ci/ci-tamarin.yml.template) or the
+  missing steps, and ask the user before changing the workflow.
+- **No target, `ci` selected.** Create `.github/workflows/ci-tamarin.yml`
+  from [ci-tamarin.yml.template](assets/ci/ci-tamarin.yml.template). Replace
+  `__DEFAULT_BRANCH__` with the default branch
+  (`git symbolic-ref --short refs/remotes/origin/HEAD` without `origin/`;
+  ask if it cannot be determined). The template provides the name
+  `CI - Tamarin`, the job `Tamarin Prove`, `permissions: contents: read`,
+  and actions pinned to full commit SHAs, and runs `wellformed` and `prove`
+  in the Nix dev shell, which must provide `tamarin-prover`, `maude`, and
+  coreutils. Without a flake, replace `nix develop -c` and the Nix steps with
+  the project's Tamarin installation, and keep the names, permissions, and
+  timeout.
+- **No target, `ci` not selected.** Tell the user the command, that it must
+  run outside hooks, and that `components=ci` creates the workflow. Do NOT
+  create a workflow file outside the `ci` component.
 - Ask the user for a realistic `TAMARIN_PROVE_TIMEOUT`. Do NOT raise it silently
-  to get a run green; a timeout is a failed check.
+  to get a run green; a timeout is a failed check. The job timeout must be
+  longer than the load and prove runs of every theory together, so the
+  script, not the runner, reports the timeout.
 
 ### 6. Validate
 

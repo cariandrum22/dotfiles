@@ -2,7 +2,10 @@
 
 Opt-in component of `/setup-lean-lint`. Skip it unless the user asked for it. It
 is separate from the proof gate script. The user chooses the recipe; do NOT
-choose one for them and do NOT add one to CI without approval.
+choose one for them and do NOT add one to CI without approval. In CI the
+recipe runs as the `Lean Independent Validation` job of the `ci` component;
+replace `__LEAN_VALIDATION_COMMAND__` in its template with the command the
+user chose.
 
 The recipes are ordered from weakest to strongest. The behavior below was
 observed with Lean 4.36.0 (Lake 5.0.0) on Linux. Read `lake help check` and
@@ -140,3 +143,29 @@ That is a failed check, not a pass.
 - A host that restricts unprivileged user namespaces needs the equivalent
   permission for `bwrap`. Confirm with one run on the actual runner before
   relying on the step.
+
+### GitHub-hosted `ubuntu-24.04` runners
+
+Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor. A
+`bwrap` that is not installed setuid, such as the one from nixpkgs, then fails
+with `bwrap: setting up uid map: Permission denied`, followed by
+`error: Child exited with 1`. Nothing was checked; report it as "could not
+run". The run passed once the restriction was lifted for the job:
+
+```sh
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+```
+
+This weakens the isolation of the runner: every later step of the job may
+create user namespaces. Whether that is acceptable is the user's decision.
+
+- Ask the user before adding the step, and say what it weakens. Do NOT add it
+  silently, and do NOT add it to make a red job green.
+- The workflow template of the `ci` component carries the step commented out.
+  Uncomment it only after the user approved, and record in the comment who
+  approved it. Until then, leave a `TODO(user)` line in the summary: "Lift
+  the user-namespace restriction for the Lean Independent Validation job?"
+- Put the step in the validation job only, directly before the recipe, so
+  that no other job runs with the weaker setting.
+- The alternatives are a self-hosted runner whose policy allows `bwrap`, or
+  not running the recipe in CI. Never `--inadvisably-no-sandbox`.

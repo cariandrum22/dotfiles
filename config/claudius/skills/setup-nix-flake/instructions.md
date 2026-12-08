@@ -187,6 +187,28 @@ After the skeleton, apply in this order:
 4. `/setup-nix-flake components=ci-lint`: the lint workflow, generated from
    the final hook configuration
 
+## Dev Shell Packages Added Later
+
+The skeleton adds no package. When a downstream skill needs one of these, it
+proposes the addition to `devShells.default.packages`, following the existing
+configuration policy:
+
+- **Python 3.15.** The record and gate checkers of `/qualify-toolchain`,
+  `/claim`, `/decision-record`, and `/setup-github-guardrails` (the
+  credential-separation check), and the Python scripts of `/setup-rust-lint`
+  and `/setup-sql-lint`, refuse to run on a Python older than 3.15. When the
+  project uses any of them, the dev shell must provide `pkgs.python315`.
+  Confirm the attribute in the pinned nixpkgs
+  (`nix shell --inputs-from . nixpkgs#python315 -c python3 --version`) and report
+  when it is missing; do NOT lower the required version. A quality profile
+  that composes these skills, such as `assured-rust-backend`, adds it once.
+- **Rust.** The standard pattern is the `rust-overlay` input reading
+  `rust-toolchain.toml`, so that this file stays the only pin of the release,
+  the components, and the targets, including `no_std` targets. See "Rust
+  toolchain in a Nix flake" in the `setup-rust-lint` skill's
+  `references/base.md`. The `cargo` and `rustc` packages of nixpkgs cannot pin
+  a release and an extra target together.
+
 ## Important Notes
 
 - The skeleton is intentionally empty. Do NOT populate `packages`; downstream

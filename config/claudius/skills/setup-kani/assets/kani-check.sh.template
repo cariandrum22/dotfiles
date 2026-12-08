@@ -26,6 +26,7 @@ workdir="$(mktemp -d)"
 trap 'rm -rf "$workdir"' EXIT
 
 harnesses=()
+kani_version=""
 
 read_manifest() {
   [ -f "$manifest" ] || fail "${manifest} not found; no required harnesses are defined"
@@ -89,6 +90,23 @@ check_manifest() {
   done
 
   [ "$failed" -eq 0 ] || fail "${manifest} lists harnesses that are not in the source"
+
+  # The records are checked here too, so that a record that is missing or
+  # would not be committed is found before CI. Their content is read only in
+  # verify mode.
+  local record
+  for name in "${harnesses[@]}"; do
+    record="${assumptions_dir}/${name//::/__}.md"
+    if [ ! -f "$record" ]; then
+      echo "kani-check: FAIL ${name}: missing assumptions record ${record}" >&2
+      failed=1
+    elif git check-ignore -q -- "$record"; then
+      echo "kani-check: FAIL ${name}: ${record} is ignored by git and would not be committed" >&2
+      failed=1
+    fi
+  done
+
+  [ "$failed" -eq 0 ] || fail "assumptions records are missing; nothing was verified"
 }
 
 # Only package, feature, and target selection may be passed through. Flags that
@@ -135,6 +153,44 @@ check_version() {
     fail "Kani ${actual} is installed but ${version_file} pins ${pinned}; nothing was verified"
 
   echo "kani-check: Kani ${actual} matches ${version_file}"
+  kani_version="$actual"
+}
+
+# Prints the SHA-256 of the installed Kani bundle (CBMC, goto-cc, the Kani
+# compiler, and their libraries) for the trial record: the digest of the list
+# of "<sha256>  ./<relative path>" lines of every regular file, sorted by
+# path. Symbolic links, such as the link to the rustup nightly toolchain, are
+# not followed. A missing bundle prints a note; it does not fail the gate.
+print_bundle_digest() {
+  local bundle="${KANI_HOME:-${HOME:-}/.kani}/kani-${kani_version}"
+  local sha=()
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha=(sha256sum)
+  elif command -v shasum >/dev/null 2>&1; then
+    sha=(shasum -a 256)
+  else
+    echo "kani-check: note no sha256sum or shasum found; no Kani bundle digest recorded"
+    return 0
+  fi
+  if [ ! -d "$bundle" ]; then
+    echo "kani-check: note no Kani bundle at ${bundle}; no Kani bundle digest recorded"
+    return 0
+  fi
+
+  local listing="${workdir}/bundle-files"
+  (cd "$bundle" && find . -type f -print0 | LC_ALL=C sort -z) >"$listing" ||
+    fail "could not list the Kani bundle at ${bundle}"
+  if [ ! -s "$listing" ]; then
+    echo "kani-check: note the Kani bundle at ${bundle} has no files; no Kani bundle digest recorded"
+    return 0
+  fi
+
+  local digest
+  digest="$(
+    cd "$bundle" && xargs -0 "${sha[@]}" <"$listing" | "${sha[@]}" | awk '{ print $1 }'
+  )" || fail "could not compute the digest of the Kani bundle at ${bundle}"
+  [ -n "$digest" ] || fail "could not compute the digest of the Kani bundle at ${bundle}"
+  echo "kani-check: Kani bundle ${bundle} sha256 ${digest}"
 }
 
 check_records() {
@@ -243,6 +299,7 @@ check_verify() {
   check_manifest
   check_records
   check_version
+  print_bundle_digest
 
   local raw="${workdir}/kani.raw.log"
   local log="${workdir}/kani.log"

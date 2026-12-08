@@ -36,11 +36,55 @@ code change.
   unless the flake already reads `rust-toolchain.toml`. Check that the pinned
   toolchain is an exact release and has the `rustfmt` and `clippy` components;
   if the toolchain is managed through an overlay or `fenix`, keep that pattern
-  and only fill gaps.
+  and only fill gaps. If the flake provides no Rust toolchain yet, propose
+  the pattern below.
 
 `rustup toolchain install`, run without arguments in the repository, installs
 the release, components, and targets the file names. Tell the user to run it;
 do NOT run it yourself.
+
+#### Rust toolchain in a Nix flake
+
+The standard pattern is the `rust-overlay` flake input reading
+`rust-toolchain.toml`. The file stays the only pin, for developers with
+rustup, for CI, and for the dev shell, and it carries the components and the
+targets, including a bare-metal target for the `no-std` component. The
+`cargo` and `rustc` packages of nixpkgs have one release per nixpkgs revision
+and no extra targets, so they cannot pin a release and a `no_std` target
+together.
+
+Create `rust-toolchain.toml` as for a non-Nix project, then propose these
+additions to `flake.nix`:
+
+```nix
+inputs.rust-overlay = {
+  url = "github:oxalica/rust-overlay";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+
+# In the per-system let block. Add `rust-overlay` to the outputs arguments.
+pkgs = import nixpkgs {
+  inherit system;
+  overlays = [ rust-overlay.overlays.default ];
+};
+# rust-toolchain.toml is the only pin of the Rust toolchain.
+rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+
+# In devShells.default.packages:
+rustToolchain
+```
+
+- The flake reads only files that git tracks; `rust-toolchain.toml` must be
+  added before `nix develop` sees it.
+- `flake.lock` pins the overlay revision, which bounds the releases it
+  knows. A release newer than the locked overlay fails evaluation; the user
+  then runs `nix flake update rust-overlay` and commits the lock file. Do NOT
+  update the lock yourself.
+- `channel` must be an exact release; the overlay also accepts a dated
+  nightly such as `nightly-2026-01-15`.
+- Hooks and CI then take `cargo`, `rustfmt`, and `clippy` from the dev shell.
+  The `rustup toolchain install` step of
+  [ci-steps.yml.template](../assets/base/ci-steps.yml.template) is not used.
 
 ### 2. Put the lint levels into `[workspace.lints]`
 

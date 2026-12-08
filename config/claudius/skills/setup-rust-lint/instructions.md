@@ -7,8 +7,8 @@ set up. It implements the Rust linter policy rule (`linter-policy-rust.md`).
 
 On request the skill also sets up opt-in components: a `cargo-deny` dependency
 policy, a `no_std` build check for core crates, a crate dependency-direction
-check, and guidance on dynamic analysis. Every gate is check-only and fails
-closed.
+check, guidance on dynamic analysis, and the `CI - Rust` workflow. Every gate
+is check-only and fails closed.
 
 Passing these gates is not a proof of any property of the code, and it does not
 qualify a toolchain. Each gate detects one named class of defect and nothing
@@ -53,7 +53,10 @@ wait for approval before editing any of them.
 - For Nix Flake projects: `git-hooks.nix` must be integrated in `flake.nix`,
   and the Rust toolchain in `devShells.default.packages` must expose the
   `rustfmt` and `clippy` components. If the hooks wiring is missing, tell the
-  user to run `/setup-local-quality-loop components=git-hooks` first.
+  user to run `/setup-local-quality-loop components=git-hooks` first. If the
+  flake has no Rust toolchain yet, the standard pattern is `rust-overlay`
+  reading `rust-toolchain.toml`; see "Rust toolchain in a Nix flake" in
+  [base.md](references/base.md).
 - For non-Nix projects: `pre-commit` must be installed, or the user handles
   hook integration manually. If components are missing, tell the user to run
   `rustup toolchain install` in the repository after `rust-toolchain.toml`
@@ -72,6 +75,7 @@ wait for approval before editing any of them.
 | `no-std` | `no-std-crates.txt`, `scripts/no-std-check.sh`: bare-metal target build of the listed core crates | `./scripts/no-std-check.sh` | [no-std.md](references/no-std.md) |
 | `crate-deps` | `crate-deps.toml`, `scripts/crate-deps-check.py`: allow-list of declared dependencies per workspace crate | `./scripts/crate-deps-check.py` | [crate-deps.md](references/crate-deps.md) |
 | `dynamic-analysis` | guidance only (Miri, Loom, `proptest`, `cargo-fuzz`); no files | none | [dynamic-analysis.md](references/dynamic-analysis.md) |
+| `ci` | `.github/workflows/ci-rust.yml` (`CI - Rust`, job `Rust Lint`) when no workflow runs these gates; otherwise a proposed merge | the base and selected component gates, in the Nix dev shell | [ci.md](references/ci.md) |
 
 Templates live in `assets/<component>/`. CI wiring for all components is in
 [ci.md](references/ci.md).
@@ -120,6 +124,7 @@ which ones to set up. Set up only the components the user confirms.
 | `no-std` | the workspace declares one or more crates as a dependency-free or pure core, or a library crate carries `#![no_std]` |
 | `crate-deps` | the workspace has several member crates with an intended layering |
 | `dynamic-analysis` | the code has `unsafe` blocks, custom synchronization, parsers of untrusted input, or properties over large input spaces |
+| `ci` | the repository is hosted on GitHub and no workflow runs the Rust gates yet, or a quality profile asks for `CI - Rust` |
 
 Which crates count as the core, which dependencies each crate may have, and
 which licenses are accepted are the user's decisions. Do NOT infer them and
@@ -140,6 +145,11 @@ specific tool.
 Follow [ci.md](references/ci.md). The base gates run in hooks and in CI. The
 `deny`, `no-std`, and `crate-deps` gates run in CI and, on request, at the
 `pre-push` stage; do NOT add them at the `pre-commit` stage.
+
+With the `ci` component, create `.github/workflows/ci-rust.yml` from
+[ci-rust.yml.template](assets/ci/ci-rust.yml.template) when no workflow runs
+these gates, and propose a merge when one does. Without it, do NOT create a
+workflow file.
 
 ### 6. Validate
 

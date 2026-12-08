@@ -1,53 +1,56 @@
-# Steps for one CI job, after the repository checkout. Every step is
-# check-only. The one action is pinned to a full commit SHA; resolve the SHA of
-# a newer tag with `gh api repos/actions/setup-python/commits/refs/tags/<tag>`.
+      # Steps for an existing CI job without Nix, after the repository
+      # checkout. Indented for the `steps:` list of a job. Every step is
+      # check-only. The one action is pinned to a full commit SHA; resolve the
+      # SHA of a newer tag with
+      # `gh api repos/actions/setup-python/commits/refs/tags/<tag>`.
+      # A Nix flake project uses assets/ci/ci-rust.yml.template instead.
 
-# --- Base (always) ---------------------------------------------------------
+      # --- Base (always) ---------------------------------------------------
 
-# Installs the toolchain, components, and targets named in
-# rust-toolchain.toml. Needs rustup 1.28 or newer. Skip this step when the job
-# gets its toolchain from Nix.
-- name: Install the pinned Rust toolchain
-  run: rustup toolchain install
+      # Installs the toolchain, components, and targets named in
+      # rust-toolchain.toml. Needs rustup 1.28 or newer. Skip this step when the job
+      # gets its toolchain from Nix.
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
 
-# The Python scripts need Python 3.15 or newer as `python3`. Skip this step
-# when the job gets Python 3.15 from Nix.
-- name: Install Python 3.15
-  uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-  with:
-    python-version: "3.15"
+      # The Python scripts need Python 3.15 or newer as `python3`. Skip this step
+      # when the job gets Python 3.15 from Nix.
+      - name: Install Python 3.15
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
 
-- name: Workspace lint inheritance check
-  run: ./scripts/workspace-lints-check.py
+      - name: Workspace lint inheritance check
+        run: ./scripts/workspace-lints-check.py
 
-- name: cargo fmt check
-  run: ./scripts/cargo-fmt-check.sh
+      - name: cargo fmt check
+        run: ./scripts/cargo-fmt-check.sh
 
-- name: cargo clippy
-  run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
-- name: cargo doc
-  run: cargo doc --workspace --all-features --no-deps --locked
-  env:
-    RUSTDOCFLAGS: -D warnings
+      - name: cargo doc
+        run: cargo doc --workspace --all-features --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
 
-# Without --all-targets, so that doc tests run too.
-- name: cargo test
-  run: cargo test --workspace --all-features --locked
+      # Without --all-targets, so that doc tests run too.
+      - name: cargo test
+        run: cargo test --workspace --all-features --locked
 
-# --- Optional components: add only the steps for the selected ones ---------
+      # --- Optional components: add only the steps for the selected ones ---
 
-# Component `deny`. Needs cargo-deny on PATH and network access to the
-# advisory database.
-- name: cargo deny check
-  run: cargo deny --locked check
+      # Component `deny`. Needs cargo-deny on PATH and network access to the
+      # advisory database.
+      - name: cargo deny check
+        run: cargo deny --locked check
 
-# Component `no-std`. Needs the bare-metal target installed for the toolchain
-# (default: thumbv7em-none-eabi); list it under `targets` in
-# rust-toolchain.toml.
-- name: no_std build check
-  run: ./scripts/no-std-check.sh
+      # Component `no-std`. Needs the bare-metal target installed for the toolchain
+      # (default: thumbv7em-none-eabi); list it under `targets` in
+      # rust-toolchain.toml.
+      - name: no_std build check
+        run: ./scripts/no-std-check.sh
 
-# Component `crate-deps`. Uses the Python of the base steps.
-- name: Crate dependency direction check
-  run: ./scripts/crate-deps-check.py
+      # Component `crate-deps`. Uses the Python of the base steps.
+      - name: Crate dependency direction check
+        run: ./scripts/crate-deps-check.py

@@ -1,0 +1,137 @@
+# Component `ci` of /setup-lean-lint: the `CI - Lean` workflow. Every job is
+# check-only and runs in the project's Nix dev shell, which provides elan (or
+# the Lean release that lean-toolchain pins) and coreutils.
+#
+# Keep only the jobs that apply:
+# - `Lean Lint`: always.
+# - `Lean Proof Gate`: when the proof acceptance gate is set up.
+# - `Lean Independent Validation`: when the user chose a recipe of
+#   references/independent-validation.md.
+# - `Rust Extraction`: when /setup-rust-extraction created
+#   scripts/extraction-check.sh.
+#
+# Actions are pinned to full commit SHAs; resolve the SHA of a newer tag with
+# `gh api repos/<owner>/<repo>/commits/refs/tags/<tag> --jq .sha`.
+name: CI - Lean
+
+on:
+  pull_request:
+  push:
+    branches:
+      - __DEFAULT_BRANCH__
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lean-lint:
+    name: Lean Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
+
+      - name: Cache Nix store
+        uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+
+      - name: Run Lean build and lint
+        run: nix develop -c ./scripts/lean-lint-check.sh
+
+  lean-proof-gate:
+    name: Lean Proof Gate
+    runs-on: ubuntu-24.04
+    # Longer than the gate's own limits (two builds of
+    # LEAN_PROOF_BUILD_TIMEOUT and one audit of LEAN_PROOF_AUDIT_TIMEOUT), so
+    # that the script, not the runner, reports a timeout.
+    timeout-minutes: 75
+    env:
+      LEAN_PROOF_BUILD_TIMEOUT: "1800"
+      LEAN_PROOF_AUDIT_TIMEOUT: "300"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
+
+      - name: Cache Nix store
+        uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+
+      - name: Run Lean proof gate
+        run: nix develop -c ./scripts/lean-proof-gate.sh
+
+  lean-independent-validation:
+    name: Lean Independent Validation
+    # `lake check` and `lake comparator` run only on Linux.
+    runs-on: ubuntu-24.04
+    # Longer than the recipe takes on this runner; `lake check` exports the
+    # whole environment and can take several minutes.
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
+
+      - name: Cache Nix store
+        uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+
+      # With no default targets, `lake check` can exit 0 without checking
+      # anything, so the targets are checked first.
+      - name: Check default targets exist
+        run: nix develop -c lake check-build
+
+      # ubuntu-24.04 restricts unprivileged user namespaces through AppArmor,
+      # and bwrap then fails with "setting up uid map: Permission denied":
+      # the job fails and nothing is checked. Lifting the restriction weakens
+      # the isolation of this runner for the rest of the job. That is the
+      # user's decision: uncomment the step only after the user approved it,
+      # and name who approved it here. Never add --inadvisably-no-sandbox
+      # instead.
+      # - name: Allow unprivileged user namespaces for bwrap
+      #   run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # The recipe the user chose, for example `lake check`,
+      # `lake check --paranoid`, or `lake comparator --paranoid`. bwrap comes
+      # from the nixpkgs revision that flake.lock pins.
+      - name: Run independent proof validation
+        run: nix develop -c nix shell --inputs-from . nixpkgs#bubblewrap -c __LEAN_VALIDATION_COMMAND__
+
+  rust-extraction:
+    name: Rust Extraction
+    runs-on: ubuntu-24.04
+    # Longer than the extraction tool runs of EXTRACTION_TIMEOUT_SECONDS each,
+    # so that the script reports a timeout.
+    timeout-minutes: 75
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
+
+      - name: Cache Nix store
+        uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+
+      # The dev shell provides the pinned Charon and Aeneas.
+      - name: Check extracted model
+        env:
+          EXTRACTION_TIMEOUT_SECONDS: "1800"
+        run: nix develop -c bash scripts/extraction-check.sh

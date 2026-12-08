@@ -8,12 +8,13 @@ description: >-
   directory and an invariant register. Opt-in components add verification
   evidence scaffolding: a protected-inputs identity manifest and check, an
   effect-boundary inventory, an assumption and connection map, specification
-  example records, and a negative-controls gate. It produces formats,
+  example records, a negative-controls gate, and the CI - Assurance workflow
+  for those gates. It produces formats,
   candidates, and open items; it decides nothing and records no approval.
   Use after setup-repository-baseline.
 targets:
   claude-code:
     invocation: manual
-    argument-hint: '[components=protected-inputs,effect-boundaries,assumptions,spec-examples,negative-controls]'
+    argument-hint: '[components=protected-inputs,effect-boundaries,assumptions,spec-examples,negative-controls,ci]'
   codex:
     allow-implicit-invocation: false

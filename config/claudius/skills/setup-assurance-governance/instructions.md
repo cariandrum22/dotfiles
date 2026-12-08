@@ -72,6 +72,7 @@ wait for approval before editing any of them.
 | `assumptions` | `docs/assurance/assumptions.md` | [assumptions.md](references/assumptions.md) |
 | `spec-examples` | `docs/assurance/spec-examples/<spec>.md` | [spec-examples.md](references/spec-examples.md) |
 | `negative-controls` | `docs/assurance/negative-controls.txt`, `scripts/negative-controls-check.sh`, hook, CI step | [negative-controls.md](references/negative-controls.md) |
+| `ci` | `.github/workflows/ci-assurance.yml` (`CI - Assurance`, jobs `Protected Inputs` and `Negative Controls`) when no workflow runs these gates; otherwise a proposed merge | [ci.md](references/ci.md) |
 
 Templates of `base` are in `assets/`; those of the other components are in
 `assets/<component>/`.

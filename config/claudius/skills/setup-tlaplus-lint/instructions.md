@@ -13,6 +13,9 @@ The hook/CI split is explicit:
   models listed in `tla-models.txt`). Model checking can be expensive and does
   NOT belong in a commit hook.
 
+`$ARGUMENTS` may contain `components=ci`, the only opt-in component: the
+`CI - TLA+` workflow of step 5. Report any other component name and ask.
+
 ## Existing Configuration Policy
 
 Before changing an existing repository file, inspect the current content and ask the user to confirm the proposed change. This applies even when the change is additive, such as merging config keys, appending CI steps, adding package scripts, normalizing workflow names, or updating tool versions.
@@ -169,15 +172,33 @@ list of records that still need input.
 
 ### 5. Wire the model gate into CI
 
-If the project has a CI workflow, inspect it and propose adding two steps:
-`./scripts/tlaplus-check.sh parse` and `./scripts/tlaplus-check.sh model`. Ask
-the user before editing the workflow. Give the model step its own job or step
-timeout that is longer than `TLAPLUS_TLC_TIMEOUT_SECONDS` so the script, not the
-runner, reports the timeout.
+Find the target first: a workflow named `CI - TLA+`, else
+`.github/workflows/ci-tlaplus.yml`, else another workflow that already runs
+`./scripts/tlaplus-check.sh model`.
 
-If the project has no CI, tell the user that the model gate currently runs only
-when invoked manually. Do NOT add the `model` mode to commit hooks to
-compensate.
+- **A target exists.** Inspect it and propose, as a change plan, the missing
+  steps `./scripts/tlaplus-check.sh parse` and
+  `./scripts/tlaplus-check.sh model` or the `TLA+ Model Check` job of
+  [ci-tlaplus.yml.template](assets/ci/ci-tlaplus.yml.template). Ask the user
+  before editing the workflow.
+- **No target, `ci` selected.** Create `.github/workflows/ci-tlaplus.yml`
+  from [ci-tlaplus.yml.template](assets/ci/ci-tlaplus.yml.template). Replace
+  `__DEFAULT_BRANCH__` with the default branch
+  (`git symbolic-ref --short refs/remotes/origin/HEAD` without `origin/`;
+  ask if it cannot be determined). The template provides the name
+  `CI - TLA+`, the job `TLA+ Model Check`, `permissions: contents: read`,
+  and actions pinned to full commit SHAs, and runs both modes in the Nix dev
+  shell, which must provide the TLA+ tools and coreutils. Without a flake,
+  replace `nix develop -c` and the Nix steps with the project's JDK and
+  `tla2tools.jar` installation, and keep the names, permissions, and timeout.
+- **No target, `ci` not selected.** Tell the user that the model gate
+  currently runs only when invoked manually, and that `components=ci`
+  creates the workflow. Do NOT create a workflow file outside the `ci`
+  component, and do NOT add the `model` mode to commit hooks to compensate.
+
+Ask the user for a realistic `TLAPLUS_TLC_TIMEOUT_SECONDS`. The job timeout
+must be longer than the number of models in `tla-models.txt` times that limit,
+so the script, not the runner, reports the timeout.
 
 ### 6. Validate
 
