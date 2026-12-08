@@ -81,6 +81,12 @@ the default rules. When one fails them, report it as a defect of that
 template with the hook output; do not create a configuration file or disable
 a rule to make it pass unless the user asks for that.
 
+One known exception: the assurance records (claims, decisions, trials,
+release bindings) keep each table row on one line, because their checkers
+read one row per line, and filled rows exceed 80 columns. When a project uses
+those records, propose a `.markdownlint.*` file with only
+`MD013: { tables: false }` and ask the user; never disable MD013 entirely.
+
 The `markdownlint` hook runs `markdownlint-cli`, which does not read
 `.markdownlint-cli2.*` files. If the project has only such a file, stop and
 ask: either move the rules into a `.markdownlint.*` file, or replace the

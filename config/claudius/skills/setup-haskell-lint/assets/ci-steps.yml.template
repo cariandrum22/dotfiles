@@ -1,15 +1,16 @@
-# Steps for one CI job, after the repository checkout and after the job has
-# the pinned GHC, the build tool, ormolu and hlint on PATH. Every step is
-# check-only. The steps use only `run:`, so there is no action to pin.
+      # Indented for the `steps:` list of a job.
+      # Steps for one CI job, after the repository checkout and after the job has
+      # the pinned GHC, the build tool, ormolu and hlint on PATH. Every step is
+      # check-only. The steps use only `run:`, so there is no action to pin.
 
-- name: Ormolu format check
-  run: ./scripts/haskell-format-check.sh
+      - name: Ormolu format check
+        run: ./scripts/haskell-format-check.sh
 
-- name: HLint
-  run: hlint .
+      - name: HLint
+        run: hlint .
 
-# Builds libraries, executables, test suites and benchmarks with -Werror.
-# Safe with a restored build cache: the script builds into its own directory
-# and forces recompilation.
-- name: Strict Haskell build
-  run: ./scripts/haskell-strict-check.sh
+      # Builds libraries, executables, test suites and benchmarks with -Werror.
+      # Safe with a restored build cache: the script builds into its own directory
+      # and forces recompilation.
+      - name: Strict Haskell build
+        run: ./scripts/haskell-strict-check.sh

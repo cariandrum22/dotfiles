@@ -36,6 +36,7 @@ SKILLS = (
     "qualify-toolchain",
     "setup-assurance-governance",
     "setup-release-provenance",
+    "setup-repository-baseline",
 )
 BASE = {"default": True, "MD013": {"tables": False}, "MD033": False}
 # Template -> rules disabled for that file only, each with its reason above.

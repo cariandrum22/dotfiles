@@ -25,6 +25,6 @@ and assess the issue:
 
 ## Disclosure Expectations
 
-Maintainers should acknowledge reports promptly and coordinate disclosure after a
-fix or mitigation is available. Keep the report private until maintainers confirm
-that public disclosure is safe.
+Maintainers should acknowledge reports promptly and coordinate disclosure
+after a fix or mitigation is available. Keep the report private until
+maintainers confirm that public disclosure is safe.
