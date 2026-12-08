@@ -52,7 +52,9 @@ digest is the verified commit.
 
 It reads four fields of the binding record: `Source record`, `Verified source
 revision`, `Verified configuration digest`, and `Configuration difference
-basis`. Each must appear exactly once and must not be `TODO`.
+basis`. Each must appear exactly once, must not be empty, and must not
+contain `TODO` anywhere in its value (guidance comments `<!-- -->` on the
+same line are ignored).
 
 | Exit | Meaning |
 | --- | --- |

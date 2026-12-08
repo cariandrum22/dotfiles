@@ -144,14 +144,15 @@ record_field() {
       -e 's/[[:space:]]*$//'
 }
 
-# Reads field $1 into stdout, aborting when it is missing or still TODO.
+# Reads field $1 into stdout, aborting when it is missing, empty, or contains
+# TODO anywhere.
 required_field() {
   local value
   if ! value="$(record_field "$1")"; then
     abort "$record must contain exactly one '- $1:' line."
   fi
   case "$value" in
-  "" | TODO*) abort "$record: '$1' is not filled in." ;;
+  "" | *TODO*) abort "$record: '$1' is not filled in (empty or contains TODO)." ;;
   esac
   printf '%s\n' "$value"
 }

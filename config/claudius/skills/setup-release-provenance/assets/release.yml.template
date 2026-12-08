@@ -128,12 +128,41 @@ jobs:
         with:
           subject-checksums: dist/SHA256SUMS
 
+      # The tag can be moved while this job waits for the environment's
+      # approval. The attestation names github.sha, so the release is
+      # created only while the tag still resolves to that commit.
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPOSITORY: ${{ github.repository }}
+          BUILT_SHA: ${{ github.sha }}
         run: |
+          set -euo pipefail
+          # The tag name goes into an API path unencoded: '#', '?', '%', or
+          # '..' would address another ref. Accept a plain tag name only.
+          alnum=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789
+          case "$TAG" in
+            "" | *[!"$alnum"._+/-]* | [!"$alnum"]* | *..* | */ | *//* | *.lock)
+              echo "Tag name '$TAG' is not a plain tag name (letters, digits," \
+                "and . _ + / -, starting with a letter or digit). No release" \
+                "was created." >&2
+              exit 1
+              ;;
+          esac
+          object="$(gh api "repos/$REPOSITORY/git/ref/tags/$TAG" \
+            --jq '.object.type + " " + .object.sha')"
+          depth=0
+          while [ "${object%% *}" = "tag" ] && [ "$depth" -lt 10 ]; do
+            depth=$((depth + 1))
+            object="$(gh api "repos/$REPOSITORY/git/tags/${object#* }" \
+              --jq '.object.type + " " + .object.sha')"
+          done
+          if [ "$object" != "commit $BUILT_SHA" ]; then
+            echo "Tag $TAG now resolves to '$object', not the built and attested" \
+              "commit $BUILT_SHA. No release was created." >&2
+            exit 1
+          fi
           gh release create "$TAG" --repo "$REPOSITORY" --verify-tag --draft \
             --title "$TAG" --notes "Draft. Published after the release decision is recorded." \
             dist/__ARTIFACT_NAME__ dist/release-configuration.txt dist/SHA256SUMS
