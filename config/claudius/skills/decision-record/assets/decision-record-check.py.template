@@ -1,27 +1,41 @@
 #!/usr/bin/env python3
 """Check decision records under docs/decisions/ for completeness.
 
-Usage: decision-record-check.py [--allow-open] [DEC-YYYY-MM-DD-<slug>]
+Usage: decision-record-check.py [--allow-open] [--require-decisions]
+                                [DEC-YYYY-MM-DD-<slug> | <base>..<head>]
 
 The README lists one function per line under "## Authority functions":
 "- <function>: <holder>[, <holder>]". Function names are compared ignoring
 case; holder names are compared character for character with "Decided by".
+A function listed twice (ignoring case) is an ERROR.
 
-Reports, per record:
-  ERROR  a missing or empty field, section, or table; an authority function
-         not listed in docs/decisions/README.md; a function whose holder the
-         README still leaves TODO(user); a "Decided by" that is not a listed
-         holder of the record's function; a date that is not the file's
-         date; an unknown producer kind; an exception without its release,
-         owner, expiry, or other required field; a CLM, INV, or DEC
-         reference that does not resolve
+Every *.md file in docs/decisions/ except README.md is a record. Fenced code
+blocks and HTML comments are not read. Reports, per record:
+  ERROR  a file not named DEC-YYYY-MM-DD-<slug>.md; a missing, empty, or
+         repeated field, section, or table; a line the check would not read
+         (an indented heading, field, or table, also below a field, or a
+         field written with another list marker); an authority function not listed in
+         docs/decisions/README.md; a function whose holder the README still
+         leaves TODO(user); a "Decided by" that is not a listed holder of
+         the record's function; a date that is not the file's date; an
+         unknown producer kind; an exception without its release, owner,
+         expiry, or other required field, or with an expiry before its
+         date; a CLM, INV, or DEC reference that does not resolve
   OPEN   a value still marked TODO; the decider, the date, the function and
          the decision text are never filled in by an agent
 
+With <base>..<head> (from their merge base to <head>; a shallow clone or a
+missing revision is exit 2) every check reads the files committed at <head>,
+written with a private index to a temporary directory; the working tree and
+the checked-out branch are not read. It also reports, as ERROR, a
+record whose decider and date were filled in at the merge base and that is
+deleted, renamed, or changed in the range: a recorded decision is kept, and
+a new record supersedes it. Such a change to a draft is a NOTICE.
+
 Exit 0: no ERROR and no OPEN (OPEN is allowed with --allow-open, which is
 for drafting). Exit 1: findings. Exit 2: nothing was checked (Python older
-than 3.15, README or its function list missing, unknown record id, bad
-arguments).
+than 3.15, README or its function list missing, no records with
+--require-decisions, unknown record id, git failure, bad arguments).
 
 A pass shows that each record is complete in form and that its decider is
 named as a holder of its function in the README. It shows that names agree
@@ -30,9 +44,13 @@ really holds the authority, that they wrote the record, or that it was right.
 Read-only. Run from the repository root.
 """
 
+import contextlib
 import datetime
+import os
 import re
+import subprocess  # noqa: S404 - runs git with a fixed argument vector
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -43,7 +61,10 @@ if sys.version_info < (3, 15):
     raise SystemExit(2)
 
 DECISIONS = Path("docs/decisions")
-USAGE = "usage: decision-record-check.py [--allow-open] [DEC-YYYY-MM-DD-<slug>]"
+USAGE = (
+    "usage: decision-record-check.py [--allow-open] [--require-decisions]"
+    " [DEC-YYYY-MM-DD-<slug> | <base>..<head>]"
+)
 PREAMBLE = (
     "Authority function",
     "Subject",
@@ -80,7 +101,12 @@ EXCEPTION_FIELDS = (
     "Disposition at expiry",
 )
 
-COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+UNREAD = re.compile(r"^(?: {1,3}#{1,6}[ \t]| {1,3}\|| {0,3}[-*+][ \t]+[A-Z][\w -]*:)")
+# An indented line that looks like a heading, table row, or field is not a
+# continuation of the field above it.
+NOT_CONTINUATION = re.compile(r"^\s+(?:#{1,6}[ \t]|\||[-*+][ \t]+[A-Z][\w -]*:)")
+PIPE = re.compile(r"(?<!\\)\|")
 HEADING = re.compile(r"^## (.+?)\s*$")
 FIELD = re.compile(r"^- ([A-Z][A-Za-z -]*): ?(.*)$")
 SEPARATOR = re.compile(r"^\|[\s|:-]+\|$")
@@ -93,6 +119,61 @@ INV_ID = re.compile(r"\bINV-\d{3,}\b")
 
 class UnusableError(Exception):
     """Raised when nothing could be checked."""
+
+
+def strip_comments(line: str, *, in_comment: bool) -> tuple[str, bool]:
+    """Remove HTML comments from one line; return the rest and the open state."""
+    kept, rest = "", line
+    while True:
+        if in_comment:
+            end = rest.find("-->")
+            if end < 0:
+                return kept, True
+            rest, in_comment = rest[end + 3 :], False
+        start = rest.find("<!--")
+        if start < 0:
+            return kept + rest, False
+        kept, rest, in_comment = kept + rest[:start], rest[start + 4 :], True
+
+
+def visible_lines(text: str) -> tuple[list[str], list[str]]:
+    """Blank fenced code blocks and HTML comments, keeping line numbers.
+
+    A fence opens with three or more backticks or tildes indented by at most
+    three spaces and closes with at least as many of the same character
+    (CommonMark); an unclosed fence runs to the end. Returns the lines and
+    the problems found.
+    """
+    lines: list[str] = []
+    fence, in_comment = "", False
+    for line in text.splitlines():
+        marker = FENCE.match(line)
+        if fence:
+            if (
+                marker
+                and marker.group(1)[0] == fence[0]
+                and len(marker.group(1)) >= len(fence)
+                and not marker.group(2).strip()
+            ):
+                fence = ""
+            lines.append("")
+        elif (
+            not in_comment
+            and marker
+            and not (marker.group(1)[0] == "`" and "`" in marker.group(2))
+        ):
+            fence = marker.group(1)
+            lines.append("")
+        else:
+            kept, in_comment = strip_comments(line, in_comment=in_comment)
+            lines.append(kept)
+    return lines, ["an HTML comment is not closed"] if in_comment else []
+
+
+def split_row(line: str) -> list[str]:
+    """Split one Markdown table row into stripped cells; an escaped pipe stays."""
+    body = line.strip().removeprefix("|").removesuffix("|")
+    return [cell.strip().replace("\\|", "|") for cell in PIPE.split(body)]
 
 
 @dataclass
@@ -108,18 +189,30 @@ class Record:
     rows: list[dict[str, str]] = field(default_factory=list)
     header: list[str] = field(default_factory=list)
     findings: list[str] = field(default_factory=list)
+    state: str = ""  # "separator" after the header, "closed" after a 2nd table
 
     def get(self, section: str, name: str) -> str:
         """Return one field value, or an empty string."""
         return self.fields.get(section, {}).get(name, "").strip()
 
-    def add_table_line(self, line: str) -> None:
-        """Take an evidence table line as the header, a separator, or a row."""
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if not self.header:
-            self.header = cells
-        elif not SEPARATOR.match(line.strip()):
-            self.rows.append(dict(zip(self.header, cells, strict=False)))
+    def add_table_line(self, line: str, *, starts: bool) -> str:
+        """Take an evidence table line; return a problem, or an empty string."""
+        if starts and self.header:
+            self.state = "closed"
+            return "a second table in one section is not read"
+        if self.state == "closed":
+            return ""
+        if starts:
+            self.header, self.state = split_row(line), "separator"
+            return ""
+        if self.state == "separator":
+            self.state = ""
+            if not SEPARATOR.match(line.strip()):
+                self.state = "closed"
+                return "the table header is not followed by a separator line"
+            return ""
+        self.rows.append(dict(zip(self.header, split_row(line), strict=False)))
+        return ""
 
     def add(self, kind: str, message: str) -> None:
         """Record one finding."""
@@ -131,29 +224,57 @@ def is_open(value: str) -> bool:
     return OPEN.search(value.strip()) is not None
 
 
-def parse(path: Path, ident: str) -> Record:
+def take_line(record: Record, section: str, line: str, *, starts: bool) -> str:
+    """Take one line that is not a heading; return the field name, or ''."""
+    item = FIELD.match(line)
+    fields = record.fields.setdefault(section, {})
+    if UNREAD.match(line) and not item:
+        message = "is not read by the check; start it with '- ', '## ' or '|'"
+        record.add("ERROR", f"'{line.strip()}' {message}")
+    elif item and item.group(1) in fields:
+        record.add("ERROR", f"field '{item.group(1)}' appears more than once")
+    elif item:
+        fields[item.group(1)] = item.group(2).strip()
+        return item.group(1)
+    elif line.startswith("# ") and not record.title:
+        record.title = line[2:].strip()
+    elif line.startswith("|") and section == "Evidence considered":
+        problem = record.add_table_line(line, starts=starts)
+        if problem:
+            record.add("ERROR", f"'{line.strip()}': {problem}")
+    elif line.strip():
+        record.prose.setdefault(section, []).append(line.strip())
+    return ""
+
+
+def parse(path: Path, ident: str, raw: str | None = None) -> Record:
     """Read a record into fields and prose per section, and its evidence table."""
-    text = COMMENT.sub("", path.read_text(encoding="utf-8"))
-    record = Record(path, ident, text)
-    section, last = "", ""
-    for line in text.splitlines():
-        item, heading = FIELD.match(line), HEADING.match(line)
+    source = path.read_text(encoding="utf-8") if raw is None else raw
+    lines, problems = visible_lines(source)
+    record = Record(path, ident, "\n".join(lines))
+    for problem in problems:
+        record.add("ERROR", problem)
+    section, last, previous = "", "", ""
+    for number, line in enumerate(lines, 1):
+        heading = HEADING.match(line)
         if last and line.startswith("  ") and line.strip():
-            fields = record.fields[section]
-            fields[last] = f"{fields[last]} {line.strip()}"
-            continue
-        last = item.group(1) if item else ""
-        if item:
-            record.fields.setdefault(section, {})[last] = item.group(2).strip()
-        elif line.startswith("# ") and not record.title:
-            record.title = line[2:].strip()
+            if not NOT_CONTINUATION.match(line):
+                fields = record.fields[section]
+                fields[last] = f"{fields[last]} {line.strip()}"
+                continue
+            message = "is not read by the check; start it with '- ', '## ' or '|'"
+            record.add("ERROR", f"'{line.strip()}' {message}")
+            last = ""
+        elif heading and heading.group(1) in record.prose:
+            record.add("ERROR", f"section '## {heading.group(1)}' appears twice")
+            section, last = f"\0repeated {number}", ""  # not read
         elif heading:
-            section = heading.group(1)
+            section, last = heading.group(1), ""
             record.prose.setdefault(section, [])
-        elif line.startswith("|") and section == "Evidence considered":
-            record.add_table_line(line)
-        elif line.strip():
-            record.prose.setdefault(section, []).append(line.strip())
+        else:
+            starts = not previous.startswith("|")
+            last = take_line(record, section, line, starts=starts)
+        previous = line
     return record
 
 
@@ -206,13 +327,18 @@ def check_form(record: Record) -> None:
             )
 
 
-def check_date(record: Record, where: str, value: str) -> None:
-    """Report a filled-in value that is not a calendar date."""
-    if is_open(value) or not value:
-        return
+def is_date(value: str) -> bool:
+    """Return whether a value is a YYYY-MM-DD calendar date."""
     try:
         datetime.date.fromisoformat(value)
     except ValueError:
+        return False
+    return re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) is not None
+
+
+def check_date(record: Record, where: str, value: str) -> None:
+    """Report a filled-in value that is not a calendar date."""
+    if value and not is_open(value) and not is_date(value):
         record.add("ERROR", f"{where} '{value}' is not a YYYY-MM-DD date")
 
 
@@ -254,7 +380,10 @@ def check_meaning(
         record.add("ERROR", "Exception granted must be 'yes' or 'no'")
     if granted == "yes":
         check_fields(record, "Exception", EXCEPTION_FIELDS)
-        check_date(record, "Expiry", record.get("Exception", "Expiry"))
+        expiry = record.get("Exception", "Expiry")
+        check_date(record, "Expiry", expiry)
+        if is_date(expiry) and is_date(date) and expiry < date:
+            record.add("ERROR", f"Expiry {expiry} is earlier than the Date {date}")
 
 
 def check_references(record: Record, root: Path) -> None:
@@ -272,58 +401,178 @@ def check_references(record: Record, root: Path) -> None:
             record.add("ERROR", f"{ident} has no file in {DECISIONS}")
 
 
-def read_functions(root: Path) -> dict[str, list[str]]:
-    """Return each listed authority function (lower case) with its holders."""
+def read_functions(root: Path) -> tuple[dict[str, list[str]], list[str]]:
+    """Return each listed authority function (lower case) with its holders.
+
+    Also returns an ERROR finding per function listed more than once.
+    """
     readme = root / DECISIONS / "README.md"
     if not readme.is_file():
         message = f"{readme} is missing, so no authority function is defined"
         raise UnusableError(message)
-    text = COMMENT.sub("", readme.read_text(encoding="utf-8"))
+    lines, problems = visible_lines(readme.read_text(encoding="utf-8"))
+    text = "\n".join(lines)
+    findings = [f"ERROR {readme}: {problem}" for problem in problems]
+    if len(re.findall(r"^## Authority functions\s*$", text, re.MULTILINE)) > 1:
+        findings.append(f"ERROR {readme}: '## Authority functions' appears twice")
     part = text.split("## Authority functions", 1)[-1].split("\n## ", 1)[0]
-    names = {
-        match.group(1).strip().lower(): [
+    names: dict[str, list[str]] = {}
+    for match in re.finditer(r"^- ([^:\n]+):(.*)$", part, re.MULTILINE):
+        name, value = match.group(1).strip(), match.group(2)
+        if is_open(name):
+            continue
+        if name.lower() in names:
+            message = f"authority function '{name}' is listed more than once"
+            findings.append(f"ERROR {readme}: {message}")
+            continue
+        names[name.lower()] = [
             holder.strip()
-            for holder in match.group(2).split(",")
-            if holder.strip() and not is_open(match.group(2))
+            for holder in value.split(",")
+            if holder.strip() and not is_open(value)
         ]
-        for match in re.finditer(r"^- ([^:\n]+):(.*)$", part, re.MULTILINE)
-        if not is_open(match.group(1))
-    }
     if "## Authority functions" not in text or not names:
         message = f"{readme} lists no authority function under '## Authority functions'"
         raise UnusableError(message)
-    return names
+    return names, findings
+
+
+def git(root: Path, *arguments: str, index: Path | None = None) -> str:
+    """Run git in the repository and return its output; fail when git fails.
+
+    With index, git uses that file as its index instead of the repository's.
+    """
+    env = {**os.environ, "GIT_INDEX_FILE": str(index)} if index else None
+    result = subprocess.run(  # noqa: S603 - fixed program, no shell
+        ["git", "-C", str(root), *arguments],  # noqa: S607 - git from PATH
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+    if result.returncode != 0:
+        message = f"git {' '.join(arguments)}: {result.stderr.strip() or 'failed'}"
+        raise UnusableError(message)
+    return result.stdout
+
+
+def committed(root: Path, revision: str) -> dict[str, str]:
+    """Return path -> text of each record committed at a revision."""
+    listing = git(root, "ls-tree", "-z", revision, "--", f"{DECISIONS}/")
+    texts: dict[str, str] = {}
+    for entry in filter(None, listing.split("\0")):
+        meta, _, path = entry.partition("\t")
+        name = Path(path).name
+        if meta.split()[1] == "blob" and name.endswith(".md") and name != "README.md":
+            texts[path] = git(root, "show", f"{revision}:{path}")
+    return texts
+
+
+def decided(path: str, text: str) -> bool:
+    """Return whether a committed record has its decider and date filled in."""
+    record = parse(Path(path), Path(path).stem, text)
+    values = (record.get("", "Decided by"), record.get("", "Date"))
+    return all(value and not is_open(value) for value in values)
+
+
+def range_findings(root: Path, span: str) -> tuple[str, list[str]]:
+    """Return the head commit and the recorded decisions changed in the range."""
+    base, _, head = span.replace("...", "..").partition("..")
+    head = head or "HEAD"
+    if not base or base.startswith("-") or head.startswith("-"):
+        message = f"'{span}' is not <base>..<head>"
+        raise UnusableError(message)
+    if git(root, "rev-parse", "--is-shallow-repository").strip() != "false":
+        message = "the clone is shallow; the merge base cannot be trusted"
+        raise UnusableError(message)
+    before = committed(root, git(root, "merge-base", base, head).strip())
+    head = git(root, "rev-parse", "--verify", "--quiet", f"{head}^{{commit}}").strip()
+    after = committed(root, head)
+    findings: list[str] = []
+    for path, text in sorted(before.items()):
+        kind = "ERROR" if decided(path, text) else "NOTICE"
+        supersede = "a recorded decision is kept; a new record supersedes it"
+        if path not in after:
+            message = f"deleted or renamed in the range; {supersede}"
+            findings.append(f"{kind} {path}: {message}")
+        elif after[path] != text:
+            findings.append(f"{kind} {path}: changed in the range; {supersede}")
+    return head, findings
+
+
+def materialise(root: Path, revision: str, scratch: Path) -> Path:
+    """Write the files committed at a revision into scratch; return the tree.
+
+    A private index keeps the repository's own index and working tree
+    untouched.
+    """
+    tree = scratch / "tree"
+    tree.mkdir()
+    index = scratch / "index"
+    git(root, "read-tree", revision, index=index)
+    git(root, "checkout-index", "--all", f"--prefix={tree}/", index=index)
+    return tree
+
+
+def select(paths: list[Path], target: str) -> list[Path]:
+    """Return the records to check: all of them, or the one with the id."""
+    if target:
+        paths = [path for path in paths if path.stem == target]
+        if not paths:
+            message = f"no decision record has the id {target}"
+            raise UnusableError(message)
+    return paths
+
+
+def check_record(path: Path, root: Path, functions: dict[str, list[str]]) -> list:
+    """Check one record file and return its findings."""
+    match = NAME.match(path.name)
+    record = parse(path, match.group(1) if match else path.stem)
+    if match:
+        check_form(record)
+        check_meaning(record, functions, match.group(2))
+        check_references(record, root)
+    else:
+        record.add("ERROR", "file name must be DEC-YYYY-MM-DD-<slug>.md")
+    return record.findings
 
 
 def run(arguments: list[str]) -> int:
-    """Check the selected records and print the findings."""
+    """Check the selected records and print the findings.
+
+    With <base>..<head>, every check reads the files committed at <head>,
+    written to a temporary directory; the working tree is not read.
+    """
     flags = {arg for arg in arguments if arg.startswith("--")}
     targets = [arg for arg in arguments if not arg.startswith("--")]
-    if flags - {"--allow-open"} or len(targets) > 1:
+    if flags - {"--allow-open", "--require-decisions"} or len(targets) > 1:
         raise UnusableError(USAGE)
+    target = targets[0] if targets else ""
+    if ".." not in target:
+        return check_tree(flags, target, [])
+    head, findings = range_findings(Path(), target)
+    with tempfile.TemporaryDirectory(prefix=f"{PREFIX}-") as scratch:
+        tree = materialise(Path.cwd(), head, Path(scratch))
+        with contextlib.chdir(tree):
+            return check_tree(flags, "", findings)
+
+
+def check_tree(flags: set[str], target: str, findings: list[str]) -> int:
+    """Check the records under the current directory and print the findings."""
     root = Path()
     folder = root / DECISIONS
-    paths = sorted(folder.glob("DEC-*.md")) if folder.is_dir() else []
-    if targets:
-        paths = [path for path in paths if path.stem == targets[0]]
-        if not paths:
-            message = f"no decision record has the id {targets[0]}"
+    found = sorted(folder.glob("*.md")) if folder.is_dir() else []
+    paths = select([path for path in found if path.name != "README.md"], target)
+    if paths:
+        functions, findings_readme = read_functions(root)
+        findings += findings_readme
+        for path in paths:
+            findings += check_record(path, root, functions)
+    elif not any(finding.startswith("ERROR") for finding in findings):
+        message = "no decision records; nothing was checked"
+        if "--require-decisions" in flags:
             raise UnusableError(message)
-    if not paths:
-        sys.stdout.write(f"{PREFIX}: NOTICE no decision records; nothing was checked\n")
+        sys.stdout.write(f"{PREFIX}: NOTICE {message}\n")
         return 0
-    functions = read_functions(root)
-    findings: list[str] = []
-    for path in paths:
-        match = NAME.match(path.name)
-        record = parse(path, match.group(1) if match else path.stem)
-        if match:
-            check_form(record)
-            check_meaning(record, functions, match.group(2))
-            check_references(record, root)
-        else:
-            record.add("ERROR", "file name must be DEC-YYYY-MM-DD-<slug>.md")
-        findings += record.findings
     for finding in findings:
         sys.stdout.write(f"{PREFIX}: {finding}\n")
     errors = sum(finding.startswith("ERROR") for finding in findings)

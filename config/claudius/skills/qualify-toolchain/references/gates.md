@@ -27,11 +27,24 @@ route is requalified, belong to the decision record, not to the skill.
 | Status | Meaning |
 | --- | --- |
 | `ok` | The field is filled, the path exists, or the recorded value matches the repository |
-| `missing` | A required field is empty or `TODO`, or a referenced path does not exist |
-| `stale` | An input digest or a pinned tool version no longer matches the repository |
+| `missing` | A required field is empty or `TODO`, or a referenced path does not exist; evidence must be a regular file in the repository, not a directory or a symbolic link |
+| `stale` | An input digest or a pinned tool version no longer matches the repository; versions match only as a whole (`1.8` does not match `1.80.0`) |
+| `invalid` | The record cannot be read unambiguously: a section or field given twice, a second table in a section, a value outside its vocabulary (such as a `Run by kind` other than person, AI system, or tool), a file named like a trial but not `trial-NNN.md` (a directory such as `trial-001/` holding a trial's evidence is allowed) |
+| `blocked` | An exit condition was observed `yes`, or a negative control's observed outcome does not start with its expected outcome; every gate the trial addresses shows `blocked` |
 | `open` | A field reserved for a person (review, decision) is still `TODO(user)` |
 | `external` | The evidence is a URL or sealed record outside the repository; not checked |
+| `unpinned` | A tool's pin file is `-`; its version is not compared with anything |
 | `none` | No trial of the route names this gate |
+
+`missing`, `stale`, `invalid`, and `blocked` are findings (exit 1). Evidence
+may be `-` only in "Earlier failures carried as regression cases" for a
+barrier that is still `open`; observed results, exit conditions, negative
+controls, and gate evidence need it. Fenced code blocks and comments are not
+read. Every exit condition of the template must be present, and the
+known-bad negative controls of the template are expected `rejected`; a
+control is known-bad when its name, ignoring case, spacing and a trailing
+detail, starts with one of them. The count of decision records that
+reference a route excludes `docs/decisions/README.md`.
 
 None of these is a verdict. `ok` on every line means the records are complete
 and consistent with the repository. It does not mean the route is qualified.
@@ -74,4 +87,5 @@ compares the version recorded in the trial with that file:
   `rust_toolchain`), and `flake.lock` when they come from the Aeneas flake
 - Nix-provided tools: `flake.lock` (record the locked revision, not a branch)
 - Tools without a pin file: record the version and digest the tool reported,
-  and leave the pin file column as `-`; `check` cannot detect a change then
+  and leave the pin file column as `-`; `check` reports the tool as
+  `unpinned` and cannot detect a change then

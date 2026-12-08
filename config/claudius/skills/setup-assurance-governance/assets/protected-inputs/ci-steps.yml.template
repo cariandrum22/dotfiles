@@ -26,14 +26,29 @@
     MANIFEST_SHA256: ${{ vars.PROTECTED_INPUTS_MANIFEST_SHA256 }}
   run: bash scripts/protected-inputs-check.sh --expect-manifest-sha256 "$MANIFEST_SHA256"
 
-# Pull requests only: fails when the pull request changes a protected input
-# together with any other file. Base and head come from the event, so a
-# merge commit built on a newer base tip adds nothing to the range. Reads
-# only the local clone: the checkout needs `fetch-depth: 0`; a shallow clone
-# or a missing commit fails and nothing is checked.
+# Pull requests and merge queue groups: fails when the change adds a
+# protected input together with any other file. Base and head come from the
+# event, so a merge commit built on a newer base tip adds nothing to the
+# range. In a merge queue the range is the group's base_sha to head_sha; a
+# group that holds several pull requests is checked as one change (see
+# references/protected-inputs.md). Reads only the local clone: the checkout
+# needs `fetch-depth: 0`; a shallow clone or a missing commit fails and
+# nothing is checked. Any other event fails this step instead of skipping it.
 - name: Protected inputs are changed alone
-  if: github.event_name == 'pull_request'
+  if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
   env:
-    BASE_SHA: ${{ github.event.pull_request.base.sha }}
-    HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-  run: bash scripts/protected-inputs-check.sh --changed-since "$BASE_SHA" --head "$HEAD_SHA"
+    EVENT_NAME: ${{ github.event_name }}
+    PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    MQ_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+    MQ_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+  run: |
+    case "$EVENT_NAME" in
+    pull_request) base="$PR_BASE_SHA" head="$PR_HEAD_SHA" ;;
+    merge_group) base="$MQ_BASE_SHA" head="$MQ_HEAD_SHA" ;;
+    *)
+      echo "unexpected event $EVENT_NAME; nothing was checked." >&2
+      exit 1
+      ;;
+    esac
+    bash scripts/protected-inputs-check.sh --changed-since "$base" --head "$head"

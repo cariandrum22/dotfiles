@@ -126,8 +126,15 @@ exclude, and fails when:
 - a file was passed to SQLFluff but is missing from its result (a skipped
   file),
 - a finding was downgraded by `warnings = ...`,
-- a file contains a `-- noqa` comment without a rule code, or an in-file
-  `-- sqlfluff:` directive other than `dialect` or `templater`.
+- a file contains a `noqa` comment (`--`, `#`, or any line of a block
+  `/* */`, any spacing or case) that does not name single rules: no rule
+  code, an empty list after `noqa:`, `disable=all`, a rule group, a glob, or
+  the `PRS`, `TMP`, or `LXR` category; or an in-file `sqlfluff:` directive
+  other than `dialect` or `templater`. Comments are found by a left-to-right
+  scan run once per string syntax (also ignoring strings) and line by line,
+  so comment openers inside string literals count too,
+- a file containing `{` does not render with `sqlfluff render`, or its
+  rendered SQL contains such a comment (a template can write one).
 
 It passes `--ignore none`, so an `ignore = ...` entry in a configuration file
 does not hide parse or templating errors.

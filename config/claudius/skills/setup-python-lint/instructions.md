@@ -173,8 +173,8 @@ The script takes the gate name as its argument:
 | Gate | Command | Also fails when |
 | --- | --- | --- |
 | `ruff-check` | `ruff check --no-fix` | Ruff selects no Python file; Ruff prints a `warning:` line |
-| `ruff-format-check` | `ruff format --check` | same as above |
-| `mypy-check` | `mypy` | mypy reports an unrecognized option or an override section that matches no module |
+| `ruff-format-check` | `ruff format --check` | same as above; the run reports no formatted file (`[tool.ruff.format]` excludes every file) |
+| `mypy-check` | `mypy` | mypy reports an unrecognized option or an override section that matches no module, or no `Success: ... in N source file(s)` line with N > 0 |
 
 ### 7. Add the hooks
 

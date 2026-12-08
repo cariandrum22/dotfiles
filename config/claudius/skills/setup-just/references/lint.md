@@ -25,7 +25,7 @@ The policy behind these checks is the just linter policy rule
 
 | Recipe | Hook | Command | Fails when |
 |---|---|---|---|
-| `meta-check` | `just-fmt-check` | `just --justfile <file> --fmt --check` for every tracked `justfile` and `*.just` file | a file is not in canonical format, or no justfile is tracked |
+| `meta-check` | `just-fmt-check` | `just --justfile <file> --fmt --check` for every tracked `justfile`, `Justfile`, or `.justfile` (any case, any directory) and `*.just` file | a file is not in canonical format, or no justfile is tracked |
 | `meta-evaluate` | `just-evaluate` | `just --summary` | the justfile or one of its modules or imports does not compile |
 | `meta-format` | none | `just --justfile <file> --fmt` for the same files | never run by a hook or CI |
 

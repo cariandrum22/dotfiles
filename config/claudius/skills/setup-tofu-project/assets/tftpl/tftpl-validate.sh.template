@@ -5,7 +5,10 @@
 # backend would make the console load, and possibly lock, remote state.
 set -euo pipefail
 
-root="$(git rev-parse --show-toplevel)"
+if ! root="$(git rev-parse --show-toplevel 2>/dev/null)" || [[ -z "${root}" ]]; then
+  echo "tftpl-validate: not inside a git work tree; nothing was rendered." >&2
+  exit 1
+fi
 engine="${TFTPL_ENGINE:-tofu}"
 shared_vars_file="${TFTPL_VARS_FILE:-tftpl.vars.json}"
 
@@ -28,10 +31,15 @@ fi
 
 files=("$@")
 if [[ ${#files[@]} -eq 0 ]]; then
-  tracked="$(git -C "${root}" ls-files -- '*.tftpl')"
-  if [[ -n "${tracked}" ]]; then
-    mapfile -t files <<<"${tracked}"
+  if ! tracked="$(git -C "${root}" ls-files -- '*.tftpl')"; then
+    echo "tftpl-validate: git ls-files failed; nothing was rendered." >&2
+    exit 1
   fi
+  while IFS= read -r file; do
+    if [[ -n "${file}" ]]; then
+      files+=("${root}/${file}")
+    fi
+  done <<<"${tracked}"
 fi
 
 if [[ ${#files[@]} -eq 0 ]]; then

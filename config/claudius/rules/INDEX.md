@@ -40,6 +40,5 @@
 ### Architecture & Design
 - `architecture-ddd-hexagonal.md`
 
-### Specialized Guidance
-- `build-tool-just.md` (Task automation patterns)
-- `intermediate-artifacts-policy.md` (Artifact storage)
+### Templates
+- `example.md` (template for a new rule; not a policy)

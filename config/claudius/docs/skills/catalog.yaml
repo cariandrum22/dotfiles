@@ -9,7 +9,9 @@ categories:
     description: Search, context maintenance, and git authoring helpers.
   source-governance:
     title: Source Specification Governance
-    description: Source-version analysis, traceable review, sealing, adoption, and closure workflows.
+    description: >-
+      Source-version analysis, traceable review, sealing, and adoption and closure
+      records for a person to decide.
   assurance-governance:
     title: Assurance Governance
     description: Decision records, invariant registration, TCB review, and assurance-oriented PR and issue rules.

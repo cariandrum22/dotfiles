@@ -10,10 +10,16 @@
 
 4. **Automation First**: All tools must support:
    - CLI execution for CI/CD integration
-   - Auto-fix capabilities where available
+   - Auto-fix capabilities where available, for the developer to run
+   - A check mode (`--check`, `--diff`, or equivalent) for hooks and CI
    - Pre-commit hook integration
 
-5. **Performance Matters**: Prefer tools written in compiled languages (Rust, Go) over interpreted languages for better performance in large codebases.
+5. **Check-Only Gates, Fail Closed**: Hooks and CI only check; they never
+   rewrite files. A developer runs formatters and auto-fixers. A gate that
+   checked nothing, could not find its tool, or got an output it does not
+   recognize fails with a clear message instead of passing.
+
+6. **Performance Matters**: Prefer tools written in compiled languages (Rust, Go) over interpreted languages for better performance in large codebases.
 
 ### Functional Programming Principles
 
@@ -58,7 +64,7 @@ When a language has limited functional support, prioritize clarity and idiomatic
 
 Every linter/formatter configuration MUST include:
 - **Linting**: Static code analysis for potential errors
-- **Formatting**: Code style enforcement with auto-fix
+- **Formatting**: Code style enforcement, with a check mode for gates and auto-fix for the developer
 - **Type Checking**: Where applicable to the language
 - **Import Sorting**: Automated import organization
 

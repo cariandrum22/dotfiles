@@ -80,11 +80,19 @@ bounded model checker with its solver.
    python3 <skill-dir>/assets/qualification-check.py.template [<route> ...]
    ```
 
+   `<skill-dir>` is the directory this `instructions.md` was loaded from.
+   If you cannot read or run files there (a sandbox limited to the
+   workspace), do not work around it: print the command, with that path,
+   for the user to run, or propose copying the script into the repository
+   as below.
+
    It verifies required fields, evidence paths, input digests, and recorded
-   tool versions against the named pin files. It prints one line per fact and
-   a per-gate summary. Exit status: 0 no finding, 1 findings, 2 nothing could
-   be checked. Read [gates.md](references/gates.md) for what each status
-   means. If the user wants the check in the repository, propose
+   tool versions against the named pin files, and reports an exit condition
+   observed `yes` or a negative control with an unexpected outcome as
+   `blocked`. It prints one line per fact and a per-gate summary. Exit
+   status: 0 no finding, 1 findings, 2 nothing could be checked. Read
+   [gates.md](references/gates.md) for what each status means. If the user
+   wants the check in the repository, propose
    `scripts/qualification-check.py` as a separate change.
 2. Add what the script cannot see. For each gate, report as facts:
    - the trials that provide evidence, and whether that evidence is present,

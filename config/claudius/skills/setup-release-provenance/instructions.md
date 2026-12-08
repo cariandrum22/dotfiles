@@ -118,7 +118,9 @@ configuration digest, and what each failure means.
 ### 4. Prepare a binding record for a release
 
 When the user prepares a release, create
-`docs/releases/<version>/binding.md` from the template. Copy the verified
+`docs/releases/<version>/binding.md` from the template, replacing every
+`__VERSION__` with the release tag name (such as `v1.2.3`, as the workflow
+sees it in `github.ref_name`). Copy the verified
 source revision and the configuration digest from the Claim record or the
 trial the user names; if neither records them, list the gap and leave the
 fields `TODO`. Run the check, paste its complete output, and leave the review

@@ -110,10 +110,12 @@ lint-driver logic unless approved.
 
 The script fails closed. It fails when:
 
-- `lake`, `lean-toolchain`, or `lake-manifest.json` is missing
-- `lean-toolchain` pins a release (`vX.Y.Z` or `vX.Y.Z-rcN`) and `lake` runs a
-  different Lean version; other pins, such as nightlies, are printed but not
-  compared
+- `lake`, `lean-toolchain`, or `lake-manifest.json` is missing, or
+  `lean-toolchain` is empty
+- `lake --version` fails or prints no Lean version
+- `lean-toolchain` pins a release (`X.Y.Z` or `X.Y.Z-rcN`, with or without a
+  leading `v`) and `lake` runs a different Lean version; other pins, such as
+  nightlies, are printed but not compared
 - `lake check-build` reports no default targets; `lake build` would then build
   nothing and can still exit 0
 - `lake build --wfail` fails; `--wfail` turns every logged warning into a

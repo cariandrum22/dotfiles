@@ -20,7 +20,6 @@ Recommended `scope-enum` values:
 - `nix`
 - `packages`
 - `scripts`
-- `share-links`
 - `tooling`
 - `web`
 
@@ -132,8 +131,8 @@ Keep required check names stable.
 
 Typical minimum:
 
-- `CI - Lint / Lint`
+- `Lint` (reported by `CI - Lint`)
 
-Add stack-specific required checks only when they are durable and clearly owned,
-for example `CI - Rails / Rails Lint` and `CI - Rails / Rails Test`. Do not reuse
-the job name `Lint` or `Test` in another workflow.
+Required checks are selected by job name alone. Add stack-specific required checks only when they
+are durable and clearly owned, for example `Rails Lint` and `Rails Test` of `CI - Rails`. Do not
+reuse the job name `Lint` or `Test` in another workflow.

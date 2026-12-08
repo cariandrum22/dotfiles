@@ -25,19 +25,29 @@ reads `.github/workflows/*.yml` and `*.yaml` and fails on:
 | Finding | Why |
 | --- | --- |
 | A job started by `pull_request_target`, `workflow_run`, or `issue_comment` that checks out or runs pull request code or artifacts and can read a secret or holds a write token | These events run with the base repository's secrets and token, also for a fork |
-| A job reachable from `pull_request` that reads a secret other than `GITHUB_TOKEN` | Pull request code runs in that job and can read the secret |
+| A job reachable from `pull_request`, `pull_request_review`, or `pull_request_review_comment` that reads a secret other than `GITHUB_TOKEN` | Pull request code runs in that job and can read the secret |
 | A release secret read outside a declared release environment | Only environment protection rules keep other jobs away from it |
-| A release-environment job that also runs a declared evidence or acceptance step, or that a pull request event starts | The contexts must be separate jobs |
-| No top-level `permissions`, or `permissions: write-all` | The token defaults to the repository setting, which can be write |
+| A release-environment job that also runs a declared evidence or acceptance step, or that an event other than `push`, `release`, `schedule`, `workflow_call`, or `workflow_dispatch` can start | The contexts must be separate jobs; an allow-list also covers events added later |
+| No top-level `permissions`; `permissions:` that is null (no value), a scalar other than `read-all`, a value other than `read`, `write`, or `none`, or `write-all` | The token defaults to the repository setting, which can be write |
 | `id-token: write` outside a release environment | An OIDC token can be exchanged for cloud or registry credentials |
+| A call to a local reusable workflow that is not among the checked files | Its jobs would go unchecked |
 
 It also prints a `NOTE` for every job on a self-hosted runner, for the
 checklist below.
 
 Rules of reading, chosen to fail closed:
 
+- Names are compared without case, as GitHub does: context, function, and
+  property names in expressions (`Secrets.X`, `toJSON(SECRETS)`), action
+  owners and names (`Actions/Checkout`), event names, environment names, and
+  `secrets: inherit`. Index access (`github.event['pull_request']`) is read
+  like property access.
+- Expressions are found both by the first `}}` and by a reading that skips
+  `}}` inside a string literal; an unterminated `${{` runs to the end of the
+  value. An `if:` value is also read as a whole, including text outside
+  `${{ }}`. YAML anchors and aliases are expanded before reading.
 - A local reusable workflow (`uses: ./.github/workflows/<file>`) is checked
-  with the events of every caller.
+  with the events of every caller; the path is normalised (`./`, `../`).
 - `secrets: inherit`, `toJSON(secrets)`, and `secrets[<expression>]` count
   as every secret, including release secrets.
 - A secret whose name contains `RELEASE`, `PUBLISH`, `DEPLOY`, `SIGNING`,
@@ -47,16 +57,47 @@ Rules of reading, chosen to fail closed:
 - A job is reachable from every event of its workflow; an `if:` condition is
   not evaluated. Put pull request work and release work in separate
   workflows.
-- Pull request content is a checkout `ref` or `repository` given by an
-  expression other than `github.sha`, `github.ref`, `github.ref_name`, or
-  `github.base_ref`; an artifact download under `workflow_run`; and head
-  references (`github.event.pull_request.head.*`, `github.head_ref`,
-  `refs/pull/`, `gh pr checkout`, `gh run download`) in a `run:` script or
-  an `env:` value.
+- Pull request content is:
+  - a checkout `ref` or `repository` given by any expression other than a
+    base reference (`github.sha`, `github.ref`, `github.ref_name`,
+    `github.base_ref`, `github.event.pull_request.base.sha` or `.base.ref`;
+    for `repository`, `github.repository` or
+    `github.event.pull_request.base.repo.full_name`). A step output, job
+    output, matrix value, input, or `env` value counts as the head, because
+    it can hold one. `with:` input names are compared without case (`Ref`),
+    as Actions does;
+  - a `git` command that fetches or switches revisions (`fetch`, `pull`,
+    `clone`, `checkout`, `switch`, `worktree`, `reset`, `merge`, `rebase`,
+    `cherry-pick`, `restore`, `submodule`) or `gh repo clone`, when an
+    expression other than a base reference, run identifier, or single
+    secret steers it, directly or through an `env:` variable of the step,
+    job, or workflow;
+  - an artifact download by any action whose name contains
+    `download-artifact`, under `workflow_run`, or under any privileged
+    event when its inputs select another run (`run-id`, `github-token`,
+    `workflow`, `pr`, `commit`, `branch`, `repo`);
+  - head references (`github.event.pull_request.head.*`, `github.head_ref`,
+    `GITHUB_HEAD_REF`, `github.event.workflow_run.head_*` or
+    `.pull_requests`, `context.payload.pull_request.head.*` and
+    `context.payload.workflow_run.*` in `actions/github-script`, `.head.sha`
+    as read from the API, `downloadArtifact`, `refs/pull/`,
+    `pull/<n>/head`, `gh pr checkout`, `gh run download`) in any string
+    under a job, including `strategy`, `outputs`, `with:`, and `env:`, and
+    in the workflow-level `env` and `defaults`. Only `if`, `name`, and
+    `concurrency` of a job or step are not read: they cannot bring content
+    into the run. A condition such as
+    `github.event.pull_request.head.repo.full_name == github.repository` is
+    therefore not a finding.
+- A call to this repository's own reusable workflow by its full name
+  (`OWNER/REPO/.github/workflows/<file>@<ref>`) is followed like a local
+  call when `--repo OWNER/REPO` is given; it is checked against the file in
+  this tree, whatever `<ref>` names. Without `--repo`, such a call is not
+  followed.
 
 Exit codes: 0 no error, 1 errors, 2 nothing was checked (no workflow file,
 missing or invalid configuration, a workflow that does not parse, has
-duplicate keys or several documents, missing `yq`, Python older than 3.15).
+duplicate keys or several documents, missing `yq`, Python older than 3.15,
+a bad argument such as a `--repo` that is not `OWNER/REPO`).
 
 ## Parsing YAML
 
@@ -118,7 +159,7 @@ script itself.
 ## Wiring it as a gate
 
 Do not wire the gate from this skill. Report the proposal: a hook that runs
-`python3 scripts/workflow-credentials-check.py` on changes to
+`python3 scripts/workflow-credentials-check.py --repo OWNER/REPO` on changes to
 `^\.github/(workflows/|credential-contexts\.json$)`, which `CI - Lint` then
 runs. Adding the hook is a change to the checks that run, so it is a
 separate, reviewed change to a protected input.

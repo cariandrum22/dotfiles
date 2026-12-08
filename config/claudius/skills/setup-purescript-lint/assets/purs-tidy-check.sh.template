@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Check-only purs-tidy gate. `purs-tidy check '<glob>'` prints "All files are
+# formatted." and exits 0 when the glob matches no file, so this script lists
+# the PureScript sources with git itself, fails when there are none, and
+# passes the paths to purs-tidy. It never rewrites a file.
+set -euo pipefail
+
+fail() {
+  echo "purs-tidy-check: FAIL: $*" >&2
+  exit 1
+}
+
+command -v git >/dev/null 2>&1 || fail "git not found on PATH."
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || fail "not inside a git work tree."
+[ -n "$root" ] || fail "not inside a git work tree."
+cd "$root" || fail "cannot change to the repository root $root."
+
+# The pinned purs-tidy: from PATH (dev shell), else from the npm lockfile install.
+purs_tidy="${PURS_TIDY:-}"
+if [ -z "$purs_tidy" ]; then
+  if command -v purs-tidy >/dev/null 2>&1; then
+    purs_tidy="purs-tidy"
+  elif [ -x node_modules/.bin/purs-tidy ]; then
+    purs_tidy="node_modules/.bin/purs-tidy"
+  else
+    fail "purs-tidy not found on PATH or in node_modules/.bin."
+  fi
+fi
+
+list="$(mktemp)"
+output="$(mktemp)"
+trap 'rm -f "$list" "$output"' EXIT
+git ls-files -z --cached --others --exclude-standard -- '*.purs' \
+  ':(exclude,glob).spago/**' ':(exclude,glob)**/.spago/**' \
+  ':(exclude,glob)output/**' ':(exclude,glob)**/output/**' >"$list" ||
+  fail "git ls-files failed."
+
+files=()
+while IFS= read -r -d '' file; do
+  case "$file" in
+  # purs-tidy expands its arguments as globs.
+  *[][*?{}]*) fail "file name with a glob character: $file" ;;
+  esac
+  if [ -f "$file" ]; then
+    files+=("$file")
+  fi
+done <"$list"
+[ "${#files[@]}" -gt 0 ] || fail "no PureScript source files found; nothing was checked."
+
+status=0
+"$purs_tidy" check "${files[@]}" >"$output" 2>&1 || status=$?
+cat "$output"
+if [ "$status" -ne 0 ]; then
+  echo "purs-tidy-check: run 'purs-tidy format-in-place' on the files above and review the diff." >&2
+  fail "formatting drift or a purs-tidy error (status $status)."
+fi
+if ! grep -qx 'All files are formatted.' "$output"; then
+  fail "purs-tidy exited 0 without reporting that the files are formatted."
+fi
+
+echo "purs-tidy-check: ${#files[@]} PureScript file(s) are formatted."

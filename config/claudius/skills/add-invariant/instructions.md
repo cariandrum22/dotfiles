@@ -6,11 +6,16 @@ project's invariant register.
 ## Authority and limits
 
 - A person owns the meaning of requirements, specifications, contracts, and
-  expected values. Register a requirement that a person has defined. If you
-  have no authority to establish or change its meaning, return a candidate
-  row and the points that need a decision.
+  expected values. Register a requirement that a person has defined. This
+  skill never establishes or changes that meaning: return a candidate row and
+  the points that need a decision.
+- What you produce, including a review or a proposed row, is evidence. It is
+  not a human review and not independent of the person who directed the work.
 - Do not change an existing specification, contract, or expected value to
   make a check pass.
+- The register (`docs/invariants.md`) is a protected input. Propose a new or
+  changed row as a separate change for human review, never in the same change
+  as the implementation, test, or proof that it is used to check.
 - Recording a check as executed requires the target revision and the result.
   A row without evidence is unverified, whatever the implementation looks
   like.

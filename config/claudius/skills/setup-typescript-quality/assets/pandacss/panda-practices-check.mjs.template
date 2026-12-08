@@ -105,7 +105,7 @@ function checkSources() {
       if (explicitRoots) errors.push(`PANDACSS_CHECK_ROOTS: ${sourceRoot} does not exist`);
       continue;
     }
-    if (hasPathFragment(absoluteRoot, ignoredPathFragments)) continue;
+    if (hasPathFragment(repoPath(absoluteRoot), ignoredPathFragments)) continue;
     for (const file of walk(absoluteRoot)) {
       const extension = path.extname(file);
       if (!sourceExtensions.has(extension)) continue;
@@ -121,8 +121,8 @@ function checkSources() {
 function checkSourceFile(file) {
   const content = readFileSync(file, 'utf8');
   const relative = path.relative(root, file);
-  const isTokenFile = hasPathFragment(file, tokenPathFragments);
-  const allowsRuntimeVariable = hasPathFragment(file, runtimeVariablePathFragments);
+  const isTokenFile = hasPathFragment(repoPath(file), tokenPathFragments);
+  const allowsRuntimeVariable = hasPathFragment(repoPath(file), runtimeVariablePathFragments);
 
   content.split(/\r?\n/).forEach((line, index) => {
     const location = `${relative}:${index + 1}`;
@@ -147,12 +147,18 @@ function* walk(directory) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const absolute = path.join(directory, entry.name);
     if (entry.isDirectory()) {
-      if (hasPathFragment(absolute, ignoredPathFragments)) continue;
+      if (hasPathFragment(repoPath(absolute), ignoredPathFragments)) continue;
       yield* walk(absolute);
     } else if (entry.isFile()) {
       yield absolute;
     }
   }
+}
+
+// Match fragments against the path inside the repository, so that the
+// directory the repository is checked out in cannot change the result.
+function repoPath(file) {
+  return `${path.sep}${path.relative(root, file)}`;
 }
 
 function hasPathFragment(file, fragments) {

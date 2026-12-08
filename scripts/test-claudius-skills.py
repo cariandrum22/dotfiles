@@ -187,12 +187,37 @@ def check_max_line_length(
             )
 
 
+def nix_hook_block(errors: list[str], relative_path: str, hook: str) -> str:
+    """Return the top-level `hook = ...` block of a hooks.nix template."""
+    match = re.search(
+        rf"^{re.escape(hook)}\s*=.*?(?=^[A-Za-z0-9_.-]+\s*=|\Z)",
+        read(relative_path),
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    if match is None:
+        errors.append(f"{relative_path}: hook {hook!r} not found")
+        return ""
+    return match.group(0)
+
+
+def check_hook_setting(
+    errors: list[str],
+    relative_path: str,
+    hook: str,
+    setting: str,
+) -> None:
+    if setting not in nix_hook_block(errors, relative_path, hook):
+        errors.append(f"{relative_path}: hook {hook!r} lacks {setting!r}")
+
+
 def check_uses_are_sha_pinned(errors: list[str], relative_path: str) -> None:
     action_refs = re.findall(
-        r"^\s*uses:\s*([^\s#]+)",
+        r"^\s*(?:-\s+)?uses:\s*([^\s#]+)",
         read(relative_path),
         flags=re.MULTILINE,
     )
+    if not action_refs:
+        errors.append(f"{relative_path}: no `uses:` found, nothing was checked")
     for uses in action_refs:
         if uses.startswith("./"):
             continue
@@ -255,7 +280,13 @@ def check_tofu_skill(errors: list[str]) -> None:
     check_contains(errors, tofu_hook, ".tofu-root-modules")
     check_contains(errors, tofu_hook, "(^|/)\\\\.tofu-root-modules$")
     check_contains(errors, tofu_hook, "init -backend=false -lockfile=readonly")
-    check_contains(errors, tofu_hook, "pass_filenames = false")
+    check_hook_setting(
+        errors,
+        tofu_hook,
+        "tofu-validate-no-backend",
+        "pass_filenames = false",
+    )
+    check_hook_setting(errors, tofu_hook, "tflint", "pass_filenames = false")
     check_contains(errors, tofu_hook, "tofu fmt -check -diff")
     check_contains(errors, tofu_hook, "hclfmt-check")
     check_contains(errors, tofu_hook, 'cmp -s "$file" "$formatted"')
@@ -299,7 +330,7 @@ def check_tofu_skill(errors: list[str]) -> None:
     check_contains(errors, trivy_hook, "no tracked OpenTofu files")
     check_contains(errors, trivy_hook, "entries without a statement")
     check_contains(errors, trivy_hook, "inline ignore comments are not allowed")
-    check_contains(errors, trivy_hook, "pass_filenames = false")
+    check_hook_setting(errors, trivy_hook, "trivy-config", "pass_filenames = false")
     check_not_contains(errors, trivy_hook, "tfsec = {")
     check_not_contains(errors, trivy_hook, "pkgs.tfsec")
     check_not_contains(errors, trivy_hook, "MEDIUM")
@@ -331,10 +362,17 @@ def check_commitlint_skill(errors: list[str]) -> None:
 
     # Every commitlint call names the config, so a missing or parent-directory
     # config cannot change the result.
-    errors.extend(
-        f"{template}: commitlint call without --config: {line.strip()}"
+    calls = [
+        line.strip()
         for line in read(template).splitlines()
-        if "commitlint " in line and "--config commitlint.config.cjs" not in line
+        if re.search(r"(^|[\s/|;&(])commitlint(\s|$|[;&|)])", line)
+    ]
+    if not calls:
+        errors.append(f"{template}: no commitlint call found, nothing was checked")
+    errors.extend(
+        f"{template}: commitlint call without --config: {call}"
+        for call in calls
+        if "--config commitlint.config.cjs" not in call
     )
     # commitlint exits 0 on an empty range and on an empty message file.
     check_contains(
@@ -347,15 +385,15 @@ def check_commitlint_skill(errors: list[str]) -> None:
     check_max_line_length(errors, template, 120)
     check_contains(errors, hooks, "--config commitlint.config.cjs --edit")
     check_contains(errors, hooks, "package = pkgs.commitlint;")
-    check_contains(errors, hooks, "pass_filenames = true;")
-    check_contains(errors, hooks, "always_run = true;")
+    check_hook_setting(errors, hooks, "commitlint", "pass_filenames = true;")
+    check_hook_setting(errors, hooks, "commitlint-pre-push", "always_run = true;")
     check_not_contains(errors, hooks, "bash -c 'commitlint")
     check_not_contains(errors, config, '[1, "always"]')
     # pre-commit and prek pass the pushed range in the environment, not on stdin.
     check_contains(errors, pre_push, "PRE_COMMIT_FROM_REF")
     check_contains(errors, pre_push, "PRE_COMMIT_TO_REF")
-    check_contains(errors, pre_push, 'git rev-list --count "${from_sha}..${to_sha}"')
-    check_contains(errors, pre_push, '--config "$config"')
+    check_contains(errors, pre_push, 'git rev-list --count "$from_sha..$to_sha"')
+    check_contains(errors, pre_push, '--config "$config_path"')
     check_not_contains(errors, pre_push, "while read")
     check_contains(errors, instructions, "does not create or edit workflows")
     check_contains(errors, instructions, "The list must not be empty.")
@@ -395,15 +433,31 @@ def check_commitlint_skill(errors: list[str]) -> None:
     check_contains(errors, instructions, "report the proposed scope/rule delta")
     check_contains(errors, instructions, "ask the user before changing it")
     check_contains(errors, instructions, "approved, clearly missing baseline rules")
-    check_contains(
-        errors,
-        pre_push,
-        'remote_name="${PRE_COMMIT_REMOTE_NAME:-origin}"',
-    )
-    check_contains(errors, pre_push, '"refs/remotes/${remote_name}/HEAD"')
-    check_contains(errors, pre_push, '"refs/remotes/${remote_name}/main"')
-    check_contains(errors, pre_push, '"refs/remotes/${remote_name}/master"')
+    check_contains(errors, pre_push, 'remote_name="${PRE_COMMIT_REMOTE_NAME:-}"')
+    check_contains(errors, pre_push, "for ref in HEAD main master; do")
+    check_contains(errors, pre_push, 'ref="refs/remotes/$remote_name/$ref"')
     check_not_contains(errors, pre_push, "refs/remotes/origin/HEAD")
+    # C-19: the distributed template runs this repository's own logic; only
+    # the header and how commitlint is found may differ. Behavior is tested in
+    # scripts/claudius-skill-tests/ and scripts/test-commitlint-pre-push.sh.
+    check_same_pre_push_logic(errors, pre_push, "scripts/commitlint-pre-push.sh")
+
+
+def check_same_pre_push_logic(errors: list[str], template: str, script: str) -> None:
+    def body(relative_path: str) -> str:
+        text = read(relative_path)
+        start = text.find("set -euo pipefail")
+        if start < 0:
+            errors.append(f"{relative_path}: missing 'set -euo pipefail'")
+            return ""
+        return text[start:]
+
+    template_body = body(template).replace(
+        'commitlint_bin="${1:-commitlint}"',
+        'commitlint_bin="${COMMITLINT_BIN:-commitlint}"',
+    )
+    if template_body != body(script):
+        errors.append(f"{template}: logic differs from {script}")
 
 
 def check_tftpl_lint_skill(errors: list[str]) -> None:
@@ -614,6 +668,15 @@ def check_profile_policy(errors: list[str]) -> None:
         polyglot_profile,
         "do not rename existing component hook IDs",
     )
+    # R-L8: profiles and rules name the gate scripts the skills install.
+    check_contains(errors, polyglot_profile, "`./scripts/cargo-fmt-check.sh`")
+    check_contains(errors, polyglot_profile, "`./scripts/lean-lint-check.sh`")
+    check_not_regex(errors, polyglot_profile, r"(?m)^- `cargo fmt")
+    check_contains(
+        errors,
+        "config/claudius/rules/linter-policy-go.md",
+        "  run: ./scripts/go-format-check.sh",
+    )
 
     guardrails = "config/claudius/skills/setup-github-guardrails/instructions.md"
     check_contains(errors, guardrails, "full commit SHA")
@@ -748,13 +811,13 @@ def check_rubocop_skill(errors: list[str]) -> None:
     template = f"{RAILS_PROJECT}/assets/rubocop/rubocop.yml.template"
     instructions = f"{RAILS_PROJECT}/references/rubocop.md"
 
-    if "__RUBY_VERSION__" in read(template):
-        check_contains(errors, instructions, "__RUBY_VERSION__")
-        check_contains(errors, instructions, ".ruby-version")
-        check_contains(errors, instructions, ".tool-versions")
-        check_contains(errors, instructions, "mise.toml")
-        check_contains(errors, instructions, "Gemfile")
-        check_contains(errors, instructions, "Do not leave the `__RUBY_VERSION__`")
+    check_contains(errors, template, "__RUBY_VERSION__")
+    check_contains(errors, instructions, "__RUBY_VERSION__")
+    check_contains(errors, instructions, ".ruby-version")
+    check_contains(errors, instructions, ".tool-versions")
+    check_contains(errors, instructions, "mise.toml")
+    check_contains(errors, instructions, "Gemfile")
+    check_contains(errors, instructions, "Do not leave the `__RUBY_VERSION__`")
     check_contains(errors, template, "plugins:")
     check_not_contains(errors, template, "require:")
     check_contains(errors, template, "  # __OPTIONAL_PLUGINS__")
@@ -1247,7 +1310,11 @@ def check_local_quality_loop_skill(errors: list[str]) -> None:
 
     check_component_skill(errors, LOCAL_LOOP, LOCAL_LOOP_COMPONENTS)
     check_contains(errors, skill, "allow-implicit-invocation: false")
-    check_contains(errors, skill, "<rails-monorepo|tofu-infra|polyglot-oss> |")
+    check_contains(
+        errors,
+        skill,
+        "<rails-monorepo|tofu-infra|polyglot-oss|assured-rust-backend> |",
+    )
     check_contains(errors, skill, "comma-separated commitlint scopes")
     check_contains(errors, instructions, "never a\ncomponent list")
     check_contains(errors, instructions, "component-only run")
@@ -1392,7 +1459,8 @@ def check_c_lint_skill(errors: list[str]) -> None:
     for script in (format_script, tidy_script):
         check_contains(errors, script, 'required_major="{{LLVM_MAJOR}}"')
         check_contains(errors, script, "git ls-files -z -- '*.c' '*.cc' '*.cpp'")
-    check_contains(errors, format_script, "--dry-run --Werror --style=file")
+    check_contains(errors, format_script, '--dry-run --Werror --style="$style"')
+    check_contains(errors, format_script, 'style="file:$root/.clang-format"')
     check_contains(errors, format_script, "if [ ! -f .clang-format ]; then")
     check_contains(errors, format_script, "no tracked C or C++ files to check.")
     check_contains(errors, tidy_script, "--config-file=.clang-tidy --verify-config")
@@ -1456,7 +1524,11 @@ def check_just_lint_skill(errors: list[str]) -> None:
     check_contains(errors, pre_commit, "entry: just meta-check")
     check_contains(errors, pre_commit, "entry: just meta-evaluate")
     # A root-only `just --fmt --check` passes while a module is unformatted.
-    check_contains(errors, recipes, "git ls-files -z -- justfile")
+    check_contains(
+        errors,
+        recipes,
+        "git ls-files -z -- ':(icase)justfile' ':(icase).justfile'",
+    )
     check_contains(errors, recipes, "no tracked justfile found")
     check_contains(errors, recipes, "--summary")
     for path in (hooks, pre_commit, recipes, instructions):
@@ -1574,6 +1646,23 @@ def check_typed_eslint_profile_selection(errors: list[str]) -> None:
     check_contains(errors, instructions, "Use the selected profile reference")
 
 
+def check_source_spec_baselining_json(errors: list[str]) -> None:
+    """The skill's JSON assets must parse (L-05)."""
+    assets = ROOT / "config/claudius/skills/source-spec-baselining/assets"
+    paths = sorted(assets.rglob("*.json"))
+    if not paths:
+        errors.append(f"{assets.relative_to(ROOT)}: no JSON assets found")
+    for path in paths:
+        relative_path = str(path.relative_to(ROOT))
+        try:
+            data = json.loads(read(relative_path))
+        except json.JSONDecodeError as error:
+            errors.append(f"{relative_path}: invalid JSON: {error}")
+            continue
+        if not isinstance(data, dict) or not data:
+            errors.append(f"{relative_path}: expected a non-empty JSON object")
+
+
 def check_shell_template_formatting(errors: list[str]) -> None:
     shfmt = shutil.which("shfmt")
     if shfmt is None:
@@ -1583,10 +1672,10 @@ def check_shell_template_formatting(errors: list[str]) -> None:
     skills_dir = ROOT / "config/claudius/skills"
     shell_templates = sorted(
         str(path.relative_to(ROOT))
-        for pattern in ("*/assets/*.sh.template", "*/assets/*/*.sh.template")
-        for path in skills_dir.glob(pattern)
+        for path in skills_dir.glob("*/assets/**/*.sh.template")
     )
     if not shell_templates:
+        errors.append("no shell skill templates found; nothing was checked")
         return
 
     result = subprocess.run(
@@ -2012,7 +2101,9 @@ def check_assurance_evidence_components(errors: list[str]) -> None:
             '--expect-manifest-sha256 "$MANIFEST_SHA256"',
             "if: github.event_name == 'pull_request'",
             "${{ github.event.pull_request.base.sha }}",
-            '--changed-since "$BASE_SHA" --head "$HEAD_SHA"',
+            "github.event_name == 'merge_group'",
+            "${{ github.event.merge_group.base_sha }}",
+            '--changed-since "$base" --head "$head"',
         ],
         f"{assets}/protected-inputs/protected-inputs.sha256.template": [
             "Never regenerate it to make a failing check pass.",
@@ -2068,11 +2159,20 @@ def check_assurance_evidence_components(errors: list[str]) -> None:
     for relative_path, needles in exact.items():
         for needle in needles:
             check_contains(errors, relative_path, needle)
-    check_not_regex(
-        errors,
-        f"{assets}/protected-inputs/protected-inputs-check.sh.template",
-        r'>>?\s*"\$manifest',
-    )
+    # Check-only: nothing may write to the manifest, by redirection, tee,
+    # in-place edit, or by moving or copying a file onto it (M-12). The
+    # behavior test asserts the manifest is unchanged after a run.
+    manifest_var = r'"?\$\{?[A-Za-z_]*manifest[A-Za-z_]*\}?"?'
+    for pattern in (
+        rf"(>>?|>\||\btee\b(\s+-a)?)\s*{manifest_var}",
+        rf"\b(sed\s+-i|perl\s+-p?i|truncate|dd)\b[^\n]*{manifest_var}",
+        rf"\b(mv|cp|install|ln|rsync)\b[^\n]*\s{manifest_var}\s*(;|&&|\|\||$)",
+    ):
+        check_not_regex(
+            errors,
+            f"{assets}/protected-inputs/protected-inputs-check.sh.template",
+            pattern,
+        )
     ci_steps = f"{assets}/protected-inputs/ci-steps.yml.template"
     check_not_contains(errors, ci_steps, "uses:")
     # The mixed-change step reads only the local clone.
@@ -2085,11 +2185,21 @@ def check_assurance_evidence_components(errors: list[str]) -> None:
             check_max_line_length(errors, relative_path, 120)
 
 
-def skill_python() -> str | None:
-    """Return a Python 3.15 or newer for the skills' check scripts, if any."""
+def skill_python(errors: list[str]) -> str | None:
+    """Return a Python 3.15 or newer for the skills' check scripts.
+
+    Without one the behavior checks cannot run: that is an error, never a
+    skip (M-08).
+    """
     if sys.version_info >= (3, 15):
         return sys.executable
-    return shutil.which("python3.15")
+    found = shutil.which("python3.15")
+    if found is None:
+        errors.append(
+            "Python 3.15 or newer is required to run the skill check scripts; "
+            "run this test with python3.15",
+        )
+    return found
 
 
 def check_assurance_record_skills(errors: list[str]) -> None:
@@ -2224,13 +2334,9 @@ def run_record_steps(
     steps: list[tuple[dict[str, str], str, list[str], int, str]],
 ) -> None:
     """Run the record checks in order in one scratch repository."""
-    python = skill_python()
+    python = skill_python(errors)
     if python is None:
-        # Without Python 3.15 each check must refuse to run.
-        python = sys.executable
-        required = "Python 3.15 or newer is required"
-        scripts = dict.fromkeys(step[1] for step in steps)
-        steps = [({}, script, [], 2, required) for script in scripts]
+        return
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for files, script, args, want, needle in steps:
@@ -2356,12 +2462,11 @@ def check_assurance_route_skills(errors: list[str]) -> None:
             encoding="utf-8",
         )
         script = ROOT / qualify / "assets/qualification-check.py.template"
-        python = skill_python()
-        # Without Python 3.15 the check must refuse to run (2).
-        cases = (([], 1), (["missing-route"], 2)) if python else (([], 2),)
+        python = skill_python(errors)
+        cases = (([], 1), (["missing-route"], 2)) if python else ()
         for args, expected in cases:
             result = subprocess.run(
-                [python or sys.executable, str(script), "--root", tmp, *args],
+                [str(python), str(script), "--root", tmp, *args],
                 capture_output=True,
                 text=True,
                 check=False,
@@ -2380,8 +2485,13 @@ printf '%s\\trun/1\\trefs/tags/v1\\tsigner\\n' "$STUB_COMMIT"
 """
 
 
-def release_binding_exit(script: Path, tmp: Path, path: str, record: str) -> int:
-    """Run the binding check against stub inputs and return its exit status."""
+def release_binding_exit(
+    script: Path,
+    tmp: Path,
+    path: str,
+    record: str,
+) -> tuple[int, str]:
+    """Run the binding check against stub inputs; return exit status, output."""
     (tmp / "record.md").write_text(record, encoding="utf-8")
     result = subprocess.run(
         [
@@ -2398,7 +2508,7 @@ def release_binding_exit(script: Path, tmp: Path, path: str, record: str) -> int
         text=True,
         check=False,
     )
-    return result.returncode
+    return result.returncode, result.stdout + result.stderr
 
 
 def check_release_provenance_skill(errors: list[str]) -> None:
@@ -2482,22 +2592,35 @@ def check_release_provenance_skill(errors: list[str]) -> None:
         )
         with_stub = f"{stub}{os.pathsep}{os.environ.get('PATH', '')}"
         cases = (
-            ("matching attestation", with_stub, "a" * 40, 0),
-            ("attested commit differs", with_stub, "b" * 40, 1),
-            ("record not filled in", with_stub, "TODO", 2),
-            ("gh missing", str(tmp / "empty"), "a" * 40, 2),
+            ("matching attestation", with_stub, "a" * 40, 0, "PASS: binding"),
+            ("attested commit differs", with_stub, "b" * 40, 1, "NOT established"),
+            ("record not filled in", with_stub, "TODO", 2, "nothing was checked"),
+            ("gh missing", str(tmp / "empty"), "a" * 40, 2, "(GitHub CLI) not found"),
         )
-        for name, path, commit, expected in cases:
-            actual = release_binding_exit(
-                ROOT / script,
-                tmp,
-                path,
-                record.format(commit=commit),
-            )
-            if actual != expected:
-                errors.append(
-                    f"{script}: {name}: exited {actual}, expected {expected}",
-                )
+        for case in cases:
+            check_release_binding_case(errors, script, tmp, record, case)
+
+
+def check_release_binding_case(
+    errors: list[str],
+    script: str,
+    tmp: Path,
+    record: str,
+    case: tuple[str, str, str, int, str],
+) -> None:
+    """Judge one binding-check run by exit status and output (M-12)."""
+    name, path, commit, expected, needle = case
+    actual, output = release_binding_exit(
+        ROOT / script,
+        tmp,
+        path,
+        record.format(commit=commit),
+    )
+    if actual != expected or needle not in output:
+        errors.append(
+            f"{script}: {name}: exited {actual}, expected {expected} "
+            f"with {needle!r}:\n{output.strip()}",
+        )
 
 
 def check_credential_separation(errors: list[str]) -> None:
@@ -2575,16 +2698,20 @@ def check_credential_separation(errors: list[str]) -> None:
     ):
         errors.append(f"{template}: unexpected keys {sorted(config)}")
 
-    # Fail closed: the unfilled template (or a Python older than 3.15) checks
-    # nothing and exits 2, before yq is needed.
+    # Fail closed: the unfilled template checks nothing and exits 2, before yq
+    # is needed. It must run on Python 3.15, or the version guard's own exit 2
+    # would pass this check without running the analysis (C-18).
     nothing_checked = 2
+    python = skill_python(errors)
+    if python is None:
+        return
     with tempfile.TemporaryDirectory(prefix="credentials-check-") as tmp:
         workflows = Path(tmp) / ".github/workflows"
         workflows.mkdir(parents=True)
         (workflows / "ci.yml").write_text("on: push\njobs: {}\n", encoding="utf-8")
         shutil.copy(ROOT / template, Path(tmp) / ".github/credential-contexts.json")
         result = subprocess.run(
-            [sys.executable, str(ROOT / script), "--root", tmp],
+            [python, str(ROOT / script), "--root", tmp],
             capture_output=True,
             text=True,
             check=False,
@@ -2939,6 +3066,7 @@ def main() -> int:
     check_added_toolchain_lint_skills(errors)
     check_python_lint_placeholders(errors)
     check_existing_file_merge_policy_details(errors)
+    check_source_spec_baselining_json(errors)
     check_shell_template_formatting(errors)
 
     if errors:

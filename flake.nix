@@ -389,6 +389,26 @@
             "json"
           ];
           sharedClaudiusSources = "^config/claudius/";
+          # Every tool the skill tests run; a missing one fails a test.
+          claudiusSkillTestTools = with pkgs; [
+            bash
+            coreutils
+            diffutils
+            findutils
+            gawk
+            git
+            gnugrep
+            gnused
+            jq
+            nodejs
+            python315
+            ruff
+            shellcheck
+            shfmt
+            yq-go
+          ];
+          claudiusSkillTestPath = lib.makeBinPath claudiusSkillTestTools;
+          claudiusSkillTestFiles = "^config/claudius/(skills|rules|docs/skills)/|^scripts/(test-claudius-skills\\.py|commitlint-pre-push\\.sh)$|^scripts/claudius-skill-tests/|^\\.ruff\\.toml$";
           mkSystemHook =
             {
               name,
@@ -451,15 +471,27 @@
               extraPackages = [ pkgs.jq ];
               language = "system";
               pass_filenames = false;
-              files = "^config/claudius/(bin/(mcp-|sync-opencode-mcp|sync-codex-config|codex-api)|mcpServers|codex|claude\\.settings|opencode)|^config/home-manager/programs/claudius\\.nix$|^scripts/test-claudius-mcp\\.py$";
+              # The test copies every top-level JSON/TOML file and bin/.
+              files = "^config/claudius/(bin/|codex-profiles/|[^/]+\\.(json|toml)$)|^config/home-manager/programs/claudius\\.nix$|^scripts/test-claudius-mcp\\.py$";
             };
             claudius-skill-guardrails = {
               enable = true;
               name = "claudius-skill-guardrails";
-              entry = "${pkgs.bash}/bin/bash -c 'PATH=${pkgs.shfmt}/bin:$PATH CLAUDIUS_BIN=${lib.getExe' pkgs.claudius "claudius"} ${pkgs.python315}/bin/python3 scripts/test-claudius-skills.py'";
+              entry = "${pkgs.bash}/bin/bash -c 'PATH=${claudiusSkillTestPath}:$PATH CLAUDIUS_BIN=${lib.getExe' pkgs.claudius "claudius"} ${pkgs.python315}/bin/python3 scripts/test-claudius-skills.py'";
+              extraPackages = claudiusSkillTestTools;
               language = "system";
               pass_filenames = false;
-              files = "^config/claudius/skills/|^scripts/test-claudius-skills\\.py$";
+              files = claudiusSkillTestFiles;
+            };
+            # Behavior and static tests of the skills' executable templates.
+            claudius-skill-behavior = {
+              enable = true;
+              name = "claudius-skill-behavior";
+              entry = "${pkgs.bash}/bin/bash -c 'PATH=${claudiusSkillTestPath}:$PATH ${pkgs.python315}/bin/python3 scripts/claudius-skill-tests/run.py'";
+              extraPackages = claudiusSkillTestTools;
+              language = "system";
+              pass_filenames = false;
+              files = claudiusSkillTestFiles;
             };
             codex-updater-regression = {
               enable = true;
@@ -521,6 +553,9 @@
                 "\\.gpg$"
                 "\\.plist$"
                 sharedClaudiusSources
+                # Behavior tests embed shell, YAML, and Markdown fixtures with their own
+                # indentation; ruff checks the Python itself.
+                "^scripts/claudius-skill-tests/"
               ];
             };
             fish = {

@@ -3,9 +3,10 @@
 #
 #   <theory path as listed by git ls-files> <lemma name>
 #
-# A theory may have several entries. Use "-" as the lemma name to record that
-# the theory deliberately has no executability lemma. A theory with no entry
-# fails the prove check.
+# A theory may have several entries, each lemma once. Use "-" as the lemma
+# name, as the theory's only entry, to record that the theory deliberately has
+# no executability lemma. A theory with no entry, a duplicate entry, "-" next
+# to a lemma, or a line with other than two fields fails the prove check.
 #
 # Example:
 #   protocols/MainProtocol.spthy sanity_completion

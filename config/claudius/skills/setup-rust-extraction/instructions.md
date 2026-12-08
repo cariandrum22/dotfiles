@@ -59,6 +59,7 @@ wait for approval before editing any of them.
   Nix flake carries it; any other Charon runs it through `rustup` and would
   install it on first use, which the gate refuses to do.
 - `timeout` or `gtimeout`. The gate refuses to run without a time limit.
+- `jq`, which reads `lake-manifest.json`. The gate fails without it.
 - Do NOT run installation commands automatically. Tell the user the commands
   from [toolchain.md](references/toolchain.md).
 
@@ -183,9 +184,10 @@ are decisions for the user, made in a reviewed change of their own.
 A pass shows that the committed model is byte-identical to the one the pinned
 Charon and Aeneas produce from the current crate source, `Cargo.lock`, and the
 manifest options; that the tools reported no item they could not translate;
-that every function in `require_def` became a Lean definition; that every
-`axiom` and `opaque` in the model and in the hand-written files is listed;
-and that the Lean project pins the matching Aeneas Lean library. It is
+that every function in `require_def` became a Lean definition in a generated
+file; that every `axiom` and `opaque` in the model and in the hand-written
+files is listed; and that the Lean project pins the matching Aeneas Lean
+library. It is
 evidence for an exact-source argument.
 
 It does not show:
@@ -203,11 +205,14 @@ It does not show:
 
 ## Important Notes
 
-- The gate was run on macOS (arm64, bash 3.2 and bash 5) with the release
-  archive of Aeneas `nightly-2026.12.07-7d2dc39` (Charon `e24d7237`, Rust
-  `nightly-2026-11-25`). Regenerating twice gave identical Lean files, and the
-  Linux (aarch64) release archive produced the same Lean files as macOS. The
-  LLBC files differ between platforms, so the gate compares only Lean files.
+- The gate was run on macOS (arm64, bash 3.2 and bash 5) and Linux (aarch64,
+  bash 5) with the release archive of Aeneas `nightly-2026.12.07-7d2dc39`
+  (Charon `e24d7237`, Rust `nightly-2026-11-25`), and on Linux with the same
+  revisions built by the Aeneas Nix flake. Regenerating twice gave identical
+  Lean files; the macOS archive, the Linux archive, and the Nix build produced
+  the same Lean files, and `lake build` of them succeeded. The LLBC files
+  differ between platforms, so the gate compares only Lean files. See
+  [toolchain.md](references/toolchain.md) for what was not run.
 - Generated files carry source line numbers. Any edit to the crate, even a
   comment, makes the committed model stale.
 - Aeneas writes a translation it could not complete as `sorry` or `axiom` and

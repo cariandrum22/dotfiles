@@ -88,8 +88,10 @@ Inspect before editing:
 
 - existing pull-request template sections
 - existing issue forms and `.github/ISSUE_TEMPLATE/config.yml`
-- an existing ADR directory (`docs/adr/`, `docs/adrs/`, `docs/decisions/`,
-  `adr/`) and its conventions
+- an existing ADR directory (`docs/adr/`, `docs/adrs/`, `adr/`, or
+  `docs/decisions/`) and its conventions. `docs/decisions/` is not an ADR
+  directory when it holds a `DEC-*.md` file or a `README.md` with an
+  `## Authority functions` section: it belongs to `/decision-record`.
 - an existing invariant or property register
 - existing assurance records, manifests of protected or approved inputs, and
   negative-control lists
@@ -140,7 +142,8 @@ repository, confirm that the user wants these records in public issues.
 
 ### 4. Add the ADR directory
 
-If no ADR directory exists, create `docs/adr/README.md` from
+If no ADR directory exists (a `docs/decisions/` of `/decision-record` does
+not count; see Step 1), create `docs/adr/README.md` from
 [adr-README.md.template](assets/adr-README.md.template).
 
 If one exists, keep its conventions and report only what the README does not

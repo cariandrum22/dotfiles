@@ -91,6 +91,16 @@ bash <skill-dir>/assets/template-expand.sh.template \
   --verify-only
 ```
 
+`<skill-dir>` is the directory this skill was loaded from. With the shared
+configuration it is `setup-architecture-template/` under `~/.claude/skills/`
+(Claude Code), `~/.agents/skills/` (Codex), `~/.config/opencode/skills/`
+(OpenCode), or `~/.gemini/config/skills/` (Antigravity). If you cannot read
+or run files there, for example in a sandbox confined to the workspace, do
+not work around the restriction. Print the exact commands of Steps 2 and 4
+for the user to run and ask for their output, or propose copying the script
+into the repository (for example as `scripts/template-expand.sh`) as a
+separate change.
+
 It fails, and copies nothing, when:
 
 - a template file's SHA-256 differs from the manifest

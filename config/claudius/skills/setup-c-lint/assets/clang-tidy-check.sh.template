@@ -6,7 +6,8 @@ set -euo pipefail
 # clang-tidy passes in several cases where it analysed nothing useful:
 # - without a compilation database it guesses the compiler flags,
 # - a source file that is missing from the database is analysed with guessed
-#   flags,
+#   flags (each database entry's "file" is resolved against its own
+#   "directory", as clang does; jq reads the database),
 # - a `.clang-tidy` with an unknown key is ignored and the default checks run,
 # - a `.clang-tidy` in a subdirectory replaces the checks for that directory,
 # - warnings do not change the exit status unless they are promoted to errors.
@@ -14,7 +15,8 @@ set -euo pipefail
 #
 # Usage: clang-tidy-check.sh [source-file...]
 # Without arguments it analyses every tracked C and C++ source file. Headers
-# are analysed through the sources that include them.
+# are analysed through the sources that include them. A relative path is
+# taken from the current directory.
 #
 # Environment:
 #   CLANG_TIDY_BUILD_DIR  directory with compile_commands.json
@@ -34,10 +36,16 @@ fail() {
 
 command -v git >/dev/null 2>&1 || fail "git not found on PATH."
 command -v clang-tidy >/dev/null 2>&1 || fail "clang-tidy not found on PATH."
-cd "$(git rev-parse --show-toplevel)" || fail "not inside a git work tree."
+command -v jq >/dev/null 2>&1 || fail "jq not found on PATH; it reads compile_commands.json."
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || fail "not inside a git work tree."
+# Relative arguments name files from the caller's directory; the script
+# works from the root, so they get the caller's path below the root.
+prefix="$(git rev-parse --show-prefix)" || fail "git rev-parse --show-prefix failed."
+[ -n "$root" ] || fail "not inside a git work tree."
+cd "$root" || fail "cannot change to the repository root $root."
 root="$(pwd -P)"
 
-version="$(clang-tidy --version)"
+version="$(clang-tidy --version 2>&1)" || fail "clang-tidy --version failed: $version"
 major="$(printf '%s\n' "$version" | sed -n 's/.*version \([0-9][0-9]*\)\..*/\1/p' | head -n 1)"
 if [ "$major" != "$required_major" ]; then
   fail "clang-tidy $required_major is required, found: $(printf '%s' "$version" | tr -s '\n ' ' ')"
@@ -56,41 +64,78 @@ if [ ! -f "$database" ]; then
   echo "clang-tidy-check: or set CLANG_TIDY_BUILD_DIR to the build directory." >&2
   fail "missing compilation database $database."
 fi
-database_dir="$(cd "$build_dir" && pwd -P)"
+database_dir="$(cd "$build_dir" && pwd -P)" || fail "cannot enter the build directory $build_dir."
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
 
 sources=()
 if [ "$#" -gt 0 ]; then
-  sources=("$@")
+  for arg in "$@"; do
+    case "$arg" in
+    /*) sources+=("$arg") ;;
+    *) sources+=("$prefix$arg") ;;
+    esac
+  done
 else
+  git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.cxx' ${exclude[@]+"${exclude[@]}"} >"$work/sources" ||
+    fail "git ls-files failed."
   while IFS= read -r -d '' file; do
     sources+=("$file")
-  done < <(git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.cxx' ${exclude[@]+"${exclude[@]}"})
+  done <"$work/sources"
 fi
 if [ "${#sources[@]}" -eq 0 ]; then
   fail "no tracked C or C++ source files to analyse."
 fi
 
-# Print the canonical absolute path of a file whose directory exists.
+# Print the canonical absolute path of an existing file. Fails, and prints
+# nothing, when the file or its directory does not exist.
 canonical() {
-  (cd "$(dirname "$1")" 2>/dev/null && printf '%s/%s\n' "$(pwd -P)" "$(basename "$1")") || true
+  local dir
+  [ -f "$1" ] || return 1
+  dir="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" || return 1
+  printf '%s/%s\n' "$dir" "$(basename "$1")"
 }
 
-# Print the entries of the database, resolved against the build directory
-# when relative. This is a function because bash 3.2 cannot parse a `case`
-# statement inside a command substitution.
-database_entries() {
-  grep -o '"file"[[:space:]]*:[[:space:]]*"[^"]*"' "$database" |
-    sed -e 's/^"file"[[:space:]]*:[[:space:]]*"//' -e 's/"$//' |
-    while IFS= read -r entry; do
-      case "$entry" in
-      /*) canonical "$entry" ;;
-      *) canonical "$database_dir/$entry" ;;
-      esac
-    done
+# Resolve a path against a base directory unless it is absolute. This is a
+# function because bash 3.2 cannot parse a `case` statement inside a command
+# substitution.
+resolve() {
+  case "$2" in
+  /*) printf '%s\n' "$2" ;;
+  *) printf '%s/%s\n' "$1" "$2" ;;
+  esac
 }
 
-in_database="$(database_entries | sort -u)"
-wanted="$(for file in "${sources[@]}"; do canonical "$root/$file"; done | sort -u)"
+# Each entry's "file" is relative to its own "directory", and a relative
+# "directory" is taken relative to the build directory. jq prints the pair on
+# two lines and rejects entries that lack either string or contain a newline.
+jq -r '
+  if type != "array" or length == 0 then error("not a non-empty JSON array") else .[] end
+  | if (.directory | type) != "string" or (.file | type) != "string"
+    then error("an entry lacks a string \"directory\" or \"file\"")
+    elif (.directory + .file | test("\n")) then error("a path contains a newline")
+    else .directory, .file
+    end
+' "$database" >"$work/entries" 2>"$work/jq.err" ||
+  fail "cannot read $database: $(cat "$work/jq.err")"
+
+: >"$work/in-database"
+while IFS= read -r directory && IFS= read -r entry; do
+  directory="$(resolve "$database_dir" "$directory")"
+  path="$(resolve "$directory" "$entry")"
+  canonical "$path" >>"$work/in-database" ||
+    fail "database entry $path does not exist; the database is stale, reconfigure the build."
+done <"$work/entries"
+
+: >"$work/wanted"
+for file in "${sources[@]}"; do
+  canonical "$(resolve "$root" "$file")" >>"$work/wanted" ||
+    fail "source file $file does not exist."
+done
+
+in_database="$(sort -u "$work/in-database")"
+wanted="$(sort -u "$work/wanted")"
 missing="$(comm -23 <(printf '%s\n' "$wanted") <(printf '%s\n' "$in_database"))"
 if [ -n "$missing" ]; then
   printf '%s\n' "$missing" | sed 's/^/clang-tidy-check: not in the database: /' >&2

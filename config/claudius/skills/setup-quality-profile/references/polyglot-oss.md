@@ -1,9 +1,9 @@
 # Polyglot OSS Quality Profile
 
 Use this profile for a repository that mixes one or more general-purpose
-language surfaces such as Rust, Haskell, Lean, Python, Ruby, and TypeScript
-without clearly fitting the existing Rails-monorepo or OpenTofu-infra
-archetypes.
+language or model surfaces such as Rust, Haskell, Lean, Python, Ruby, Go,
+PureScript, C, SQL, TypeScript, TLA+, and Tamarin without clearly fitting
+the existing Rails-monorepo or OpenTofu-infra archetypes.
 
 ## Commit Scope Taxonomy
 
@@ -51,7 +51,14 @@ Preferred workflow display names:
 - `CI - Lean`
 - `CI - Python`
 - `CI - Ruby`
+- `CI - Go`
+- `CI - PureScript`
+- `CI - C`
+- `CI - SQL`
 - `CI - TypeScript`
+- `CI - Kani`
+- `CI - TLA+`
+- `CI - Tamarin`
 - `Deploy - <Target>`
 - `Release - <Target>`
 
@@ -68,7 +75,14 @@ required:
 - `Lean Lint`
 - `Python Lint`
 - `Ruby Lint`
+- `Go Lint`
+- `PureScript Lint`
+- `C Lint`
+- `SQL Lint`
 - `TypeScript Lint`
+- `Kani Verify`
+- `TLA+ Model Check`
+- `Tamarin Prove`
 
 Keep the display name stable even if the underlying command changes.
 
@@ -104,7 +118,10 @@ Preferred hook names:
 
 Component skills may still install lower-level tool hooks when they are clearer
 and already established, for example `cargo-fmt-check`,
-`cargo-clippy-strict`, `ruff-check`, `ruff-format-check`, `mypy-check`, and
+`cargo-clippy-strict`, `ruff-check`, `ruff-format-check`, `mypy-check`,
+`go-format-check`, `golangci-lint-run`, `purs-tidy-check`,
+`purescript-strict-check`, `clang-format-check`, `clang-tidy-check`,
+`sqlfluff-lint`, `kani-manifest`, `tlaplus-parse`, `tamarin-wellformed`, and
 `tsc-noEmit`. Use the language-level names above for aggregate wrapper hooks or
 branch-protection-facing check names; do not rename existing component hook IDs
 solely for profile aesthetics.
@@ -118,8 +135,8 @@ clear surface contract that is better than language-level naming.
 
 The Rust baseline should include:
 
-- `cargo fmt --all -- --check`
-- `cargo clippy --workspace --all-targets --all-features`
+- `./scripts/cargo-fmt-check.sh` (runs `cargo fmt --all -- --check`)
+- `cargo clippy --workspace --all-targets --all-features --locked`
 - `-D warnings`
 - `clippy::pedantic`
 - `clippy::cargo`
@@ -139,8 +156,8 @@ The Haskell baseline should include:
 
 The Lean baseline should include:
 
-- `lake build --wfail`
-- `lake lint` (a lint driver or `builtinLint`; absence is a recorded opt-out)
+- `./scripts/lean-lint-check.sh`, which runs `lake build --wfail`, then
+  `lake lint` (a lint driver or `builtinLint`; absence is a recorded opt-out)
 - preservation of project-specific lint drivers or custom Lake lint executables
 
 Formatting stays project-specific unless the repository already exposes a
@@ -156,6 +173,20 @@ Use `/setup-ruby-lint` for general Ruby surfaces.
 
 If the repository also uses typed Ruby, add the `sorbet` component:
 `/setup-ruby-lint components=rubocop,sorbet`.
+
+### Go, PureScript, C, and SQL
+
+Use `/setup-go-lint`, `/setup-purescript-lint`, `/setup-c-lint`, and
+`/setup-sql-lint`. Their rules are `linter-policy-go.md`,
+`linter-policy-purescript.md`, `linter-policy-c.md`, and
+`linter-policy-sql.md`.
+
+### Kani, TLA+, and Tamarin
+
+Use `/setup-kani`, `/setup-tlaplus-lint`, and `/setup-tamarin-lint`. Keep
+Kani runs, TLC runs, and Tamarin proving out of commit hooks; the commit hooks
+check only manifests, parsing, and well-formedness. A passing run is a result
+about the harness or the model, not about the whole implementation.
 
 ### TypeScript
 
@@ -177,9 +208,9 @@ functional-rule-heavy surfaces, prefer
 
 ## Required Checks
 
-Typical minimum:
+Required checks are selected by job name alone. Typical minimum:
 
-- `CI - Lint / Lint`
+- `Lint` (reported by `CI - Lint`)
 
 Add language-specific checks to branch protection only when they are stable,
 always-on, and clearly owned by the repository.

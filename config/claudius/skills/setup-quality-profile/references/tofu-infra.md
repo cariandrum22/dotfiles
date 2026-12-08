@@ -122,9 +122,9 @@ Provider and module hygiene:
 
 ## Required Checks
 
-Typical minimum:
+Required checks are selected by job name alone. Typical minimum:
 
-- `CI - Lint / Lint`
+- `Lint` (reported by `CI - Lint`)
 
 Add plan or apply checks to branch protection only when they are stable, non-environmental, and
 expected for every pull request.

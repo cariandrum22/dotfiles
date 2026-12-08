@@ -111,3 +111,13 @@ the names recorded at signing time.
 - That the dependencies, the compiler, or the runner image are correct.
   Those remain connections recorded in the Claim record.
 - That anyone reviewed or authorized the release.
+- That the tag still names the attested commit. A tag can be moved while
+  the release job waits for the environment's approval. The workflow's
+  last step therefore checks, just before `gh release create --verify-tag`,
+  that the tag resolves (through annotated tags) to `github.sha`, and fails
+  otherwise. It first rejects a tag name that is not plain (letters,
+  digits, `.`, `_`, `+`, `/`, `-`; no `..`): the name goes into an API path
+  unencoded, where `#`, `?`, or `%` would address another ref. A move between that check and the creation of the draft is not
+  excluded; the binding check, which pins `--source-digest`, still compares
+  the published files with the verified commit, and a tag ruleset that
+  forbids moving and deleting `v*` tags closes the gap.
