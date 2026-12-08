@@ -84,6 +84,10 @@ and make it executable.
 The script reads the pushed range from `PRE_COMMIT_FROM_REF` and
 `PRE_COMMIT_TO_REF`. pre-commit and prek set these variables for a `pre-push`
 hook; they do not forward the ref lines that git writes to the hook's stdin.
+When the runner gives no range (a push that includes a root commit), the
+script starts at the merge base with the remote's default branch, or else
+lints every pushed commit that is on no remote-tracking ref. It never lints
+only the tip, and a missing or half range is an error.
 
 If the script already exists, inspect it and ask the user before changing it.
 A script that reads the range in a `while read` loop from stdin lints

@@ -112,15 +112,99 @@ expect_pass "rewind push" \
   PRE_COMMIT_FROM_REF="$good2" PRE_COMMIT_TO_REF="$good1" PRE_COMMIT_REMOTE_NAME=origin
 grep -q "adds no commits" "$output_log" || fail "rewind push: expected a notice"
 
-# No range from the hook runner (the push includes a root commit): without a
-# remote default branch only the tip is linted.
+zero=0000000000000000000000000000000000000000
+
+# No range from the hook runner (the push includes a root commit). Without a
+# remote default branch, every commit on no remote-tracking ref is linted,
+# never only the tip (C-19: a bad commit below a good tip used to pass).
 fixture_git branch -q bad-tip "$bad"
-expect_pass "no range, good tip" \
+fixture_git branch -q good-only "$good2"
+expect_fail "no range, bad commit below a good tip" "type-empty" \
   PRE_COMMIT_REMOTE_NAME=origin PRE_COMMIT_LOCAL_BRANCH=refs/heads/main
+expect_pass "no range, good history" \
+  PRE_COMMIT_REMOTE_NAME=origin PRE_COMMIT_LOCAL_BRANCH=refs/heads/good-only
+grep -q "linting all 3 commits" "$output_log" ||
+  fail "no range, good history: expected the whole history to be linted"
 expect_fail "no range, bad tip" "type-empty" \
   PRE_COMMIT_REMOTE_NAME=origin PRE_COMMIT_LOCAL_BRANCH=refs/heads/bad-tip
 expect_fail "no range, unresolvable branch" "is not a commit" \
   PRE_COMMIT_REMOTE_NAME=origin PRE_COMMIT_LOCAL_BRANCH=refs/heads/missing
+
+# Commits already on a remote-tracking ref of any remote are not linted again.
+fixture_git update-ref refs/remotes/mirror/main "$bad"
+expect_pass "no range, bad commit already on another remote" \
+  PRE_COMMIT_REMOTE_NAME=origin PRE_COMMIT_LOCAL_BRANCH=refs/heads/main
+grep -q "linting 1 commits" "$output_log" ||
+  fail "no range, bad commit already on another remote: expected one commit linted"
+expect_pass "no range, everything already on a remote" \
+  PRE_COMMIT_REMOTE_NAME=origin PRE_COMMIT_LOCAL_BRANCH=refs/heads/bad-tip
+grep -q "nothing to lint" "$output_log" ||
+  fail "no range, everything already on a remote: expected a notice"
+
+# Unpushed commits that grow from more than one remote commit (a merge).
+tree="$(fixture_git rev-parse "HEAD^{tree}")"
+bad_side="$(fixture_git commit-tree "$tree" -p "$base" -m "Bad side commit")"
+good_side="$(fixture_git commit-tree "$tree" -p "$base" -m "feat: side commit")"
+fixture_git update-ref refs/heads/merge-bad \
+  "$(fixture_git commit-tree "$tree" -p "$good3" -p "$bad_side" -m "Merge branch 'side'")"
+fixture_git update-ref refs/heads/merge-good \
+  "$(fixture_git commit-tree "$tree" -p "$good3" -p "$good_side" -m "Merge branch 'side'")"
+fixture_git update-ref refs/remotes/mirror/main "$good3"
+fixture_git update-ref refs/remotes/mirror/base "$base"
+expect_fail "no range, bad commit on a merged side branch" "type-empty" \
+  PRE_COMMIT_REMOTE_NAME=origin PRE_COMMIT_LOCAL_BRANCH=refs/heads/merge-bad
+expect_pass "no range, good merged side branch" \
+  PRE_COMMIT_REMOTE_NAME=origin PRE_COMMIT_LOCAL_BRANCH=refs/heads/merge-good
+grep -q "one by one" "$output_log" ||
+  fail "no range, good merged side branch: expected per-commit linting"
+fixture_git update-ref -d refs/remotes/mirror/main
+fixture_git update-ref -d refs/remotes/mirror/base
+
+# A non-origin remote. The first default-branch candidate shares no history
+# with the push, so the next one supplies the base (C-19).
+orphan="$(fixture_git commit-tree "$tree" -m "chore: unrelated root")"
+fixture_git update-ref refs/remotes/upstream/HEAD "$orphan"
+fixture_git update-ref refs/remotes/upstream/main "$good1"
+expect_fail "non-origin remote, bad commit after the merge base" "type-empty" \
+  PRE_COMMIT_REMOTE_NAME=upstream PRE_COMMIT_LOCAL_BRANCH=refs/heads/main
+fixture_git update-ref refs/remotes/upstream/main "$bad"
+expect_pass "non-origin remote, bad commit before the merge base" \
+  PRE_COMMIT_REMOTE_NAME=upstream PRE_COMMIT_LOCAL_BRANCH=refs/heads/main
+fixture_git update-ref -d refs/remotes/upstream/HEAD
+fixture_git update-ref -d refs/remotes/upstream/main
+
+# The zero SHA: a new ref is linted like a push without a range; a deletion
+# pushes nothing, which only the hook runner can report.
+expect_fail "zero SHA, new branch with a bad commit" "type-empty" \
+  PRE_COMMIT_FROM_REF="$zero" PRE_COMMIT_TO_REF="$good3" PRE_COMMIT_REMOTE_NAME=origin
+expect_pass "zero SHA, new good branch" \
+  PRE_COMMIT_FROM_REF="$zero" PRE_COMMIT_TO_REF="$good2" PRE_COMMIT_REMOTE_NAME=origin
+expect_fail "zero SHA outside a push" "outside a push" \
+  PRE_COMMIT_FROM_REF="$zero" PRE_COMMIT_TO_REF="$good2"
+expect_pass "zero SHA, deletion" \
+  PRE_COMMIT_FROM_REF="$good1" PRE_COMMIT_TO_REF="$zero" PRE_COMMIT_REMOTE_NAME=origin
+grep -q "deletes a ref" "$output_log" || fail "zero SHA, deletion: expected a notice"
+expect_fail "zero SHA deletion outside a push" "outside a push" \
+  PRE_COMMIT_FROM_REF="$good1" PRE_COMMIT_TO_REF="$zero"
+
+# A force push to a diverged branch lints the new side only.
+rewrite_good="$(fixture_git commit-tree "$tree" -p "$good1" -m "feat: rewrite")"
+rewrite_bad="$(fixture_git commit-tree "$tree" -p "$rewrite_good" -m "Rewrite badly")"
+expect_pass "force push, good new side" \
+  PRE_COMMIT_FROM_REF="$good3" PRE_COMMIT_TO_REF="$rewrite_good" PRE_COMMIT_REMOTE_NAME=origin
+expect_fail "force push, bad new side" "type-empty" \
+  PRE_COMMIT_FROM_REF="$good3" PRE_COMMIT_TO_REF="$rewrite_bad" PRE_COMMIT_REMOTE_NAME=origin
+
+# An annotated tag push names the tag object; it is peeled to its commit.
+fixture_git tag -a -m "release" v1 "$good3"
+tag_object="$(fixture_git rev-parse refs/tags/v1)"
+[ "$tag_object" != "$good3" ] || fail "annotated tag: fixture tag is not an object"
+expect_fail "annotated tag, bad commit in range" "type-empty" \
+  PRE_COMMIT_FROM_REF="$base" PRE_COMMIT_TO_REF="$tag_object" PRE_COMMIT_REMOTE_NAME=origin
+expect_pass "annotated tag, good range" \
+  PRE_COMMIT_FROM_REF="$bad" PRE_COMMIT_TO_REF="$tag_object" PRE_COMMIT_REMOTE_NAME=origin
+expect_fail "annotated tag, no range" "type-empty" \
+  PRE_COMMIT_REMOTE_NAME=origin PRE_COMMIT_LOCAL_BRANCH=refs/tags/v1
 
 # With a remote default branch the range starts at the merge base.
 fixture_git update-ref refs/remotes/origin/main "$good1"
@@ -138,3 +222,4 @@ if [ "$failures" -ne 0 ]; then
   echo "$failures commitlint-pre-push check(s) failed" >&2
   exit 1
 fi
+echo "commitlint-pre-push checks passed"

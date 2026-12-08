@@ -1,66 +1,142 @@
 #!/usr/bin/env bash
 # Lint the messages of the commits being pushed.
 #
-# Runs as a pre-push stage hook of pre-commit or prek. Both pass the pushed
-# range in PRE_COMMIT_FROM_REF and PRE_COMMIT_TO_REF. They do not forward the
-# ref lines that git writes to the stdin of a pre-push hook.
+# Runs as a pre-push stage hook of pre-commit or prek. Neither forwards the
+# ref lines that git writes to the stdin of a pre-push hook; the pushed range
+# arrives in the environment instead:
+#
+#   PRE_COMMIT_FROM_REF / PRE_COMMIT_TO_REF   range to lint (from is exclusive)
+#   PRE_COMMIT_REMOTE_NAME                    remote being pushed to
+#   PRE_COMMIT_LOCAL_BRANCH                   local ref being pushed
+#
+# The runner sets no range when the push includes a root commit (for example
+# the first push of a repository, or a push to a new remote). Then the range
+# starts at the merge base with the remote's default branch. Without one, every
+# commit reachable from the pushed tip that is on no remote-tracking ref is
+# linted; for a root push that is the whole history.
+#
+# Everything else is an error. The hook must never pass without linting.
 #
 # Usage: commitlint-pre-push.sh [path to commitlint]
 set -euo pipefail
 
-commitlint_bin="${1:-commitlint}"
-config="commitlint.config.cjs"
+zero_sha="0000000000000000000000000000000000000000"
 
-fail() {
-  echo "commitlint-pre-push: $*" >&2
+die() {
+  printf 'commitlint-pre-push: %s\n' "$*" >&2
   exit 1
 }
 
-if ! command -v "$commitlint_bin" >/dev/null 2>&1; then
-  fail "commitlint not found: $commitlint_bin"
-fi
-if [ ! -f "$config" ]; then
-  fail "$config not found in $PWD"
-fi
-if [ -z "${PRE_COMMIT:-}" ]; then
-  fail "run this through the pre-push hook, not directly"
-fi
+note() {
+  printf 'commitlint-pre-push: %s\n' "$*" >&2
+}
 
-to_ref="${PRE_COMMIT_TO_REF:-${PRE_COMMIT_LOCAL_BRANCH:-HEAD}}"
-if ! to_sha="$(git rev-parse --verify --quiet "${to_ref}^{commit}")"; then
-  fail "cannot resolve the pushed ref: $to_ref"
-fi
+resolve_commit() {
+  git rev-parse --verify --quiet "$1^{commit}"
+}
 
-from_sha=""
-if [ -n "${PRE_COMMIT_FROM_REF:-}" ]; then
-  if ! from_sha="$(git rev-parse --verify --quiet "${PRE_COMMIT_FROM_REF}^{commit}")"; then
-    fail "cannot resolve the remote ref: $PRE_COMMIT_FROM_REF"
+repo_root="$(git rev-parse --show-toplevel)" || die "not inside a git work tree"
+config_path="$repo_root/commitlint.config.cjs"
+commitlint_bin="${1:-commitlint}"
+from_ref="${PRE_COMMIT_FROM_REF:-}"
+to_ref="${PRE_COMMIT_TO_REF:-}"
+remote_name="${PRE_COMMIT_REMOTE_NAME:-}"
+local_branch="${PRE_COMMIT_LOCAL_BRANCH:-}"
+
+[ -f "$config_path" ] || die "commitlint config not found: $config_path"
+command -v "$commitlint_bin" >/dev/null 2>&1 ||
+  die "commitlint binary not found: $commitlint_bin"
+
+lint_range() {
+  local from_sha="$1" to_sha="$2" count
+  count="$(git rev-list --count "$from_sha..$to_sha")"
+  if [ "$count" -eq 0 ]; then
+    # commitlint exits 0 on an empty range. That is only legitimate for a push
+    # that adds no commits (a rewind), which the hook runner alone can report.
+    [ -n "$remote_name" ] || die "no commits in $from_sha..$to_sha"
+    note "push to $remote_name adds no commits, nothing to lint"
+    return 0
   fi
+  "$commitlint_bin" --config "$config_path" --from "$from_sha" --to "$to_sha"
+}
+
+# Print the merge base of $1 with the first default branch of the remote that
+# shares history with it. Fail when there is none.
+default_branch_base() {
+  local to_sha="$1" ref base
+  for ref in HEAD main master; do
+    ref="refs/remotes/$remote_name/$ref"
+    git show-ref --verify --quiet "$ref" || continue
+    if base="$(git merge-base "$to_sha" "$ref")"; then
+      printf '%s\n' "$base"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Lint every commit reachable from $1 that is on no remote-tracking ref.
+lint_unpushed() {
+  local to_sha="$1" count boundaries sha failed=0
+  count="$(git rev-list --count "$to_sha" --not --remotes)"
+  if [ "$count" -eq 0 ]; then
+    note "every commit up to $to_sha is on a remote-tracking ref, nothing to lint"
+    return 0
+  fi
+  # The boundary commits are the remote commits the unpushed ones grow from.
+  boundaries="$(git rev-list --boundary "$to_sha" --not --remotes | sed -n 's/^-//p')"
+  case "$boundaries" in
+  "")
+    note "no base found, linting all $count commits up to $to_sha"
+    "$commitlint_bin" --config "$config_path" --to "$to_sha"
+    ;;
+  *$'\n'*)
+    note "linting $count commits that are on no remote-tracking ref, one by one"
+    for sha in $(git rev-list --reverse "$to_sha" --not --remotes); do
+      git log -1 --format=%B "$sha" |
+        "$commitlint_bin" --config "$config_path" || failed=1
+    done
+    return "$failed"
+    ;;
+  *)
+    note "linting $count commits that are on no remote-tracking ref"
+    "$commitlint_bin" --config "$config_path" --from "$boundaries" --to "$to_sha"
+    ;;
+  esac
+}
+
+# Lint a push that has no range: the runner sets none when the push includes a
+# root commit, and some runners pass the zero SHA for a new ref.
+lint_without_range() {
+  local tip="$1" label="$2" to_sha base_sha
+  to_sha="$(resolve_commit "$tip")" || die "$label is not a commit: $tip"
+  if base_sha="$(default_branch_base "$to_sha")" && [ "$base_sha" != "$to_sha" ]; then
+    lint_range "$base_sha" "$to_sha"
+  else
+    lint_unpushed "$to_sha"
+  fi
+}
+
+if [ "$to_ref" = "$zero_sha" ]; then
+  # A deletion pushes no commits; only the hook runner can report one.
+  [ -n "$remote_name" ] || die "PRE_COMMIT_TO_REF is the zero SHA outside a push"
+  note "push to $remote_name deletes a ref, nothing to lint"
+elif [ "$from_ref" = "$zero_sha" ]; then
+  [ -n "$to_ref" ] || die "PRE_COMMIT_FROM_REF and PRE_COMMIT_TO_REF must be set together"
+  [ -n "$remote_name" ] || die "PRE_COMMIT_FROM_REF is the zero SHA outside a push"
+  lint_without_range "$to_ref" PRE_COMMIT_TO_REF
+elif [ -n "$from_ref" ] && [ -n "$to_ref" ]; then
+  from_sha="$(resolve_commit "$from_ref")" ||
+    die "PRE_COMMIT_FROM_REF is not a commit: $from_ref"
+  to_sha="$(resolve_commit "$to_ref")" ||
+    die "PRE_COMMIT_TO_REF is not a commit: $to_ref"
+  lint_range "$from_sha" "$to_sha"
+elif [ -n "$from_ref" ] || [ -n "$to_ref" ]; then
+  die "PRE_COMMIT_FROM_REF and PRE_COMMIT_TO_REF must be set together"
+elif [ -n "$remote_name" ] && [ -n "$local_branch" ]; then
+  lint_without_range "$local_branch" PRE_COMMIT_LOCAL_BRANCH
 else
-  # A new branch has no remote ref yet. Use the remote default branch as base.
-  remote_name="${PRE_COMMIT_REMOTE_NAME:-origin}"
-  base_ref=""
-  if git show-ref --verify --quiet "refs/remotes/${remote_name}/HEAD"; then
-    base_ref="refs/remotes/${remote_name}/HEAD"
-  elif git show-ref --verify --quiet "refs/remotes/${remote_name}/main"; then
-    base_ref="refs/remotes/${remote_name}/main"
-  elif git show-ref --verify --quiet "refs/remotes/${remote_name}/master"; then
-    base_ref="refs/remotes/${remote_name}/master"
-  fi
-  if [ -n "$base_ref" ]; then
-    from_sha="$(git merge-base "$to_sha" "$base_ref" || true)"
-  fi
+  die "no push range in the environment;" \
+    "run this through the pre-push stage of pre-commit" \
+    "(or: pre-commit run --hook-stage pre-push --from-ref A --to-ref B)"
 fi
-
-if [ -z "$from_sha" ]; then
-  echo "commitlint-pre-push: no base found, linting every commit up to $to_sha" >&2
-  exec "$commitlint_bin" --config "$config" --to "$to_sha"
-fi
-
-count="$(git rev-list --count "${from_sha}..${to_sha}")"
-if [ "$count" -eq 0 ]; then
-  echo "commitlint-pre-push: no new commits to lint" >&2
-  exit 0
-fi
-
-exec "$commitlint_bin" --config "$config" --from "$from_sha" --to "$to_sha"
