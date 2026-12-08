@@ -87,6 +87,15 @@ choose it only because the repository contains Rust and Lean; that is
 If the repository does not clearly fit any profile, stop and tell the user
 which assumptions failed.
 
+A repository without commits fits a profile only through what the user says
+it will become; confirm the profile with the user. Pull requests need a base
+branch, so the baseline of step 2 becomes the first commit of the default
+branch (ask before pushing it), and every later step goes through a pull
+request. The stack skills inspect existing code: before them, ask the user
+for the names of the packages, crates, or projects, and create only the
+minimal build files they need, in a pull request of their own. Do not invent
+code, specifications, or models.
+
 For `assured-rust-backend`, follow the composition order in its reference
 instead of steps 2 to 5 below. It runs `/setup-local-quality-loop` and
 `/setup-github-guardrails` with `assured-rust-backend`, which both treat as
@@ -175,6 +184,13 @@ Apply the matching skills only for real surfaces:
   surfaces; otherwise use `/setup-typescript-quality components=typecheck`, optionally
   adding the `biome` component
 
+`/setup-rust-lint`, `/setup-lean-lint`, `/setup-kani`, `/setup-tlaplus-lint`,
+and `/setup-tamarin-lint` create their stack workflow (`CI - Rust`,
+`CI - Lean`, `CI - Kani`, `CI - TLA+`, `CI - Tamarin`) only through their `ci`
+component. Include `ci` in their component list when the repository has no
+workflow for that stack yet; when it has one, the Existing Configuration
+Policy of that skill applies.
+
 If the Ruby surface also uses Sorbet, run
 `/setup-ruby-lint components=rubocop,sorbet` instead of plain `/setup-ruby-lint`.
 
@@ -197,6 +213,11 @@ recommendations aligned with the same profile reference.
 
 ### 6. Finish cleanly
 
+Run the automated-checks part of step 2 of `/setup-repository-baseline` again
+(the `__AUTOMATED_CHECKS__` list in `CONTRIBUTING.md`). In step 2 of this
+skill the list could only name the workflows that existed then. For
+`assured-rust-backend`, the last step of its composition order does this.
+
 Summarize:
 
 - which component skills were applied
@@ -204,6 +225,10 @@ Summarize:
 - which workflow and job names were created or normalized
 - which checks should be required in branch protection
 - any manual follow-up still needed for stack-specific linting
+- every `TODO(user)` marker left, such as a missing security contact
+- every host feature the host rejected, with its message and what stays
+  unprotected
+- every gate deferred or failing until a person adds content or decides
 
 ## Important Notes
 

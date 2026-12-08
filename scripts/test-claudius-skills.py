@@ -1129,6 +1129,9 @@ def check_repository_baseline_skill(errors: list[str]) -> None:
         "report missing release-process items",
         "report missing PR-description fields",
         "inspect it and ask the user before changing it",
+        "`TODO(user): name a non-public reporting contact`",
+        "Never fill",
+        "propose replacing only that list",
     ]:
         check_contains(errors, instructions, needle)
 
@@ -2432,6 +2435,16 @@ def check_assurance_route_skills(errors: list[str]) -> None:
             "/qualify-toolchain new-trial",
             "/claim new",
             "Never add entries in the same change",
+            "Updating a listed file",
+            "## Empty Repository",
+            "## Hosting Prerequisites",
+            "## Hooks Expected Before Step 12",
+            "the dependent step fails closed",
+            "Leave it open and unmerged",
+            "`negative-controls-check` hook and the `Negative Controls` job",
+            "`/setup-repository-baseline` again",
+            "components=deny,no-std,crate-deps,ci",
+            "/setup-kani components=ci",
         ],
         f"{profile}/instructions.md": ["references/assured-rust-backend.md"],
         f"{profile}/skill.yaml": ["assured-rust-backend"],
