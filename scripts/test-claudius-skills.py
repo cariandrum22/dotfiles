@@ -362,10 +362,17 @@ def check_commitlint_skill(errors: list[str]) -> None:
 
     # Every commitlint call names the config, so a missing or parent-directory
     # config cannot change the result.
-    errors.extend(
-        f"{template}: commitlint call without --config: {line.strip()}"
+    calls = [
+        line.strip()
         for line in read(template).splitlines()
-        if "commitlint " in line and "--config commitlint.config.cjs" not in line
+        if re.search(r"(^|[\s/|;&(])commitlint(\s|$|[;&|)])", line)
+    ]
+    if not calls:
+        errors.append(f"{template}: no commitlint call found, nothing was checked")
+    errors.extend(
+        f"{template}: commitlint call without --config: {call}"
+        for call in calls
+        if "--config commitlint.config.cjs" not in call
     )
     # commitlint exits 0 on an empty range and on an empty message file.
     check_contains(
@@ -378,15 +385,15 @@ def check_commitlint_skill(errors: list[str]) -> None:
     check_max_line_length(errors, template, 120)
     check_contains(errors, hooks, "--config commitlint.config.cjs --edit")
     check_contains(errors, hooks, "package = pkgs.commitlint;")
-    check_contains(errors, hooks, "pass_filenames = true;")
-    check_contains(errors, hooks, "always_run = true;")
+    check_hook_setting(errors, hooks, "commitlint", "pass_filenames = true;")
+    check_hook_setting(errors, hooks, "commitlint-pre-push", "always_run = true;")
     check_not_contains(errors, hooks, "bash -c 'commitlint")
     check_not_contains(errors, config, '[1, "always"]')
     # pre-commit and prek pass the pushed range in the environment, not on stdin.
     check_contains(errors, pre_push, "PRE_COMMIT_FROM_REF")
     check_contains(errors, pre_push, "PRE_COMMIT_TO_REF")
-    check_contains(errors, pre_push, 'git rev-list --count "${from_sha}..${to_sha}"')
-    check_contains(errors, pre_push, '--config "$config"')
+    check_contains(errors, pre_push, 'git rev-list --count "$from_sha..$to_sha"')
+    check_contains(errors, pre_push, '--config "$config_path"')
     check_not_contains(errors, pre_push, "while read")
     check_contains(errors, instructions, "does not create or edit workflows")
     check_contains(errors, instructions, "The list must not be empty.")
@@ -426,15 +433,31 @@ def check_commitlint_skill(errors: list[str]) -> None:
     check_contains(errors, instructions, "report the proposed scope/rule delta")
     check_contains(errors, instructions, "ask the user before changing it")
     check_contains(errors, instructions, "approved, clearly missing baseline rules")
-    check_contains(
-        errors,
-        pre_push,
-        'remote_name="${PRE_COMMIT_REMOTE_NAME:-origin}"',
-    )
-    check_contains(errors, pre_push, '"refs/remotes/${remote_name}/HEAD"')
-    check_contains(errors, pre_push, '"refs/remotes/${remote_name}/main"')
-    check_contains(errors, pre_push, '"refs/remotes/${remote_name}/master"')
+    check_contains(errors, pre_push, 'remote_name="${PRE_COMMIT_REMOTE_NAME:-}"')
+    check_contains(errors, pre_push, "for ref in HEAD main master; do")
+    check_contains(errors, pre_push, 'ref="refs/remotes/$remote_name/$ref"')
     check_not_contains(errors, pre_push, "refs/remotes/origin/HEAD")
+    # C-19: the distributed template runs this repository's own logic; only
+    # the header and how commitlint is found may differ. Behavior is tested in
+    # scripts/claudius-skill-tests/ and scripts/test-commitlint-pre-push.sh.
+    check_same_pre_push_logic(errors, pre_push, "scripts/commitlint-pre-push.sh")
+
+
+def check_same_pre_push_logic(errors: list[str], template: str, script: str) -> None:
+    def body(relative_path: str) -> str:
+        text = read(relative_path)
+        start = text.find("set -euo pipefail")
+        if start < 0:
+            errors.append(f"{relative_path}: missing 'set -euo pipefail'")
+            return ""
+        return text[start:]
+
+    template_body = body(template).replace(
+        'commitlint_bin="${1:-commitlint}"',
+        'commitlint_bin="${COMMITLINT_BIN:-commitlint}"',
+    )
+    if template_body != body(script):
+        errors.append(f"{template}: logic differs from {script}")
 
 
 def check_tftpl_lint_skill(errors: list[str]) -> None:
