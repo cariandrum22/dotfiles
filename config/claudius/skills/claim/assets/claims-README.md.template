@@ -52,12 +52,13 @@ The check needs Python 3.15 or newer.
 ```sh
 python3 scripts/claim-record-check.py                 # all records
 python3 scripts/claim-record-check.py CLM-001         # one record
-python3 scripts/claim-record-check.py main..HEAD      # records a change touches
+python3 scripts/claim-record-check.py main..HEAD      # records at HEAD, as committed
 ```
 
 The check confirms that records are complete in form, that their
 references resolve, and that each status change cites a decision record of
 the claim-status function with the same decider and date. With a range it
+checks the files committed at the range's head, not the working tree, and
 also fails when a record was deleted or renamed away, when a status changed
 without a new history row, or when earlier history rows were edited. It
 compares names only: it does not confirm that any Claim holds, that the

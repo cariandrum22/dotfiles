@@ -48,7 +48,12 @@ does not make it clear.
 1. Read `docs/decisions/README.md`. If `docs/decisions/` does not exist,
    propose creating the README from
    [decisions-README.md.template](assets/decisions-README.md.template) and
-   ask before creating it.
+   ask before creating it. If `docs/decisions/` exists but holds neither a
+   `DEC-*.md` file nor a `README.md` with an `## Authority functions`
+   section (for example, numbered ADRs), it is the project's ADR directory:
+   stop and report the conflict. The check scripts read only
+   `docs/decisions/`, so moving either set of records is the user's
+   decision. `/adr` and `/setup-assurance-governance` apply the same rule.
 2. The README lists the project's authority functions under
    `## Authority functions`, one line each: `- <function>: <holder>[, <holder>]`,
    and marks the function that changes Claim statuses with
@@ -67,7 +72,8 @@ does not make it clear.
 3. Copy [decision.md.template](assets/decision.md.template) to
    `docs/decisions/DEC-YYYY-MM-DD-<slug>.md`, dated with the decision date.
    If the date is unknown, use a placeholder name and say that it must be
-   renamed once the date is given.
+   renamed once the date is given; the check reports it as an ERROR until
+   then.
 4. Fill "Evidence considered" from the records the decision relies on: Claim
    records, check output, reviews, ADRs. Name who or what produced each item.
 5. Fill "Review and independence" from facts. When one person produced or
@@ -89,14 +95,32 @@ does not make it clear.
    with Python 3.15 or newer:
 
    ```sh
-   python3 <script> [--allow-open] [DEC-YYYY-MM-DD-<slug>]
+   python3 <script> [--allow-open] [--require-decisions]
+     [DEC-YYYY-MM-DD-<slug> | <base>..<head>]
    ```
 
+   The template is in `assets/` of the directory this `instructions.md` was
+   loaded from. If you cannot read or run files there (a sandbox limited to
+   the workspace), do not work around it: print the command, with that
+   path, for the user to run, or propose copying the script to
+   `scripts/decision-record-check.py` as a protected input in its own
+   change.
+
    Without `--allow-open`, any `TODO` fails the check; use that form in a
-   hook or CI. Exit 1 means findings; exit 2 means nothing was checked.
-   `Decided by` must be written exactly (case-sensitive) as a holder of the
-   record's function in the README, and a function a record uses must not
-   have a `TODO(user)` holder. Function names are compared ignoring case.
+   hook or CI, with `--require-decisions` where records must exist. Exit 1
+   means findings; exit 2 means nothing was checked. Every `*.md` in
+   `docs/decisions/` except `README.md` is a record, so a misnamed file is
+   an ERROR. Fenced code blocks and comments are not read; a repeated field
+   or section, a function listed twice in the README, and an exception
+   expiring before its date are ERRORs. `Decided by` must be written
+   exactly (case-sensitive) as a holder of the record's function in the
+   README, and a function a record uses must not have a `TODO(user)`
+   holder. Function names are compared ignoring case. With
+   `<base>..<head>`, every check reads the files committed at `<head>`
+   (written to a temporary directory), not the working tree, and a record
+   whose decider and date were filled in at the merge base and that is
+   deleted, renamed or changed in the range is an ERROR: a new record
+   supersedes it.
 2. Report every `ERROR` and `OPEN` line, grouped by record.
 3. Add what the script cannot judge, as a listing without verdicts:
    - a record described as independently reviewed while the reviewer

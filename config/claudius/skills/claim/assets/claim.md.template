@@ -5,7 +5,9 @@ Guidance comments like this one are ignored by the check. Write each field as
 "- Name: value"; continue a long value on lines indented by two spaces.
 TODO marks a value someone still has to supply. TODO(user) marks a human
 decision: leave it for the person who holds the authority, never infer it.
-Write "none" or "n/a: <reason>" rather than deleting a field.
+Write "none" or "n/a: <reason>" rather than deleting a field. Write every
+repository path in backticks (`specs/example.md`); the check requires each
+to be an existing file. Code blocks (``` or ~~~) are not read.
 -->
 
 - Status: Draft
