@@ -49,7 +49,9 @@ wait for approval before editing any of them.
 - The project must be a git work tree. The check script takes its file list
   from `git ls-files`.
 - `sqlfluff` and `python3` (Python 3.15 or newer) must be on `PATH` where
-  hooks and CI run.
+  hooks and CI run. In a Nix Flake project the hook calls
+  `${pkgs.python315}/bin/python3` directly instead of the `python3` of
+  `PATH`.
 - One SQLFluff release for developers and CI. With the default `rules = all`,
   a release that adds a rule can fail files that did not change.
   - Nix Flake projects: `pkgs.sqlfluff` and `pkgs.python315` in

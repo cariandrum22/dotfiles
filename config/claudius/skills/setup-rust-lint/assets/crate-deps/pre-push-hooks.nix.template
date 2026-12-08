@@ -1,1 +1,3 @@
-crate-deps-check = mkHookWithStages "crate-deps-check" "./scripts/crate-deps-check.py" [ "pre-push" ];
+crate-deps-check =
+  mkHookWithStages "crate-deps-check" "${pkgs.python315}/bin/python3 ./scripts/crate-deps-check.py"
+    [ "pre-push" ];
