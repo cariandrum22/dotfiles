@@ -811,13 +811,13 @@ def check_rubocop_skill(errors: list[str]) -> None:
     template = f"{RAILS_PROJECT}/assets/rubocop/rubocop.yml.template"
     instructions = f"{RAILS_PROJECT}/references/rubocop.md"
 
-    if "__RUBY_VERSION__" in read(template):
-        check_contains(errors, instructions, "__RUBY_VERSION__")
-        check_contains(errors, instructions, ".ruby-version")
-        check_contains(errors, instructions, ".tool-versions")
-        check_contains(errors, instructions, "mise.toml")
-        check_contains(errors, instructions, "Gemfile")
-        check_contains(errors, instructions, "Do not leave the `__RUBY_VERSION__`")
+    check_contains(errors, template, "__RUBY_VERSION__")
+    check_contains(errors, instructions, "__RUBY_VERSION__")
+    check_contains(errors, instructions, ".ruby-version")
+    check_contains(errors, instructions, ".tool-versions")
+    check_contains(errors, instructions, "mise.toml")
+    check_contains(errors, instructions, "Gemfile")
+    check_contains(errors, instructions, "Do not leave the `__RUBY_VERSION__`")
     check_contains(errors, template, "plugins:")
     check_not_contains(errors, template, "require:")
     check_contains(errors, template, "  # __OPTIONAL_PLUGINS__")
@@ -1646,6 +1646,23 @@ def check_typed_eslint_profile_selection(errors: list[str]) -> None:
     check_contains(errors, instructions, "Use the selected profile reference")
 
 
+def check_source_spec_baselining_json(errors: list[str]) -> None:
+    """The skill's JSON assets must parse (L-05)."""
+    assets = ROOT / "config/claudius/skills/source-spec-baselining/assets"
+    paths = sorted(assets.rglob("*.json"))
+    if not paths:
+        errors.append(f"{assets.relative_to(ROOT)}: no JSON assets found")
+    for path in paths:
+        relative_path = str(path.relative_to(ROOT))
+        try:
+            data = json.loads(read(relative_path))
+        except json.JSONDecodeError as error:
+            errors.append(f"{relative_path}: invalid JSON: {error}")
+            continue
+        if not isinstance(data, dict) or not data:
+            errors.append(f"{relative_path}: expected a non-empty JSON object")
+
+
 def check_shell_template_formatting(errors: list[str]) -> None:
     shfmt = shutil.which("shfmt")
     if shfmt is None:
@@ -1655,10 +1672,10 @@ def check_shell_template_formatting(errors: list[str]) -> None:
     skills_dir = ROOT / "config/claudius/skills"
     shell_templates = sorted(
         str(path.relative_to(ROOT))
-        for pattern in ("*/assets/*.sh.template", "*/assets/*/*.sh.template")
-        for path in skills_dir.glob(pattern)
+        for path in skills_dir.glob("*/assets/**/*.sh.template")
     )
     if not shell_templates:
+        errors.append("no shell skill templates found; nothing was checked")
         return
 
     result = subprocess.run(
@@ -2168,11 +2185,21 @@ def check_assurance_evidence_components(errors: list[str]) -> None:
             check_max_line_length(errors, relative_path, 120)
 
 
-def skill_python() -> str | None:
-    """Return a Python 3.15 or newer for the skills' check scripts, if any."""
+def skill_python(errors: list[str]) -> str | None:
+    """Return a Python 3.15 or newer for the skills' check scripts.
+
+    Without one the behavior checks cannot run: that is an error, never a
+    skip (M-08).
+    """
     if sys.version_info >= (3, 15):
         return sys.executable
-    return shutil.which("python3.15")
+    found = shutil.which("python3.15")
+    if found is None:
+        errors.append(
+            "Python 3.15 or newer is required to run the skill check scripts; "
+            "run this test with python3.15",
+        )
+    return found
 
 
 def check_assurance_record_skills(errors: list[str]) -> None:
@@ -2307,13 +2334,9 @@ def run_record_steps(
     steps: list[tuple[dict[str, str], str, list[str], int, str]],
 ) -> None:
     """Run the record checks in order in one scratch repository."""
-    python = skill_python()
+    python = skill_python(errors)
     if python is None:
-        # Without Python 3.15 each check must refuse to run.
-        python = sys.executable
-        required = "Python 3.15 or newer is required"
-        scripts = dict.fromkeys(step[1] for step in steps)
-        steps = [({}, script, [], 2, required) for script in scripts]
+        return
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for files, script, args, want, needle in steps:
@@ -2439,12 +2462,11 @@ def check_assurance_route_skills(errors: list[str]) -> None:
             encoding="utf-8",
         )
         script = ROOT / qualify / "assets/qualification-check.py.template"
-        python = skill_python()
-        # Without Python 3.15 the check must refuse to run (2).
-        cases = (([], 1), (["missing-route"], 2)) if python else (([], 2),)
+        python = skill_python(errors)
+        cases = (([], 1), (["missing-route"], 2)) if python else ()
         for args, expected in cases:
             result = subprocess.run(
-                [python or sys.executable, str(script), "--root", tmp, *args],
+                [str(python), str(script), "--root", tmp, *args],
                 capture_output=True,
                 text=True,
                 check=False,
@@ -2676,16 +2698,20 @@ def check_credential_separation(errors: list[str]) -> None:
     ):
         errors.append(f"{template}: unexpected keys {sorted(config)}")
 
-    # Fail closed: the unfilled template (or a Python older than 3.15) checks
-    # nothing and exits 2, before yq is needed.
+    # Fail closed: the unfilled template checks nothing and exits 2, before yq
+    # is needed. It must run on Python 3.15, or the version guard's own exit 2
+    # would pass this check without running the analysis (C-18).
     nothing_checked = 2
+    python = skill_python(errors)
+    if python is None:
+        return
     with tempfile.TemporaryDirectory(prefix="credentials-check-") as tmp:
         workflows = Path(tmp) / ".github/workflows"
         workflows.mkdir(parents=True)
         (workflows / "ci.yml").write_text("on: push\njobs: {}\n", encoding="utf-8")
         shutil.copy(ROOT / template, Path(tmp) / ".github/credential-contexts.json")
         result = subprocess.run(
-            [sys.executable, str(ROOT / script), "--root", tmp],
+            [python, str(ROOT / script), "--root", tmp],
             capture_output=True,
             text=True,
             check=False,
@@ -3040,6 +3066,7 @@ def main() -> int:
     check_added_toolchain_lint_skills(errors)
     check_python_lint_placeholders(errors)
     check_existing_file_merge_policy_details(errors)
+    check_source_spec_baselining_json(errors)
     check_shell_template_formatting(errors)
 
     if errors:
