@@ -255,6 +255,38 @@ def test_zero_sha_force_push_and_tag(f: Fixture) -> None:
     )
 
 
+def test_merged_upstream(f: Fixture) -> None:
+    # N11: commits merged in from the default branch are on a remote-tracking
+    # ref; they are skipped, and the new commits are still linted.
+    upstream = f.commit_tree("Upstream subject that fails (#12)", f.base)
+    old = f.commit_tree("feat: start the feature", f.base)
+    merge = f.commit_tree("Merge branch 'main' into feature", old, upstream)
+    h.git(f.repo, "update-ref", "refs/remotes/origin/main", upstream)
+    pushed = {"PRE_COMMIT_FROM_REF": old, "PRE_COMMIT_REMOTE_NAME": "origin"}
+    f.hook(
+        "merged default branch, good new commit",
+        0,
+        "skipping 1 commits",
+        PRE_COMMIT_TO_REF=f.commit_tree("fix: finish it", merge),
+        **pushed,
+    )
+    f.hook(
+        "merged default branch, bad new commit",
+        1,
+        "type-empty",
+        PRE_COMMIT_TO_REF=f.commit_tree("Finish it.", merge),
+        **pushed,
+    )
+    h.git(f.repo, "update-ref", "-d", "refs/remotes/origin/main")
+    f.hook(
+        "upstream commit not on a remote",
+        1,
+        "type-empty",
+        PRE_COMMIT_TO_REF=f.commit_tree("fix: finish it", merge),
+        **pushed,
+    )
+
+
 def test_missing_config(f: Fixture) -> None:
     (f.repo / "commitlint.config.cjs").unlink()
     f.hook(
@@ -284,6 +316,7 @@ if __name__ == "__main__":
                 test_no_range,
                 test_default_branch_candidates,
                 test_zero_sha_force_push_and_tag,
+                test_merged_upstream,
                 test_missing_config,
             )
         ),
