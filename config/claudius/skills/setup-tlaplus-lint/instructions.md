@@ -131,6 +131,8 @@ treated as a pass on its own.
 - fails when TLC exits with status 0 but the output lacks
   `Model checking completed. No error has been found.`, as happens for
   simulation or otherwise incomplete runs
+- fails when TLC reports `0 distinct states found`: an `Init` that no state
+  satisfies completes "without error" having checked nothing
 
 Environment overrides: `TLA2TOOLS_JAR`, `TLAPLUS_MODELS_FILE`,
 `TLAPLUS_TLC_TIMEOUT_SECONDS`.
@@ -207,7 +209,7 @@ remove an invariant or property from a `.cfg` just to get the gate green.
 - The script was run against TLC 2.19 (nixpkgs `tlaplus`) on macOS and Linux.
   It depends on SANY's `Semantic processing of module` line and error
   headings, and on TLC's `Model checking completed. No error has been found.`
-  line, so re-run step 6 after changing the tools version.
+  and `<n> states generated, <m> distinct states found` lines, so re-run step 6 after changing the tools version.
 - TLC writes its state files under a temporary directory that the script
   removes. A model that needs more disk or memory than the runner has fails
   the gate; do NOT shrink the model to fit.

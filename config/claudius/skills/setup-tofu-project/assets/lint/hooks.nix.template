@@ -12,23 +12,28 @@ tflint =
     # Provider rulesets come from nixpkgs, so flake.lock pins them, for example:
     #   pkgs.tflint.withPlugins (p: [ p.tflint-ruleset-aws ])
     tflint = pkgs.tflint;
-    tflint-recursive = pkgs.writeScriptBin "tflint-recursive" ''
-      #!/usr/bin/env bash
+    tflint-recursive = pkgs.writeShellScriptBin "tflint-recursive" ''
       set -euo pipefail
       config="$PWD/.tflint.hcl"
       if [ ! -f "$config" ]; then
         echo "tflint: missing .tflint.hcl at the repository root." >&2
         exit 1
       fi
-      mapfile -t tofu_files < <(${pkgs.git}/bin/git ls-files -- '*.tofu')
-      if [ "''${#tofu_files[@]}" -gt 0 ]; then
+      if ! tofu_files="$(${pkgs.git}/bin/git ls-files -- '*.tofu')"; then
+        echo "tflint: git ls-files failed; nothing was linted." >&2
+        exit 1
+      fi
+      if [ -n "$tofu_files" ]; then
         echo "tflint: tflint does not read .tofu files, so these would pass unlinted:" >&2
-        printf -- '- %s\n' "''${tofu_files[@]}" >&2
+        printf '%s\n' "$tofu_files" | ${pkgs.gnused}/bin/sed 's/^/- /' >&2
         echo "Rename them to .tf, or exclude them here with a comment that says what lints them." >&2
         exit 1
       fi
-      mapfile -t tf_files < <(${pkgs.git}/bin/git ls-files -- '*.tf' '*.tf.json')
-      if [ "''${#tf_files[@]}" -eq 0 ]; then
+      if ! tf_files="$(${pkgs.git}/bin/git ls-files -- '*.tf' '*.tf.json')"; then
+        echo "tflint: git ls-files failed; nothing was linted." >&2
+        exit 1
+      fi
+      if [ -z "$tf_files" ]; then
         echo "tflint: no tracked .tf files, so there is nothing to lint." >&2
         echo "Remove the tflint hook if this repository holds no OpenTofu code." >&2
         exit 1
@@ -53,8 +58,7 @@ tofu-validate-no-backend = {
   package = pkgs.opentofu;
   entry =
     let
-      tofu-validate = pkgs.writeScriptBin "tofu-validate-no-backend" ''
-        #!/usr/bin/env bash
+      tofu-validate = pkgs.writeShellScriptBin "tofu-validate-no-backend" ''
         set -euo pipefail
         temp_cli_config="$(mktemp)"
         temp_data_root="$(mktemp -d)"
@@ -76,12 +80,14 @@ tofu-validate-no-backend = {
           exit 1
         fi
 
-        mapfile -t root_dirs < <(
-          ${pkgs.gnugrep}/bin/grep -Ev '^[[:space:]]*(#|$)' "$root_list_file" \
-            | ${pkgs.gnused}/bin/sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' \
-            | ${pkgs.gnugrep}/bin/grep -Ev '^[[:space:]]*$' \
-            || true
-        )
+        root_dirs=()
+        while IFS= read -r dir || [ -n "$dir" ]; do
+          dir="$(printf '%s' "$dir" | ${pkgs.gnused}/bin/sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+          case "$dir" in
+            "" | "#"*) continue ;;
+          esac
+          root_dirs+=("$dir")
+        done < "$root_list_file"
         if [ "''${#root_dirs[@]}" -eq 0 ]; then
           echo "tofu-validate-no-backend: $root_list_file contains no root module directories." >&2
           exit 1
@@ -92,12 +98,12 @@ tofu-validate-no-backend = {
             echo "tofu-validate-no-backend: root module directory does not exist: $dir" >&2
             exit 1
           fi
-          mapfile -t config_files < <(
+          config_files="$(
             ${pkgs.findutils}/bin/find "$dir" -maxdepth 1 -type f \
               \( -name '*.tf' -o -name '*.tofu' -o -name '*.tf.json' -o -name '*.tofu.json' \) \
               -print
-          )
-          if [ "''${#config_files[@]}" -eq 0 ]; then
+          )"
+          if [ -z "$config_files" ]; then
             echo "tofu-validate-no-backend: root module directory has no configuration files: $dir" >&2
             echo "tofu validate succeeds on an empty directory, so an empty root is rejected." >&2
             exit 1
@@ -132,8 +138,7 @@ hclfmt = {
   package = pkgs.hclfmt;
   entry =
     let
-      hclfmt-check = pkgs.writeScriptBin "hclfmt-check" ''
-        #!/usr/bin/env bash
+      hclfmt-check = pkgs.writeShellScriptBin "hclfmt-check" ''
         set -euo pipefail
         temp_dir="$(mktemp -d)"
         trap 'rm -rf "$temp_dir"' EXIT

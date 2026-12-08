@@ -11,14 +11,19 @@ command -v lake >/dev/null 2>&1 || fail "lake not found on PATH; nothing was che
 [ -f lake-manifest.json ] ||
   fail "lake-manifest.json not found; create it with 'lake update' and commit it"
 
-# A release pin (vMAJOR.MINOR.PATCH, with or without -rcN) must be the Lean
-# that lake runs. Other pins, such as nightlies, are reported but not compared.
-pinned="$(tr -d '[:space:]' <lean-toolchain)"
-running="$(lake --version 2>/dev/null | sed -nE 's/.*\(Lean version ([^)]+)\).*/\1/p' | head -n 1)"
-[ -n "$running" ] || fail "could not read the Lean version from 'lake --version'"
-if printf '%s\n' "$pinned" | grep -Eq ':v[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$'; then
-  [ "$running" = "${pinned##*:v}" ] ||
-    fail "lean-toolchain pins ${pinned##*:v} but lake runs Lean ${running}; nothing was checked"
+# A release pin (MAJOR.MINOR.PATCH, with or without a leading v or -rcN, and
+# with or without an 'owner/repo:' prefix) must be the Lean that lake runs.
+# Other pins, such as nightlies, are reported but not compared.
+pinned="$(tr -d '[:space:]' <lean-toolchain)" || fail "cannot read lean-toolchain"
+[ -n "$pinned" ] || fail "lean-toolchain is empty; the Lean version is not pinned"
+lake_version="$(lake --version 2>&1)" || fail "'lake --version' failed: $lake_version"
+running="$(printf '%s\n' "$lake_version" | sed -nE 's/.*\(Lean version ([^)]+)\).*/\1/p' | head -n 1)"
+[ -n "$running" ] || fail "could not read the Lean version from 'lake --version': $lake_version"
+release="${pinned##*:}"
+release="${release#v}"
+if printf '%s\n' "$release" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$'; then
+  [ "$running" = "$release" ] ||
+    fail "lean-toolchain pins ${release} but lake runs Lean ${running}; nothing was checked"
 else
   echo "lean-lint-check: note: lean-toolchain pins ${pinned}; lake runs Lean ${running} (not compared)"
 fi

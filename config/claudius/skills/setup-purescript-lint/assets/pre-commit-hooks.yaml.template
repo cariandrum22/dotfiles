@@ -2,7 +2,7 @@
   hooks:
     - id: purs-tidy-check
       name: purs-tidy check
-      entry: purs-tidy check 'src/**/*.purs' 'test/**/*.purs'
+      entry: ./scripts/purs-tidy-check.sh
       language: system
       pass_filenames: false
     - id: purescript-strict-check

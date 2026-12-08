@@ -1,7 +1,8 @@
 # Setup Go Lint
 
-Add a `goimports` format check and a strict `golangci-lint` gate for a Go
-module. This skill standardizes on the community formatter and an
+Add a format check and a strict `golangci-lint` gate for a Go module. Both
+read one `.golangci.yml`: `goimports` runs as a golangci-lint v2 formatter, so
+no standalone `goimports` binary is needed. This skill standardizes on an
 all-linters-on baseline with check-only hooks.
 
 **The argument `$ARGUMENTS` is optional** and may provide
@@ -37,18 +38,22 @@ wait for approval before editing any of them.
 ## Prerequisites
 
 - The project must have a root `go.mod`.
-- `go`, `goimports`, and `golangci-lint` must be available. `gopls` is the
-  required language server for editors, but no hook depends on it.
+- `go` and `golangci-lint` v2 must be available. `gopls` is the required
+  language server for editors, but no hook depends on it.
 - The `.golangci.yml` template targets the golangci-lint v2 configuration
   format (`version: "2"`). Run `golangci-lint version` and confirm the major
   version before creating or merging the config.
+- Pin every tool; never use `@latest`. Use one golangci-lint release in the
+  dev shell and CI (see `linter-policy-go.md`, "Version Pinning").
 - For Nix Flake projects: ensure `devShells.default.packages` exposes `go`,
-  `gotools` (provides `goimports`), `golangci-lint`, and `gopls`.
+  `golangci-lint`, and `gopls`; `flake.lock` pins them.
 - For non-Nix projects: tell the user to install the missing tools. Do NOT run
-  installation commands automatically. The upstream install commands are:
-  - `go install golang.org/x/tools/cmd/goimports@latest`
-  - `go install golang.org/x/tools/gopls@latest`
-  - `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest`
+  installation commands automatically. Give the pinned upstream commands:
+  - golangci-lint: a released binary, for example the upstream install script
+    with an explicit version
+    (`curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b <dir> v<version>`).
+    Upstream discourages `go install` and `go tool` for golangci-lint.
+  - gopls: `go install golang.org/x/tools/gopls@v<version>`
 
 ## Steps
 
@@ -74,14 +79,14 @@ hooks that already exist.
 
 Hooks added:
 
-- `go-format-check` - runs the `goimports` check script
+- `go-format-check` - runs the format check script
 - `golangci-lint-run` - runs `golangci-lint run` for the whole module
 
 #### A-2. Ensure the Go toolchain is in the dev shell
 
-Verify the project's dev shell provides `go`, `goimports`, and
-`golangci-lint`. If the toolchain is already managed via overlays or a pinned
-Go version, preserve the existing pattern and only fill gaps.
+Verify the project's dev shell provides `go` and `golangci-lint`. If the
+toolchain is already managed via overlays or a pinned Go version, preserve the
+existing pattern and only fill gaps.
 
 ---
 
@@ -97,7 +102,7 @@ Add the hooks from
 
 Hooks added:
 
-- `go-format-check` - runs the `goimports` check script
+- `go-format-check` - runs the format check script
 - `golangci-lint-run` - runs `golangci-lint run` for the whole module
 
 ### 2. Create `scripts/go-format-check.sh`
@@ -113,15 +118,18 @@ or flags unless approved.
 The script:
 
 - lists tracked and untracked, non-ignored `*.go` files, skipping `vendor/` and
-  `testdata/` directories
-- runs `goimports -l` and fails when any file is listed
-- groups local imports with `-local`, using `GOIMPORTS_LOCAL` when set and the
-  `go.mod` module path otherwise
+  `testdata/` directories, and fails when there is none or `git` fails
+- fails unless the golangci-lint configuration enables `goimports` under
+  `formatters`
+- runs `golangci-lint fmt --diff` on the files and fails on any output or a
+  non-zero exit: a diff, a file that does not parse (logged as a warning with
+  exit 0), or an error
 - never rewrites files
 
-If `local_prefix` was given, tell the user to export `GOIMPORTS_LOCAL` with
-that value in the hook and CI environment, or adjust the default in the script
-after approval.
+`golangci-lint run` also reports `goimports` drift, but only for files in the
+packages it loads: a file excluded by a build constraint (`//go:build
+windows`) is not checked there. That is why the separate hook stays. Both
+take the import prefix from `.golangci.yml` only.
 
 ### 3. Create or update the golangci-lint configuration
 
@@ -131,9 +139,8 @@ Look for an existing configuration: `.golangci.yml`, `.golangci.yaml`,
 If none exists, create `.golangci.yml` from
 [.golangci.yml.template](assets/.golangci.yml.template) and replace
 `github.com/yourorg/yourproject` with the module path from `go.mod`, or with
-`local_prefix` when it was given. The prefix must match the one used by
-`scripts/go-format-check.sh`, otherwise the two checks disagree on import
-grouping.
+`local_prefix` when it was given. Both hooks read the prefix from this file
+only.
 
 If a configuration already exists, preserve it. Compare it with the template,
 report the differences, and propose only missing baseline settings through the
@@ -167,9 +174,8 @@ Run the following commands, or tell the user to run them:
 2. `./scripts/go-format-check.sh`
 3. `golangci-lint run`
 
-If the format check reports drift, tell the user to run `goimports -w` with the
-same `-local` prefix on the listed files, or `golangci-lint fmt`, manually and
-review the diff.
+If the format check reports drift, tell the user to run `golangci-lint fmt`
+manually and review the diff.
 
 If golangci-lint reports violations, keep the linter set intact and fix the
 code. Do NOT disable linters, add broad `exclusions`, or scatter `//nolint`
@@ -183,18 +189,18 @@ The linter policy also expects editor and CI integration. Do NOT edit these
 files as part of this skill unless the user asks; report what is missing:
 
 - CI: a job that installs the same tool versions and runs
-  `golangci-lint config verify`, `golangci-lint run`, and
-  `go test -race ./...`. `golangci-lint run` also reports `goimports` drift,
-  because the configuration enables the formatter. The GitHub Actions example
+  `golangci-lint config verify`, `./scripts/go-format-check.sh`,
+  `golangci-lint run`, and `go test -race ./...`. The GitHub Actions example
   is in `linter-policy-go.md`.
-- Editor: `gopls` as the language server with `goimports` formatting on save
+- Editor: `gopls` as the language server, formatting on save with
+  `golangci-lint fmt --stdin` so the editor uses `.golangci.yml`
 - Documentation: the commands from step 4 listed in the README or agent
   instructions file
 
 ## Important Notes
 
-- Keep hooks and CI check-only. Do NOT add `goimports -w`, `golangci-lint fmt`,
-  or `golangci-lint run --fix` to hooks. Run them manually, or from an explicit
+- Keep hooks and CI check-only. Do NOT add `goimports -w`, `golangci-lint fmt`
+  without `--diff`, or `golangci-lint run --fix` to hooks. Run them manually, or from an explicit
   `make fmt`-style target, and review the diff.
 - `staticcheck`, `errcheck`, `ineffassign`, `govet`, and `gocritic` are part of
   golangci-lint. Do NOT add them as separate hooks.

@@ -7,11 +7,19 @@
 - a file is larger than `large_file_skip_byte_limit` and is skipped,
 - `ignore = parsing` (or `templating`) hides files that cannot be parsed,
 - `warnings = ...` turns findings into warnings,
-- a bare `-- noqa` comment hides every finding on its line, parse errors
-  included, and an in-file `-- sqlfluff:` directive can switch rules off.
+- a bare `-- noqa`, `# noqa`, or `/* noqa */` comment, `noqa: disable=all`,
+  or a `noqa` naming a rule group, a glob, or a parse/template/lex category
+  hides every finding it covers, parse errors included, and an in-file
+  `sqlfluff:` directive can switch rules off.
 
 This check lints every tracked SQL file that `.sqlfluffignore` does not
-exclude and fails in each of these cases. It is read-only.
+exclude and fails in each of these cases. Comments are found by scanning
+the text left to right; because string syntax differs between dialects, the
+scan runs once per string syntax (also once ignoring strings) and once line
+by line, and a `noqa` or directive found by any of these runs counts. A file
+that contains `{` is also rendered with `sqlfluff render`, and the rendered
+SQL is scanned the same way, because a template can write a comment. It is
+read-only.
 
 Needs Python 3.15 or newer; an older Python fails the check.
 
@@ -22,7 +30,7 @@ import json
 import os
 import re
 import shutil
-import subprocess
+import subprocess  # noqa: S404 - Runs git and sqlfluff with fixed argv.
 import sys
 import tempfile
 from pathlib import Path
@@ -39,8 +47,24 @@ PATTERNS = ("*.sql",)
 # `.sqlfluff`, where a change to it is reviewed.
 ALLOWED_DIRECTIVES = ("dialect", "templater")
 
-NOQA = re.compile(r"--\s*noqa\b(?P<rest>.*)$", re.IGNORECASE)
-DIRECTIVE = re.compile(r"^\s*--\s*sqlfluff:(?P<key>[^:\s]+)", re.IGNORECASE)
+# SQLFluff reads `noqa` from `--` and `#` line comments and from each line of
+# a block comment (it strips `/*` and `*/` and keeps the text after the last
+# `--`); with a failed parse it reads the first `--` or `#` of every line,
+# string literals included. A comment body is therefore checked from its
+# start, from every line start, and after every `--`, `#`, and `/*` in it,
+# each time up to the end of the body. A false alarm is a failure, never a
+# silent pass.
+NOQA_START = re.compile(r"--|#|/\*|\n")
+KEYWORD = re.compile(r"\s*(?:noqa|sqlfluff\s*:)", re.IGNORECASE)
+DIRECTIVE = re.compile(r"sqlfluff\s*:\s*(?P<key>[^:\s*]*)", re.IGNORECASE)
+DOLLAR_QUOTE = re.compile(r"\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$")
+# String syntaxes the comment scan runs with: none (every opener counts),
+# quotes doubled to escape them, and backslash escapes.
+STRING_MODES = ("none", "doubled", "backslash")
+# One rule by code (LT01) or by name (layout.spacing); no groups or globs.
+RULE = re.compile(r"[a-z]{2}[0-9]{2}|[a-z_]+\.[a-z_.]+")
+# Categories that hide parse, template, and lexer errors.
+HIDES_ERRORS = ("prs", "tmp", "lxr")
 
 
 class CheckError(Exception):
@@ -49,8 +73,8 @@ class CheckError(Exception):
 
 def git_files(*args: str) -> set[str]:
     """Return the paths that `git ls-files` prints for the SQL pathspecs."""
-    result = subprocess.run(
-        ["git", "ls-files", "-z", *args, "--", *PATTERNS],
+    result = subprocess.run(  # noqa: S603
+        ["git", "ls-files", "-z", *args, "--", *PATTERNS],  # noqa: S607
         check=False,
         capture_output=True,
         text=True,
@@ -72,21 +96,163 @@ def expected_files() -> list[str]:
     return files
 
 
+def noqa_problem(rest: str) -> str | None:
+    """Return why a `noqa` suffix is too broad, or None when it names rules."""
+    body = re.sub(r"\s+", "", rest).lower().removesuffix("*/")
+    if not body.startswith(":"):
+        return "'noqa' without a rule code"
+    body = body[1:]
+    action = ""
+    if body.startswith(("disable=", "enable=")):
+        action, _, body = body.partition("=")
+    rules = body.split(",")
+    if action == "enable" and rules == ["all"]:
+        return None
+    if action == "disable" and "all" in rules:
+        return "'noqa: disable=all'"
+    for rule in rules:
+        if rule in HIDES_ERRORS:
+            return f"'noqa' for the {rule.upper()} category, which hides errors"
+        if not RULE.fullmatch(rule):
+            return f"'noqa' with {rule!r}, which is not one rule code or name"
+    return None
+
+
+def line_end(text: str, start: int) -> int:
+    """Return the offset of the newline at or after `start`, or the end."""
+    end = text.find("\n", start)
+    return len(text) if end < 0 else end
+
+
+def block_end(text: str, start: int, *, nested: bool) -> int:
+    """Return the offset of the `*/` closing the block comment at `start`."""
+    depth = 0
+    index = start
+    while index < len(text):
+        if text.startswith("/*", index):
+            depth += 1
+            index += 2
+            if not nested and depth > 1:
+                depth = 1
+        elif text.startswith("*/", index):
+            depth -= 1
+            if depth == 0:
+                return index
+            index += 2
+        else:
+            index += 1
+    return len(text)
+
+
+def string_end(text: str, start: int, mode: str) -> int:
+    """Return the offset just after the string literal opening at `start`."""
+    match = DOLLAR_QUOTE.match(text, start)
+    if match:
+        close = text.find(match.group(), match.end())
+        return len(text) if close < 0 else close + len(match.group())
+    quote = text[start]
+    index = start + 1
+    while index < len(text):
+        if mode == "backslash" and text[index] == "\\":
+            index += 2
+        elif text[index] != quote:
+            index += 1
+        elif text.startswith(quote * 2, index):
+            index += 2
+        else:
+            return index + 1
+    return len(text)
+
+
+def comment_bodies(text: str, mode: str, *, nested: bool) -> list[tuple[int, str]]:
+    """Scan left to right and return (offset, body) of every comment."""
+    bodies = []
+    index = 0
+    while index < len(text):
+        if text.startswith(("--", "#"), index):
+            start = index + (1 if text[index] == "#" else 2)
+            index = line_end(text, start)
+            bodies.append((start, text[start:index]))
+        elif text.startswith("/*", index):
+            end = block_end(text, index, nested=nested)
+            bodies.append((index + 2, text[index + 2 : end]))
+            index = end + 2
+        elif mode != "none" and (
+            text[index] in "'\"`" or DOLLAR_QUOTE.match(text, index)
+        ):
+            index = string_end(text, index, mode)
+        else:
+            index += 1
+    return bodies
+
+
+def all_comment_bodies(text: str) -> list[tuple[int, str]]:
+    """Return the comment bodies of every scan, line by line included."""
+    bodies = [
+        body
+        for mode in STRING_MODES
+        for nested in (False, True)
+        for body in comment_bodies(text, mode, nested=nested)
+    ]
+    bodies.extend(
+        (match.end(), text[match.end() : line_end(text, match.end())])
+        for match in re.finditer(r"--|#", text)
+    )
+    return bodies
+
+
+def body_problems(body: str) -> list[tuple[int, str]]:
+    """Return (offset in body, problem) for each directive in one body."""
+    problems = []
+    starts = [0, *(match.end() for match in NOQA_START.finditer(body))]
+    for start in starts:
+        if not KEYWORD.match(body, start):
+            continue
+        piece = body[start:].strip()
+        if piece[:4].lower() == "noqa":
+            problem = noqa_problem(piece[4:])
+            if problem:
+                problems.append((start, problem))
+            continue
+        match = DIRECTIVE.match(piece)
+        if match and match.group("key").lower() not in ALLOWED_DIRECTIVES:
+            key = match.group("key")
+            problems.append((start, f"in-file directive 'sqlfluff:{key}'"))
+    return problems
+
+
+def text_findings(label: str, text: str) -> list[str]:
+    """Return the blanket suppressions and in-file directives of one text."""
+    findings: dict[tuple[int, str], str] = {}
+    for offset, body in all_comment_bodies(text):
+        for start, problem in body_problems(body):
+            line = text.count("\n", 0, offset + start) + 1
+            findings.setdefault((line, problem), f"{label}:{line}: {problem}")
+    return [findings[key] for key in sorted(findings)]
+
+
 def suppression_findings(path: str) -> list[str]:
     """Return the blanket suppressions and in-file directives of one file."""
-    findings = []
     text = Path(path).read_text(encoding="utf-8", errors="replace")
-    for number, line in enumerate(text.splitlines(), start=1):
-        noqa = NOQA.search(line)
-        if noqa:
-            rest = noqa.group("rest").replace(" ", "").lower()
-            if not rest.startswith(":") or rest.startswith(":disable=all"):
-                findings.append(f"{path}:{number}: '-- noqa' without a rule code")
-        directive = DIRECTIVE.match(line)
-        if directive and directive.group("key").lower() not in ALLOWED_DIRECTIVES:
-            key = directive.group("key")
-            findings.append(f"{path}:{number}: in-file directive 'sqlfluff:{key}'")
-    return findings
+    return text_findings(path, text)
+
+
+def rendered_findings(path: str) -> list[str]:
+    """Render a templated file and return the findings of the rendered SQL."""
+    result = subprocess.run(  # noqa: S603
+        ["sqlfluff", "render", "--nocolor", "--", path],  # noqa: S607
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        sys.stderr.write(result.stdout + result.stderr)
+        message = (
+            f"sqlfluff render {path} exited with status {result.returncode}; "
+            "a template that does not render cannot be checked for comments."
+        )
+        raise CheckError(message)
+    return text_findings(f"{path} (rendered)", result.stdout)
 
 
 def run_sqlfluff(files: list[str], output: str) -> int:
@@ -105,7 +271,7 @@ def run_sqlfluff(files: list[str], output: str) -> int:
         "--",
         *files,
     ]
-    return subprocess.run(command, check=False).returncode
+    return subprocess.run(command, check=False).returncode  # noqa: S603
 
 
 def report(records: list[dict]) -> int:
@@ -126,7 +292,7 @@ def report(records: list[dict]) -> int:
 def enter_repository_root() -> None:
     """Change to the root of the git work tree."""
     root = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],
+        ["git", "rev-parse", "--show-toplevel"],  # noqa: S607
         check=False,
         capture_output=True,
         text=True,
@@ -140,6 +306,15 @@ def enter_repository_root() -> None:
 def reject_suppressions(files: list[str]) -> None:
     """Fail on blanket `noqa` comments and on in-file directives."""
     suppressions = [item for path in files for item in suppression_findings(path)]
+    if not suppressions:
+        # Only a file with `{` can render to other text (Jinja, Python
+        # format strings); placeholder values come from `.sqlfluff`.
+        templated = [
+            path
+            for path in files
+            if "{" in Path(path).read_text(encoding="utf-8", errors="replace")
+        ]
+        suppressions = [item for path in templated for item in rendered_findings(path)]
     if suppressions:
         sys.stderr.write("\n".join(suppressions) + "\n")
         message = (

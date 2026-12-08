@@ -44,11 +44,16 @@ wait for approval before editing any of them.
   warnings-as-errors option of its own.
 - For Nix Flake projects: ensure the dev shell exposes `purs-tidy`, `purs`,
   `spago`, and `psa` when it is needed.
-- For non-Nix projects: tell the user to install the missing tools, for example
-  `npm install -g purescript spago purs-tidy`. The npm `spago` package is
-  Spago 1.x, which reads `spago.yaml`. A `spago.dhall` project needs the legacy
-  tool instead (`spago-legacy`) plus `purescript-psa`. Do NOT run installation
-  commands automatically.
+- Pin every tool (see `linter-policy-purescript.md`): the Nix dev shell, or
+  `devDependencies` with exact versions and a committed `package-lock.json`.
+  Never a global or unpinned npm install.
+- For non-Nix projects: tell the user to add the missing tools, for example
+  `npm install --save-dev --save-exact purescript@<version> spago@<version>
+  purs-tidy@<version>`, and to commit `package-lock.json`; CI runs `npm ci`.
+  The scripts use the tool on `PATH`, else `node_modules/.bin`. The npm `spago`
+  package is Spago 1.x, which reads `spago.yaml`. A `spago.dhall` project
+  needs the legacy tool instead (`spago-legacy`) plus `purescript-psa`. Do NOT
+  run installation commands automatically.
 - For Nix projects: the nixpkgs `spago` attribute is the legacy 0.21 tool, not
   Spago 1.x. Check which one the dev shell provides before relying on
   `spago.yaml` behavior.
@@ -77,7 +82,7 @@ hooks that already exist.
 
 Hooks added:
 
-- `purs-tidy-check` - runs `purs-tidy check 'src/**/*.purs' 'test/**/*.purs'`
+- `purs-tidy-check` - runs the format check script
 - `purescript-strict-check` - runs the strict build script
 
 #### A-2. Ensure tooling is in the dev shell
@@ -100,16 +105,19 @@ Add the hooks from
 
 Hooks added:
 
-- `purs-tidy-check` - runs `purs-tidy check 'src/**/*.purs' 'test/**/*.purs'`
+- `purs-tidy-check` - runs the format check script
 - `purescript-strict-check` - runs the strict build script
 
-### 2. Adjust the format globs to the project layout
+### 2. Create `scripts/purs-tidy-check.sh`
 
-The hook templates assume sources in `src/` and `test/`. If the project keeps
-PureScript sources elsewhere (for example a multi-package workspace), change
-the globs in the hook you just added to match the source globs declared in the
-Spago config. Keep the globs quoted so `purs-tidy` expands them itself, and do
-NOT include `.spago/` or `output/`.
+Create it from [purs-tidy-check.sh.template](assets/purs-tidy-check.sh.template)
+and make it executable; if it exists, inspect it and ask before changing it.
+`purs-tidy check '<glob>'` exits 0 when the glob matches nothing, so the
+script lists tracked and untracked, non-ignored `*.purs` files with git
+(skipping `.spago/` and `output/`), fails when there is none or `git` fails,
+runs `purs-tidy check` on them, and fails unless it reports
+`All files are formatted.`. It works for any layout, including multi-package
+workspaces.
 
 ### 3. Create or update `.tidyrc.json`
 
@@ -144,7 +152,9 @@ The script:
 - for `spago.yaml`, runs `spago build --strict --pedantic-packages --output <dir>`
 - for `spago.dhall`, requires `psa` and runs
   `spago build --purs-args "--strict --censor-lib --output <dir>"`; legacy Spago
-  compiles through `psa` when it is on `PATH` and forwards `--purs-args` to it
+  compiles through `psa` when it is on `PATH` and forwards `--purs-args` to it.
+  It splits `--purs-args` on whitespace, so the script builds under `/tmp`
+  when `TMPDIR` contains whitespace
 - treats project warnings as errors at hook and CI time, and censors only
   warnings from dependencies
 
@@ -183,7 +193,7 @@ the same `--purs-args`.
 
 Run the following commands, or tell the user to run them:
 
-1. `purs-tidy check 'src/**/*.purs' 'test/**/*.purs'`
+1. `./scripts/purs-tidy-check.sh`
 2. `./scripts/purescript-strict-check.sh`
 
 If formatting fails, tell the user to run

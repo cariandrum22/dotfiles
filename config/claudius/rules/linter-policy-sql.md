@@ -93,6 +93,7 @@ Each of these exits 0 with plain `sqlfluff lint`. The script fails on all of the
 | `ignore = parsing` or `ignore = templating` is configured | files that cannot be parsed or rendered report nothing |
 | `warnings = <rules>` is configured | findings are printed as warnings |
 | a line ends in a bare `-- noqa` | every finding on the line is hidden, parse errors included |
+| `# noqa: disable=all`, a `noqa` on a later line of a block comment, or a Jinja expression that renders to a `noqa` comment | the same, in forms a search for `-- noqa` misses |
 | a file starts with `-- sqlfluff:ignore:parsing` or `-- sqlfluff:rules:<list>` | the file switches its own checks off |
 
 The script lints the tracked files that `.sqlfluffignore` does not exclude, so the third
@@ -102,7 +103,7 @@ configuration file, and it compares the files it passed with the files in SQLFlu
 ### Suppressions
 
 - `-- noqa: <rule code>` on the line, with the reason in a comment. A bare `-- noqa` and
-  `-- noqa: disable=all` are not allowed.
+  `-- noqa: disable=all` are not allowed, in a `--`, `#`, or block comment alike.
 - In-file `-- sqlfluff:` directives are allowed for `dialect` and `templater` only. Every
   other setting belongs in `.sqlfluff`, where a change to it is reviewed.
 

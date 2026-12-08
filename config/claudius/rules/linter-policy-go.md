@@ -8,7 +8,9 @@
 1. **golangci-lint v2** (REQUIRED - Linter and Formatter Runner)
    - Runs the linters and the formatters from one configuration file
    - Lint: `golangci-lint run`
-   - Format check: `golangci-lint fmt --diff` (exits non-zero when a file would change)
+   - Format check: `golangci-lint fmt --diff` (exits non-zero when a file would change, but
+     exits 0 with a warning for a file it cannot parse, so the check script fails on any
+     output)
    - Format: `golangci-lint fmt`
    - Validate the configuration: `golangci-lint config verify`
    - golangci-lint v1 configuration files are rejected by v2. Convert them with
@@ -18,10 +20,13 @@
 
 2. **goimports** (REQUIRED - Formatter)
    - `gofmt` formatting plus import grouping, with module-local imports in their own group
-   - Enabled through the `formatters` section of `.golangci.yml`, so `golangci-lint run`
-     reports formatting drift as an issue
-   - The standalone binary (`golang.org/x/tools/cmd/goimports`) is needed only by tools that
-     call it directly; it MUST use the same `-local` prefix as `.golangci.yml`
+   - Enabled through the `formatters` section of `.golangci.yml`. `golangci-lint run`
+     reports drift only in files of the packages it loads; a file excluded by a build
+     constraint is not checked there. The format check therefore runs
+     `golangci-lint fmt --diff` on every tracked Go file (`/setup-go-lint` provides
+     `scripts/go-format-check.sh`).
+   - No standalone `goimports` binary or hook is needed. A tool that calls the binary
+     directly MUST use the same `-local` prefix as `.golangci.yml`
 
 3. **gopls** (REQUIRED - Language Server)
    - Official Go language server, for editors only; no hook or CI job depends on it
@@ -36,7 +41,8 @@
 - Install a released binary (Nix dev shell, or the upstream install script with an explicit
   version). Upstream discourages `go install` for golangci-lint; if it is used anyway, the
   module path is `github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v<version>`.
-- Never use `@latest` for golangci-lint in CI.
+- Never use `@latest` for any Go tool, locally or in CI. Install `gopls` with an explicit
+  version (`go install golang.org/x/tools/gopls@v<version>`) or from the dev shell.
 
 ### Configuration
 
@@ -139,13 +145,13 @@ Hooks and CI report problems; they never rewrite files.
 | Purpose | Command | Where |
 | --- | --- | --- |
 | Validate configuration | `golangci-lint config verify` | CI |
-| Lint and format check | `golangci-lint run` | pre-commit hook, CI |
-| Format check with a diff | `golangci-lint fmt --diff` | developer, CI |
+| Lint | `golangci-lint run` | pre-commit hook, CI |
+| Format check, every Go file | `./scripts/go-format-check.sh` | pre-commit hook, CI |
 | Tests | `go test -race ./...` | CI |
 | Format | `golangci-lint fmt` | developer only |
 | Apply linter fixes | `golangci-lint run --fix` | developer only |
 
-- Do NOT put `golangci-lint fmt`, `golangci-lint run --fix`, `goimports -w` or
+- Do NOT put `golangci-lint fmt` (without `--diff`), `golangci-lint run --fix`, `goimports -w` or
   `go mod tidy` in a hook or a CI step. Run them from an explicit task and review the diff.
 - Do NOT pass `--fast-only`, `--new`, `--new-from-rev` or `--enable-only` in hooks or CI.
   They narrow the gate.
@@ -156,6 +162,7 @@ Hooks and CI report problems; they never rewrite files.
 # Check-only: the same gate CI runs.
 lint:
     golangci-lint config verify
+    ./scripts/go-format-check.sh
     golangci-lint run
 
 # Rewrites files. Never called from a hook or CI.
@@ -186,14 +193,18 @@ GitHub Actions:
   with:
     version: v2.15.0
 
+- name: Format check, every Go file
+  run: ./scripts/go-format-check.sh
+
 - name: Test
   run: go test -race ./...
 ```
 
 - The action runs `golangci-lint config verify` before the linters; an unknown key in
   `.golangci.yml` fails the step.
-- `golangci-lint run` reports `goimports` drift as an issue, so the step is also the
-  format check.
+- `golangci-lint run` reports `goimports` drift only in files of the loaded packages. Also
+  run `./scripts/go-format-check.sh` with the same pinned golangci-lint on `PATH`; it checks
+  every Go file, build-constrained ones included.
 - `go test -race` needs cgo and a C compiler on the runner.
 - Keep `version` equal to the release pinned in the dev shell.
 - Do NOT set `only-new-issues`; the gate covers the whole module.

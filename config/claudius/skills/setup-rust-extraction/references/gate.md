@@ -43,18 +43,19 @@ Environment overrides: `EXTRACTION_MANIFEST`, `EXTRACTION_CHARON`,
 Before running a tool, it fails, saying that nothing was regenerated or
 compared, when:
 
-- `timeout`/`gtimeout`, `charon`, or `aeneas` is missing, or the time limit is
-  not a positive number
+- `timeout`/`gtimeout`, `charon`, `aeneas`, or `jq` is missing, or the time
+  limit is not a positive number
 - the manifest is missing, has an unknown or repeated key, a malformed line,
   a `TODO(user)`, a short revision, an unsafe path, or a refused argument, or
   lists no `generated` or `require_def` entry
 - `Cargo.toml`, `Cargo.lock`, the output directory, or the Lean manifest is
-  missing
+  missing, or the output directory or the Lean manifest is a symbolic link
 - `charon version` reports another commit than `charon_rev`,
   `aeneas -version` another short revision than `aeneas_rev`, or
   `charon toolchain-version` another nightly than `rust_toolchain`
 - a Charon that uses `rustup` finds the nightly not installed
-- the Lean manifest pins the Aeneas library at another revision
+- the Lean manifest is not valid JSON, does not list exactly one package
+  named `aeneas`, or pins it at another revision (the file is read with `jq`)
 
 It then runs Charon and Aeneas in a temporary directory (Cargo's target
 directory included) and fails when:
@@ -67,17 +68,20 @@ directory included) and fails when:
 - the tools produce a file the manifest does not list, a file listed as
   hand-written, or not a file the manifest lists
 - the output directory contains a file that is neither generated nor
-  hand-written, or a hand-written file is missing
+  hand-written, or a hand-written file is missing or a symbolic link
 - a regenerated `.lean` file lacks the Aeneas header line
 - the model or a hand-written file contains `sorry`
 - the model or a hand-written file declares an `axiom` or `opaque` that is not
   an `allow_axiom` entry, or an `allow_axiom` entry no longer appears
-- a `require_def` name is not a `def` of the regenerated model, or the model
-  defines no function at all
+- a `require_def` name is not a `def` of a generated file, or the generated
+  files define no function at all. Definitions in hand-written files never
+  count: a hand-written model of a function in scope is not an extraction of
+  it. Names are compared as fixed strings.
 
 A zero exit of a tool alone is never a pass. The gate scans Lean code with
-comments and string literals removed, so `sorry` in a Rust doc comment that
-Aeneas copies into a docstring does not count. Files named `*_Template.lean`
+comments (nested block comments and doc comments included), string literals,
+raw string literals, and character literals such as `'"'` removed, so `sorry`
+in a Rust doc comment that Aeneas copies into a docstring does not count. Files named `*_Template.lean`
 or `Template.lean` are compared but not scanned: they are not imported, and
 their content reappears in the hand-written files that are.
 

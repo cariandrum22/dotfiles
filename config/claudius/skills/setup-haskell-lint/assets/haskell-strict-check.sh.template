@@ -31,13 +31,15 @@ if [ "$build_tool" = "auto" ]; then
 fi
 
 # Fails unless the project file names -Wall outside a comment. Without it the
-# gate would turn only GHC's default warnings into errors.
+# gate would turn only GHC's default warnings into errors. Everything from the
+# comment marker to the end of a line is removed first, so a flag in a
+# trailing comment ('packages: . -- -Wall') does not count.
 require_warning_set() {
   local file="$1" comment="$2"
   if [ ! -f "$file" ]; then
     fail "$file not found; the warning set for the local packages lives there."
   fi
-  if ! grep -v "^[[:space:]]*$comment" "$file" |
+  if ! sed "s/$comment.*//" "$file" |
     grep -E '(^|[[:space:]"])-Wall($|[[:space:]"])' >/dev/null; then
     fail "$file does not set -Wall for the local packages."
   fi

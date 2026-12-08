@@ -1,7 +1,7 @@
 - repo: local
   hooks:
     - id: go-format-check
-      name: goimports check
+      name: golangci-lint fmt --diff check
       entry: ./scripts/go-format-check.sh
       language: system
       pass_filenames: false

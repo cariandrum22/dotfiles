@@ -5,10 +5,10 @@ opt-in components: TypeScript type checking, typed ESLint, Biome, stylelint,
 and PandaCSS. The policy these components implement is
 `rules/linter-policy-javascript-typescript.md`.
 
-This skill replaces `/setup-biome`, `/setup-ts-typecheck`,
-`/setup-typed-eslint-monorepo`, `/setup-stylelint`, and `/setup-pandacss`.
-Hook ids, script names, and generated file names are the same as in those
-skills.
+This skill replaces five removed skills (setup-biome, setup-ts-typecheck,
+setup-typed-eslint-monorepo, setup-stylelint, and setup-pandacss); do not
+invoke them. Hook ids, script names, and generated file names are the same as
+in those skills.
 
 ## Existing Configuration Policy
 

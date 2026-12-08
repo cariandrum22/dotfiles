@@ -135,6 +135,9 @@ check_models() {
       echo "tlaplus-check: FAIL ${cfg}: TLC exited with status ${status}" >&2
     elif ! grep -Fq "$tlc_success" "$log"; then
       echo "tlaplus-check: FAIL ${cfg}: TLC exited 0 without reporting a completed run" >&2
+    elif ! grep -Eq '^[0-9]+ states? generated, [1-9][0-9]* distinct states? found' "$log"; then
+      # An Init that no state satisfies completes "without error" over 0 states.
+      echo "tlaplus-check: FAIL ${cfg}: TLC found no distinct state; nothing was checked" >&2
     else
       echo "tlaplus-check: ok ${spec} ${cfg} (bounded run; see ${record})"
       continue

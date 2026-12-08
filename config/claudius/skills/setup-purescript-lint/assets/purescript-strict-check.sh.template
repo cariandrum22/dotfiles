@@ -1,49 +1,63 @@
 #!/usr/bin/env bash
-set -eu
+set -euo pipefail
 
 build_tool="${PURESCRIPT_BUILD_TOOL:-auto}"
 strict_psa_args="${PURESCRIPT_STRICT_PSA_ARGS:---strict --censor-lib}"
 
-detect_build_tool() {
-  if [ "$build_tool" != "auto" ]; then
-    printf '%s\n' "$build_tool"
-    return
-  fi
-
-  if [ -f spago.yaml ]; then
-    printf '%s\n' spago
-    return
-  fi
-
-  if [ -f spago.dhall ]; then
-    printf '%s\n' spago-legacy
-    return
-  fi
-
-  echo "Unable to detect a PureScript build tool. Set PURESCRIPT_BUILD_TOOL=spago or spago-legacy." >&2
+fail() {
+  echo "purescript-strict-check: FAIL: $*" >&2
   exit 1
 }
 
-tool="$(detect_build_tool)"
+if [ "$build_tool" = "auto" ]; then
+  if [ -f spago.yaml ]; then
+    build_tool=spago
+  elif [ -f spago.dhall ]; then
+    build_tool="spago-legacy"
+  else
+    fail "unable to detect a PureScript build tool. Set PURESCRIPT_BUILD_TOOL=spago or spago-legacy."
+  fi
+fi
+
+# The pinned spago: from PATH (dev shell), else from the npm lockfile install.
+spago="spago"
+if ! command -v spago >/dev/null 2>&1; then
+  if [ -x node_modules/.bin/spago ]; then
+    spago="node_modules/.bin/spago"
+  else
+    fail "spago not found on PATH or in node_modules/.bin."
+  fi
+fi
 
 # purs reports warnings only for the modules it compiles in this run, so a
 # warm output directory hides them. Always build into an empty directory.
-out="$(mktemp -d)"
+out="$(mktemp -d "${TMPDIR:-/tmp}/purescript-strict.XXXXXX")"
 trap 'rm -rf "$out"' EXIT
 
-case "$tool" in
+case "$build_tool" in
 spago)
-  spago build --strict --pedantic-packages --output "$out"
+  "$spago" build --strict --pedantic-packages --output "$out"
   ;;
 spago-legacy)
   if ! command -v psa >/dev/null 2>&1; then
-    echo "psa is required to treat warnings as errors with a spago.dhall project." >&2
-    exit 1
+    fail "psa is required to treat warnings as errors with a spago.dhall project."
   fi
-  spago build --purs-args "$strict_psa_args --output $out"
+  # Legacy Spago splits --purs-args on whitespace, so the path cannot be
+  # quoted there; build under /tmp when TMPDIR contains whitespace.
+  case "$out" in
+  *[[:space:]]*)
+    rm -rf "$out"
+    out="$(mktemp -d /tmp/purescript-strict.XXXXXX)"
+    ;;
+  esac
+  case "$out" in
+  *[[:space:]]*) fail "temporary output directory $out contains whitespace." ;;
+  esac
+  "$spago" build --purs-args "$strict_psa_args --output $out"
   ;;
 *)
-  echo "Unsupported PureScript build tool: $tool" >&2
-  exit 1
+  fail "unsupported PureScript build tool: $build_tool"
   ;;
 esac
+
+echo "purescript-strict-check: strict $build_tool build passed."

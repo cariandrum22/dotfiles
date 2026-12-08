@@ -4,11 +4,11 @@
       name: Check justfile formatting
       entry: just meta-check
       language: system
-      files: (^|/)justfile$|\.just$
+      files: (^|/)\.?[Jj][Uu][Ss][Tt][Ff][Ii][Ll][Ee]$|\.just$
       pass_filenames: false
     - id: just-evaluate
       name: Check that the justfile compiles
       entry: just meta-evaluate
       language: system
-      files: (^|/)justfile$|\.just$
+      files: (^|/)\.?[Jj][Uu][Ss][Tt][Ff][Ii][Ll][Ee]$|\.just$
       pass_filenames: false

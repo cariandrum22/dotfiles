@@ -187,12 +187,37 @@ def check_max_line_length(
             )
 
 
+def nix_hook_block(errors: list[str], relative_path: str, hook: str) -> str:
+    """Return the top-level `hook = ...` block of a hooks.nix template."""
+    match = re.search(
+        rf"^{re.escape(hook)}\s*=.*?(?=^[A-Za-z0-9_.-]+\s*=|\Z)",
+        read(relative_path),
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    if match is None:
+        errors.append(f"{relative_path}: hook {hook!r} not found")
+        return ""
+    return match.group(0)
+
+
+def check_hook_setting(
+    errors: list[str],
+    relative_path: str,
+    hook: str,
+    setting: str,
+) -> None:
+    if setting not in nix_hook_block(errors, relative_path, hook):
+        errors.append(f"{relative_path}: hook {hook!r} lacks {setting!r}")
+
+
 def check_uses_are_sha_pinned(errors: list[str], relative_path: str) -> None:
     action_refs = re.findall(
-        r"^\s*uses:\s*([^\s#]+)",
+        r"^\s*(?:-\s+)?uses:\s*([^\s#]+)",
         read(relative_path),
         flags=re.MULTILINE,
     )
+    if not action_refs:
+        errors.append(f"{relative_path}: no `uses:` found, nothing was checked")
     for uses in action_refs:
         if uses.startswith("./"):
             continue
@@ -255,7 +280,13 @@ def check_tofu_skill(errors: list[str]) -> None:
     check_contains(errors, tofu_hook, ".tofu-root-modules")
     check_contains(errors, tofu_hook, "(^|/)\\\\.tofu-root-modules$")
     check_contains(errors, tofu_hook, "init -backend=false -lockfile=readonly")
-    check_contains(errors, tofu_hook, "pass_filenames = false")
+    check_hook_setting(
+        errors,
+        tofu_hook,
+        "tofu-validate-no-backend",
+        "pass_filenames = false",
+    )
+    check_hook_setting(errors, tofu_hook, "tflint", "pass_filenames = false")
     check_contains(errors, tofu_hook, "tofu fmt -check -diff")
     check_contains(errors, tofu_hook, "hclfmt-check")
     check_contains(errors, tofu_hook, 'cmp -s "$file" "$formatted"')
@@ -299,7 +330,7 @@ def check_tofu_skill(errors: list[str]) -> None:
     check_contains(errors, trivy_hook, "no tracked OpenTofu files")
     check_contains(errors, trivy_hook, "entries without a statement")
     check_contains(errors, trivy_hook, "inline ignore comments are not allowed")
-    check_contains(errors, trivy_hook, "pass_filenames = false")
+    check_hook_setting(errors, trivy_hook, "trivy-config", "pass_filenames = false")
     check_not_contains(errors, trivy_hook, "tfsec = {")
     check_not_contains(errors, trivy_hook, "pkgs.tfsec")
     check_not_contains(errors, trivy_hook, "MEDIUM")
@@ -1392,7 +1423,8 @@ def check_c_lint_skill(errors: list[str]) -> None:
     for script in (format_script, tidy_script):
         check_contains(errors, script, 'required_major="{{LLVM_MAJOR}}"')
         check_contains(errors, script, "git ls-files -z -- '*.c' '*.cc' '*.cpp'")
-    check_contains(errors, format_script, "--dry-run --Werror --style=file")
+    check_contains(errors, format_script, '--dry-run --Werror --style="$style"')
+    check_contains(errors, format_script, 'style="file:$root/.clang-format"')
     check_contains(errors, format_script, "if [ ! -f .clang-format ]; then")
     check_contains(errors, format_script, "no tracked C or C++ files to check.")
     check_contains(errors, tidy_script, "--config-file=.clang-tidy --verify-config")
@@ -1456,7 +1488,11 @@ def check_just_lint_skill(errors: list[str]) -> None:
     check_contains(errors, pre_commit, "entry: just meta-check")
     check_contains(errors, pre_commit, "entry: just meta-evaluate")
     # A root-only `just --fmt --check` passes while a module is unformatted.
-    check_contains(errors, recipes, "git ls-files -z -- justfile")
+    check_contains(
+        errors,
+        recipes,
+        "git ls-files -z -- ':(icase)justfile' ':(icase).justfile'",
+    )
     check_contains(errors, recipes, "no tracked justfile found")
     check_contains(errors, recipes, "--summary")
     for path in (hooks, pre_commit, recipes, instructions):

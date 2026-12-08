@@ -1,5 +1,6 @@
 # Steps for one CI job, after the repository checkout. Every step is
-# check-only. The steps use only `run:`, so there is no action to pin.
+# check-only. The one action is pinned to a full commit SHA; resolve the SHA of
+# a newer tag with `gh api repos/actions/setup-python/commits/refs/tags/<tag>`.
 
 # --- Base (always) ---------------------------------------------------------
 
@@ -9,7 +10,13 @@
 - name: Install the pinned Rust toolchain
   run: rustup toolchain install
 
-# Needs Python 3.15 or newer as `python3`.
+# The Python scripts need Python 3.15 or newer as `python3`. Skip this step
+# when the job gets Python 3.15 from Nix.
+- name: Install Python 3.15
+  uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+  with:
+    python-version: "3.15"
+
 - name: Workspace lint inheritance check
   run: ./scripts/workspace-lints-check.py
 
@@ -41,6 +48,6 @@
 - name: no_std build check
   run: ./scripts/no-std-check.sh
 
-# Component `crate-deps`. Needs Python 3.15 or newer.
+# Component `crate-deps`. Uses the Python of the base steps.
 - name: Crate dependency direction check
   run: ./scripts/crate-deps-check.py

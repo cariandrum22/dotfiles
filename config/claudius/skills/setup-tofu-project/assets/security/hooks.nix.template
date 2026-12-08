@@ -4,8 +4,7 @@ trivy-config = {
   package = pkgs.trivy;
   entry =
     let
-      trivy-config = pkgs.writeScriptBin "trivy-config" ''
-        #!/usr/bin/env bash
+      trivy-config = pkgs.writeShellScriptBin "trivy-config" ''
         set -euo pipefail
         iac_files="$(${pkgs.git}/bin/git ls-files -- '*.tf' '*.tofu' '*.tf.json' '*.tofu.json')"
         if [ -z "$iac_files" ]; then

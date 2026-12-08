@@ -1,39 +1,68 @@
 #!/usr/bin/env bash
-set -eu
+# Check-only Go format gate. It runs the formatters that the golangci-lint
+# configuration enables (goimports with the module's local prefix) through
+# `golangci-lint fmt --diff` on every Go file of the repository, including
+# files that `golangci-lint run` skips because of build constraints. It never
+# rewrites a file.
+#
+# `golangci-lint fmt --diff` exits 0 for a file it cannot parse (it logs a
+# warning) and for an empty file list, so any output, a missing file list, or
+# a configuration without goimports is a failure.
+set -euo pipefail
 
-if ! command -v goimports >/dev/null 2>&1; then
-  echo "goimports not found. Install golang.org/x/tools/cmd/goimports first." >&2
+fail() {
+  echo "go-format-check: FAIL: $*" >&2
   exit 1
+}
+
+command -v git >/dev/null 2>&1 || fail "git not found on PATH."
+command -v golangci-lint >/dev/null 2>&1 || fail "golangci-lint not found on PATH."
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || fail "not inside a git work tree."
+[ -n "$root" ] || fail "not inside a git work tree."
+cd "$root" || fail "cannot change to the repository root $root."
+
+config=""
+for candidate in .golangci.yml .golangci.yaml .golangci.toml .golangci.json; do
+  if [ -f "$candidate" ]; then
+    [ -z "$config" ] || fail "more than one golangci-lint configuration: $config and $candidate."
+    config="$candidate"
+  fi
+done
+[ -n "$config" ] || fail "no golangci-lint configuration in the repository root."
+
+formatters="$(golangci-lint formatters --config "$config" 2>&1)" ||
+  fail "golangci-lint formatters failed: $formatters"
+if ! printf '%s\n' "$formatters" | grep -qx 'Enabled by your configuration formatters:'; then
+  printf '%s\n' "$formatters" >&2
+  fail "unrecognised output of 'golangci-lint formatters'."
+fi
+if ! printf '%s\n' "$formatters" |
+  awk '/^Enabled by your configuration formatters:$/ { on = 1; next } /^$/ { on = 0 } on' |
+  grep -q '^goimports:'; then
+  fail "$config does not enable goimports under formatters; nothing would be checked."
 fi
 
-local_prefix="${GOIMPORTS_LOCAL:-}"
-if [ -z "$local_prefix" ] && [ -f go.mod ]; then
-  local_prefix="$(awk '$1 == "module" { print $2; exit }' go.mod)"
-fi
+list="$(mktemp)"
+output="$(mktemp)"
+trap 'rm -f "$list" "$output"' EXIT
+git ls-files -z --cached --others --exclude-standard -- '*.go' \
+  ':(exclude,glob)**/vendor/**' \
+  ':(exclude,glob)**/testdata/**' >"$list" || fail "git ls-files failed."
 
 files=()
 while IFS= read -r -d '' file; do
   if [ -f "$file" ]; then
     files+=("$file")
   fi
-done < <(
-  git ls-files -z --cached --others --exclude-standard -- '*.go' \
-    ':(exclude,glob)**/vendor/**' \
-    ':(exclude,glob)**/testdata/**'
-)
+done <"$list"
+[ "${#files[@]}" -gt 0 ] || fail "no Go files found; nothing was checked."
 
-if [ "${#files[@]}" -eq 0 ]; then
-  exit 0
+status=0
+golangci-lint fmt --config "$config" --diff "${files[@]}" >"$output" 2>&1 || status=$?
+if [ "$status" -ne 0 ] || [ -s "$output" ]; then
+  cat "$output" >&2
+  echo "go-format-check: run 'golangci-lint fmt' and review the diff." >&2
+  fail "formatting drift, a file that does not parse, or a golangci-lint error (status $status)."
 fi
 
-if [ -n "$local_prefix" ]; then
-  unformatted="$(goimports -l -local "$local_prefix" "${files[@]}")"
-else
-  unformatted="$(goimports -l "${files[@]}")"
-fi
-
-if [ -n "$unformatted" ]; then
-  echo "Go files must be formatted with goimports:" >&2
-  printf '%s\n' "$unformatted" >&2
-  exit 1
-fi
+echo "go-format-check: ${#files[@]} Go file(s) match the formatters in $config."
