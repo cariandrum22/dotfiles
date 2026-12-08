@@ -76,6 +76,11 @@ files; defaults are used when missing. Report which ones exist:
   `--force-exclude`, so `extend-exclude` entries also apply to the files that
   the hook names.
 
+Files generated later from the templates of other skills are written to pass
+the default rules. When one fails them, report it as a defect of that
+template with the hook output; do not create a configuration file or disable
+a rule to make it pass unless the user asks for that.
+
 The `markdownlint` hook runs `markdownlint-cli`, which does not read
 `.markdownlint-cli2.*` files. If the project has only such a file, stop and
 ask: either move the rules into a `.markdownlint.*` file, or replace the

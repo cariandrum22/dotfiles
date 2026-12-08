@@ -202,7 +202,9 @@ define.
 In a `rails-monorepo`, `polyglot-oss`, or `assured-rust-backend` run, the
 stack skills add hooks after this skill. When `/setup-quality-profile` runs
 this skill, skip this step and report it as deferred; `/setup-quality-profile`
-runs `/setup-nix-flake components=ci-lint` after the last stack skill. In a
+runs `/setup-nix-flake components=ci-lint` after the last stack skill, and
+first checks that the hook IDs its reference expects exist (the
+`assured-rust-backend` reference lists them). In a
 standalone run, generate the workflow now and tell the user to run
 `/setup-nix-flake components=ci-lint` again after adding stack hooks.
 

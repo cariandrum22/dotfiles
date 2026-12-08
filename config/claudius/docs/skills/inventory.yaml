@@ -152,6 +152,9 @@ skills:
     rationale: >-
       This is the profile-level entry point that composes repository governance,
       local quality loops, hosted guardrails, and stack-specific lint skills.
+      The assured-rust-backend profile also covers an empty repository, host
+      features that depend on the plan, gates deferred until their lists have
+      entries, and the hook IDs expected before the lint workflow.
 
   setup-nix-flake:
     topic: foundation

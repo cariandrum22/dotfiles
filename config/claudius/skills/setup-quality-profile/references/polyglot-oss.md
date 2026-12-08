@@ -205,6 +205,11 @@ functional-rule-heavy surfaces, prefer
 - Keep hooks and CI check-only.
 - Split language-specific workflows only when their dependency boot cost or run
   time justifies a dedicated surface.
+- The `ci` component of `/setup-rust-lint`, `/setup-lean-lint`, `/setup-kani`,
+  `/setup-tlaplus-lint`, and `/setup-tamarin-lint` creates the workflow of
+  that stack with the names above (`.github/workflows/ci-rust.yml`,
+  `ci-lean.yml`, `ci-kani.yml`, `ci-tlaplus.yml`, `ci-tamarin.yml`). Generate
+  `CI - Lint` after the last stack skill that adds a hook.
 
 ## Required Checks
 

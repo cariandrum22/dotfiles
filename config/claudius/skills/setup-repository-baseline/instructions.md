@@ -17,7 +17,15 @@ If `$ARGUMENTS` is omitted:
 
 Do NOT invent email addresses, team handles, or support URLs. If
 `security-contact` cannot be inferred from existing repository metadata, ask the
-user before creating `SECURITY.md`.
+user before creating `SECURITY.md`: "Which non-public reporting channel should
+`SECURITY.md` name?" A private advisory channel of the host, an address, or a
+form are all options; the choice is the user's.
+
+If the user gives no contact (declines, does not know yet, or asked to apply
+all changes without questions), create `SECURITY.md` anyway with the marker
+`TODO(user): name a non-public reporting contact` in place of
+`__SECURITY_CONTACT__`, and list it in the summary as an open item. Never fill
+the contact with the owner handle, a guessed address, or a public channel.
 
 ## Goal
 
@@ -107,6 +115,10 @@ Prefer these inference paths:
 3. current directory name
 4. user confirmation
 
+A repository without commits has no `origin/HEAD`. Use the branch name the
+user gives, otherwise `git config --get init.defaultBranch`, otherwise `main`,
+and say which one was used.
+
 For `CODEOWNERS`, a GitHub team handle is preferred for organization-owned
 repositories. If only a single maintainer handle is known, use that as the
 fallback owner.
@@ -143,6 +155,13 @@ Replace `__AUTOMATED_CHECKS__` with what the repository has today. Read
 - If no workflow exists, replace the placeholder with the sentence
   `This repository has no automated checks yet.`
 
+On a later run, `CONTRIBUTING.md` no longer has the placeholder. Find the
+list this step wrote (the text after the paragraph about
+`.github/workflows/`), compare it with the workflows that exist now, and
+propose replacing only that list, under the Existing Configuration Policy.
+`/setup-quality-profile` runs this step again as its last step for that
+reason.
+
 This skill only describes the checks. `/setup-nix-flake components=ci-lint`
 generates the lint workflow, and `/setup-github-guardrails` verifies workflow
 names, permissions, and required checks.
@@ -170,7 +189,10 @@ Default policy for a new repository:
 - the default branch is supported
 - older releases are unsupported unless the repository already maintains them
 
-Do NOT leave placeholder contact values in the final file.
+Do NOT leave placeholder contact values in the final file. The only allowed
+stand-in is the `TODO(user)` marker of a contact the user has not given yet
+(see the top of this skill); it is an open item, not a contact, and the
+summary says so.
 
 ### 4. Create or update `CHANGELOG.md`
 
@@ -254,7 +276,13 @@ Summarize:
 - which files were created
 - which files were updated
 - which values were inferred
+- which `TODO(user)` markers remain, such as a missing security contact
 - which follow-up steps remain for hosted enforcement or local tooling
+
+In a repository without commits, these files can form the first commit of the
+default branch. A pull request needs that commit as its base, so later skills
+that work through pull requests start after it. The first commit reaches the
+default branch without review: ask the user before committing and pushing it.
 
 If the repository still lacks CI, branch protection, PR-title lint, release
 automation, or local hooks, recommend `/setup-quality-profile` for a one-shot

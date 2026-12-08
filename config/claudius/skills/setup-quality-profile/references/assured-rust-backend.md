@@ -11,13 +11,66 @@ no verification route, establishes no claim, and approves nothing. Each of
 those is a recorded decision of a person, made on evidence that the project
 still has to produce.
 
+## Hosting Prerequisites
+
+Some steps rely on host features that depend on the plan and on the
+visibility of the repository. On some plans, a private repository owned by a
+user account cannot store artifact attestations, cannot require reviewers on
+an environment, and cannot use a merge queue.
+
+Before step 14 and step 16, check whether the host offers these features for
+this repository. When the host rejects one, the dependent step fails closed:
+
+- Keep the step that needs the feature, and let it fail. Do not remove the
+  attestation step, the environment, or the `merge_group` trigger to make a
+  run green, and do not report the release binding as established.
+- Do not change the visibility of the repository, the plan, or the ruleset
+  to get around the rejection.
+- Report the rejection to the user with the host's message, and name what is
+  left unprotected, for example "the attest job runs without an approval
+  gate". Whether to accept the gap, change the plan, or change the
+  visibility is the user's decision.
+
+## Empty Repository
+
+A repository without commits needs three things before the composition order
+works:
+
+1. **A first commit on the default branch.** Pull requests need a base, so
+   step 1 is the exception: the baseline files of
+   `/setup-repository-baseline` form the first commit, pushed to the default
+   branch directly. Ask the user before pushing it. Every later step goes
+   through a pull request.
+2. **Minimal code before the steps that need it.** Steps 5 to 11 inspect
+   existing code. Before step 5, ask the user for the names of the core and
+   application crates and of the Lean package. Then create a minimal Cargo
+   workspace, with `Cargo.lock` committed and the toolchain pinned in
+   `rust-toolchain.toml`, and a minimal Lake project with `lean-toolchain`,
+   in a pull request of their own. Create `.tla` or `.spthy` files only when
+   the user asks for models, before step 10 or 11. Do not invent crate
+   names, specifications, theorems, or models: what the code states is the
+   user's.
+3. **Records that wait for content.** Step 5 creates the record formats.
+   Records that need a specification, a model, or a list of controls keep
+   their `TODO(user)` fields until that content exists; see the deferred
+   gates of step 5.
+
 ## Composition Order
 
 Apply the skills in this order. Each one keeps its own existing configuration
-policy and asks before changing existing files.
+policy and asks before changing existing files. In a repository without
+commits, read "Empty Repository" first.
+
+The stack skills of steps 5, 6, 7, 9, 10, and 11 each take the `ci`
+component, which creates the workflow of that stack with the names of this
+reference: `.github/workflows/ci-assurance.yml` (`CI - Assurance`),
+`ci-rust.yml` (`CI - Rust`), `ci-lean.yml` (`CI - Lean`), `ci-kani.yml`
+(`CI - Kani`), `ci-tlaplus.yml` (`CI - TLA+`), and `ci-tamarin.yml`
+(`CI - Tamarin`).
 
 1. `/setup-repository-baseline`, with the owner and security-contact values
-   of the profile argument
+   of the profile argument. Without a security contact, `SECURITY.md` keeps
+   a `TODO(user)` marker; report it.
 2. `/setup-architecture-template source=<dir> manifest=<file>`: only when the
    user has an approved template and supplies both paths. Run it before step
    5 so that the template's own ADR conventions, invariant register, and agent
@@ -29,57 +82,120 @@ policy and asks before changing existing files.
    commitlint with the scopes of this reference. It defers the lint workflow
    to step 12, because steps 5 to 11 still add hooks.
 5. `/setup-assurance-governance
-   components=protected-inputs,effect-boundaries,assumptions,spec-examples,negative-controls`.
-   Its hooks need the git-hooks.nix wiring of step 4. Create the
-   protected-input manifest and its check here, but leave the manifest
-   without entries until step 15, and add its hook only then: an empty
-   manifest fails every commit.
-6. `/setup-rust-lint components=deny,no-std,crate-deps`, and
+   components=protected-inputs,effect-boundaries,assumptions,spec-examples,negative-controls,ci`.
+   Its hooks need the git-hooks.nix wiring of step 4. Two gates fail while
+   their list is empty, so their hook, CI job, and required check are
+   deferred until the list has entries:
+   - Protected inputs: create the manifest and its check here, but leave the
+     manifest without entries until step 15. Add the
+     `protected-inputs-check` hook and the `Protected Inputs` job in step
+     15b, and make it a required check only after it has passed there.
+   - Negative controls: create `docs/assurance/negative-controls.txt` and
+     its gate here. Add the `negative-controls-check` hook and the
+     `Negative Controls` job in the change that adds the first controls the
+     user approved, and make it a required check only after it has passed.
+
+   A gate whose record still has `TODO(user)` fields, such as the assumption
+   record of a Kani harness or a TLA+ model, fails by design until a person
+   fills them. Report it. Do not fill a decision field to make it pass, and
+   do not make that job a required check before it passes.
+6. `/setup-rust-lint components=deny,no-std,crate-deps,ci`, and
    `dynamic-analysis` when the code has `unsafe`, custom synchronization, or
    parsers of untrusted input. The user names the core crates and the
    dependency allow-list.
-7. `/setup-lean-lint proof_gate=true`. Offer the independent validation
-   component as well; it runs only on Linux.
+7. `/setup-lean-lint proof_gate=true components=ci`. Offer the independent
+   validation component as well; it runs only on Linux.
 8. `/setup-rust-extraction`: only for a project that extracts a Lean model
    from Rust with Charon and Aeneas. Run it after `/setup-lean-lint`, because
    the gate checks the Lean project's `lake-manifest.json`. The user pins the
    tool revisions and names the functions in scope and the accepted axioms.
-9. `/setup-kani`
-10. `/setup-tlaplus-lint`: only for a project with `.tla` models of
-    concurrency, failure, or recovery.
-11. `/setup-tamarin-lint`: only for a project with `.spthy` protocol models.
+9. `/setup-kani components=ci`
+10. `/setup-tlaplus-lint components=ci`: only for a project with `.tla`
+    models of concurrency, failure, or recovery.
+11. `/setup-tamarin-lint components=ci`: only for a project with `.spthy`
+    protocol models.
 12. `/setup-nix-flake components=ci-lint`: the `CI - Lint` workflow, generated
-    from the final hook configuration. The protected-inputs hook of step 15
-    needs no preparation step, so the workflow stays valid after it.
+    from the final hook configuration, after the last hook that needs a
+    preparation step. Before it, check that `flake.nix` has every hook of
+    "Hooks Expected Before Step 12"; report a missing one and add it through
+    its skill first. The deferred hooks (`negative-controls-check` with the
+    first controls, `protected-inputs-check` in step 15b) need no
+    preparation step, so the workflow stays valid after them.
 13. Start the records: `/qualify-toolchain new-trial <route>` for each
     verification route the project intends to rely on, and `/claim new` for
     each critical property. Both stay drafts until a person decides.
 14. `/setup-release-provenance`: when the project publishes an artifact.
-    Its release workflow and `scripts/release-binding-check.sh` are protected
-    inputs; include them in the identities of step 15.
+    Check the "Hosting Prerequisites" first. Its release workflow and
+    `scripts/release-binding-check.sh` are protected inputs; include them in
+    the identities of step 15.
 15. Propose the protected-input identities: the specifications, the theorem,
     harness, and model manifests, the axiom allow-list, the extraction
     manifest and the hand-written models of external definitions, the gate
-    scripts, the CI workflows, and the template files. Do this last, after
-    every gate exists, as a separate change for human review.
+    scripts, the CI workflows, and the template files. Do this after every
+    gate exists, as a pull request that only adds the manifest entries,
+    with the digests marked as those of an unapproved working tree. Leave it
+    open and unmerged: the acceptance authority reviews each file, decides,
+    and merges it. The agent never merges it.
+    - 15b. After that merge, add the `protected-inputs-check` hook and the
+      `Protected Inputs` job in a pull request of their own. They change
+      listed files such as `flake.nix` and a workflow, so the same pull
+      request updates their digests in the manifest (see Order
+      Constraints). The acceptance authority then sets the anchored
+      repository variables from the reviewed head of that pull request, as
+      the protected-inputs reference of `/setup-assurance-governance`
+      describes, and merges it. Until then the job fails closed.
 16. `/setup-github-guardrails assured-rust-backend`: the naming and required
-    checks of this reference.
+    checks of this reference. Check the "Hosting Prerequisites" first for
+    required reviewers on the `release` environment and for a merge queue.
+17. Run the automated-checks part of step 2 of `/setup-repository-baseline`
+    again (the `__AUTOMATED_CHECKS__` list in `CONTRIBUTING.md`), now that
+    every workflow exists. In step 1 the list could only name the workflows
+    that existed then.
 
 `/setup-local-quality-loop` and `/setup-github-guardrails` accept
 `assured-rust-backend` as a profile. They treat it as `polyglot-oss` plus the
 scopes, names, and required checks of this reference.
+
+## Hooks Expected Before Step 12
+
+`CI - Lint` runs the hooks that `flake.nix` has when the workflow is
+generated, and nothing in it notices a hook that was never added. Before step
+12, check that these hook IDs exist:
+
+- the shared hooks of step 4, including `commitlint` and
+  `commitlint-pre-push`
+- `workspace-lints-check`, `cargo-fmt-check`, `cargo-clippy-strict`
+- `cargo-deny-check`, `no-std-check`, `crate-deps-check`, for each of those
+  components that was set up with its hook
+- `lean-lint`
+- `extraction-check`, when step 8 ran
+- `kani-manifest`
+- `tlaplus-parse`, when step 10 ran
+- `tamarin-wellformed`, when step 11 ran
+
+Deferred, and not expected yet: `negative-controls-check` (until the first
+approved controls) and `protected-inputs-check` (step 15b).
 
 ## Order Constraints
 
 - Expand an approved template before any skill that creates `AGENTS.md`,
   `docs/adr/README.md`, or `docs/invariants.md`. The expansion refuses to
   overwrite existing files.
+- In a repository without commits, the baseline is the first commit of the
+  default branch. Start the steps that work through pull requests only after
+  it.
 - Create `flake.nix` before `/setup-local-quality-loop`, and add hooks only
   after its git-hooks.nix wiring exists. Generate `CI - Lint` after the last
   hook that needs a preparation step.
-- Propose the protected-input manifest entries after the gates they protect
-  exist, in a change of their own. Never add entries in the same change as the
-  files they protect.
+- Adding entries: propose the first protected-input manifest entries after
+  the gates they protect exist, in a change of their own. Never add entries
+  in the same change as the files they protect.
+- Updating a listed file: once a file is listed, a change to it updates its
+  digest in the manifest in the same change, or the protected-inputs hook
+  fails. That also changes the digest of the manifest, so the acceptance
+  authority updates the anchored repository variables as the protected-inputs
+  reference of `/setup-assurance-governance` describes. The first rule is
+  about adding an entry; this one is about keeping a listed entry current.
 - Keep specification changes (Lean specifications, theorem statements and the
   definitions they use, TLA+ and Tamarin models, the theorem, harness, and
   model manifests, the axiom allow-list) in pull requests separate from
@@ -199,8 +315,14 @@ Candidates, once each job is stable and always runs:
 - `Lean Lint`
 - `Lean Proof Gate`
 - `Kani Verify`
-- `Protected Inputs`
-- `Negative Controls`
+- `Protected Inputs`, after step 15b, once the anchored repository variables
+  are set and the job has passed on the default branch
+- `Negative Controls`, once the list has approved controls and the job has
+  passed
+
+A required check that cannot pass yet blocks every pull request. Leave a
+deferred job out of the required set until it passes, and report it as
+pending.
 
 Add `TLA+ Model Check`, `Tamarin Prove`, `Lean Independent Validation`, and
 `Rust Extraction` when the project has those models, recipes, or extraction
