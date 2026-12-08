@@ -9,14 +9,15 @@ description: >-
   (gitleaks on staged changes, full-history scan in CI), and commitlint
   (Conventional Commits config, commit-msg and pre-push hooks, CI steps for
   commit messages and the pull request title). A profile run
-  (rails-monorepo, tofu-infra, polyglot-oss) applies them together with the
-  profile hook packs and the repo-wide lint workflow. Use when adding local
-  hooks or one of these hook sets to a Nix flake project.
+  (rails-monorepo, tofu-infra, polyglot-oss, assured-rust-backend) applies
+  them together with the profile hook packs and the repo-wide lint workflow.
+  Use when adding local hooks or one of these hook sets to a Nix flake
+  project.
 targets:
   claude-code:
     invocation: manual
     argument-hint: >-
-      <rails-monorepo|tofu-infra|polyglot-oss> |
+      <rails-monorepo|tofu-infra|polyglot-oss|assured-rust-backend> |
       components=git-hooks,shell,file-hygiene,secrets,commitlint
       [comma-separated commitlint scopes]
   codex:

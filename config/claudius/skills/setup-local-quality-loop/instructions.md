@@ -82,8 +82,10 @@ they pass.
 
 `$ARGUMENTS` takes one of two forms:
 
-- `<profile>`: `rails-monorepo`, `tofu-infra`, or `polyglot-oss`. This is a
-  profile run: all Steps below.
+- `<profile>`: `rails-monorepo`, `tofu-infra`, `polyglot-oss`, or
+  `assured-rust-backend`. This is a profile run: all Steps below.
+  `assured-rust-backend` runs as `polyglot-oss` with the scopes and names of
+  its own reference.
 - `components=<list> [scopes]`: a component-only run. `<list>` is a
   comma-separated list of the component names above. `[scopes]` is an optional
   comma-separated list of commitlint scopes, such as
@@ -96,14 +98,15 @@ Examples:
 - `/setup-local-quality-loop components=git-hooks`
 - `/setup-local-quality-loop components=commitlint api,web,ci,deps,docs`
 
-A bare word that equals one of the three profile names is the profile. Any
+A bare word that equals one of the four profile names is the profile. Any
 other bare comma-separated list is a commitlint scope list, never a
 component list.
 
 Stop and ask when the arguments fit neither form: no profile and no
 `components=...`, both a profile and `components=...`, a scope list in a
 profile run (the profile reference supplies the scopes), or a scope list
-without the `commitlint` component.
+without the `commitlint` component. A profile takes its scopes from its
+reference; to use other scopes, run `components=commitlint <scopes>` instead.
 
 ## Component Selection
 
@@ -132,6 +135,9 @@ In a profile run, read the matching quality-profile reference before editing:
   [../setup-quality-profile/references/tofu-infra.md](../setup-quality-profile/references/tofu-infra.md)
 - `polyglot-oss`:
   [../setup-quality-profile/references/polyglot-oss.md](../setup-quality-profile/references/polyglot-oss.md)
+- `assured-rust-backend`: the `polyglot-oss` reference, then
+  [../setup-quality-profile/references/assured-rust-backend.md](../setup-quality-profile/references/assured-rust-backend.md),
+  which takes precedence where the two differ
 
 Extract the allowed commitlint scopes, the workflow, job, and step names, the
 preferred hook names, and any profile-specific CI rules.
@@ -165,19 +171,13 @@ keep the domain-oriented root hook names of the profile reference.
 1. `/setup-tofu-project components=lint`
 2. `/setup-tofu-project components=security`
 
-#### `polyglot-oss`
+#### `polyglot-oss` and `assured-rust-backend`
 
 Do NOT add language hook packs here. `/setup-quality-profile` applies the
-language skills after it has scanned the repository:
-
-- `/setup-rust-lint`
-- `/setup-haskell-lint`
-- `/setup-lean-lint`
-- `/setup-python-lint`
-- `/setup-ruby-lint`
-- `/setup-typescript-quality components=typecheck`
-- `/setup-typescript-quality components=biome`
-- `/setup-typescript-quality components=eslint`
+language and model skills after it has scanned the repository: the list in
+its step 4 for `polyglot-oss` (Rust, Kani, Haskell, Lean, Python, Ruby, Go,
+PureScript, TLA+, Tamarin, C, SQL, TypeScript), and the composition order of
+the `assured-rust-backend` reference.
 
 ### 3. Add commitlint with the profile scopes
 
@@ -188,6 +188,9 @@ Apply the `commitlint` component: [commitlint.md](references/commitlint.md).
 - `polyglot-oss`: apply it without explicit scopes so that it infers the
   taxonomy, then keep the shared baseline scopes of the profile reference and
   drop every scope that maps to no durable domain of the repository.
+- `assured-rust-backend`: use the shared baseline and assurance scopes of its
+  reference, and add a code domain such as `core` or `adapters` only when it
+  matches the workspace layout.
 
 ### 4. Generate the repo-wide lint workflow
 
@@ -196,11 +199,19 @@ the only writer of the lint workflow. It reads the final hook configuration
 and inserts the CI steps that the `commitlint` and `secrets` components
 define.
 
+In a `rails-monorepo`, `polyglot-oss`, or `assured-rust-backend` run, the
+stack skills add hooks after this skill. When `/setup-quality-profile` runs
+this skill, skip this step and report it as deferred; `/setup-quality-profile`
+runs `/setup-nix-flake components=ci-lint` after the last stack skill. In a
+standalone run, generate the workflow now and tell the user to run
+`/setup-nix-flake components=ci-lint` again after adding stack hooks.
+
 ### 5. Check the naming surface
 
 Confirm that the result matches the profile reference. Report a mismatch and
 ask before changing a name; `/setup-github-guardrails` owns renames of
-workflows and jobs.
+workflows and jobs. When Step 4 was deferred, report the workflow items below
+as not checked yet.
 
 - the repo-wide lint workflow is named `CI - Lint` and its job `Lint`
 - dependency installation runs before the hooks

@@ -668,6 +668,15 @@ def check_profile_policy(errors: list[str]) -> None:
         polyglot_profile,
         "do not rename existing component hook IDs",
     )
+    # R-L8: profiles and rules name the gate scripts the skills install.
+    check_contains(errors, polyglot_profile, "`./scripts/cargo-fmt-check.sh`")
+    check_contains(errors, polyglot_profile, "`./scripts/lean-lint-check.sh`")
+    check_not_regex(errors, polyglot_profile, r"(?m)^- `cargo fmt")
+    check_contains(
+        errors,
+        "config/claudius/rules/linter-policy-go.md",
+        "  run: ./scripts/go-format-check.sh",
+    )
 
     guardrails = "config/claudius/skills/setup-github-guardrails/instructions.md"
     check_contains(errors, guardrails, "full commit SHA")
@@ -1301,7 +1310,11 @@ def check_local_quality_loop_skill(errors: list[str]) -> None:
 
     check_component_skill(errors, LOCAL_LOOP, LOCAL_LOOP_COMPONENTS)
     check_contains(errors, skill, "allow-implicit-invocation: false")
-    check_contains(errors, skill, "<rails-monorepo|tofu-infra|polyglot-oss> |")
+    check_contains(
+        errors,
+        skill,
+        "<rails-monorepo|tofu-infra|polyglot-oss|assured-rust-backend> |",
+    )
     check_contains(errors, skill, "comma-separated commitlint scopes")
     check_contains(errors, instructions, "never a\ncomponent list")
     check_contains(errors, instructions, "component-only run")

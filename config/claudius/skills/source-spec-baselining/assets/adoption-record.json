@@ -1,6 +1,6 @@
 {
   "template": true,
-  "purpose": "実レビュー受領と許可済み採用の記録。nullは未記入であり承認や充足を表さない。",
+  "purpose": "実レビュー受領と、人が決める採用の記録案。nullは未記入であり承認や充足を表さない。TODO(user)は人が記入する決定欄。",
   "receipt": {
     "actual_review_records": [],
     "digests_recomputed": null,
@@ -15,14 +15,15 @@
   },
   "adoption": {
     "status": "not-recorded",
-    "authorized_by_existing_instruction": null,
-    "authorization_basis": null,
-    "adopter": null,
-    "recorded_at": null,
+    "authorized_by_existing_instruction": "TODO(user)",
+    "authorization_basis": "TODO(user)",
+    "adopter": "TODO(user)",
+    "recorded_at": "TODO(user)",
     "reviewed_candidate_manifest_sha256": null,
     "adopted_files_and_sha256": {},
     "coordinate_roots_for_retained_records": {},
-    "byte_equal_to_reviewed_candidate": null
+    "byte_equal_to_reviewed_candidate": null,
+    "decision_record": "TODO(user)"
   },
   "state_transition": {
     "original_condition_verbatim": null,

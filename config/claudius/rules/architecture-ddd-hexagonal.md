@@ -3,6 +3,8 @@
 ## Purpose
 This rule codifies how we structure services and libraries that rely on Domain-Driven Design (DDD) while applying Clean Architecture and Hexagonal (Ports & Adapters) principles. It supplements the communication, reasoning, and tooling policies by standardising how we model complex domains, isolate infrastructure, and guide collaborative work on large-scale or safety-critical software.
 
+When a project states its own architecture conventions (for example, ones expanded from an approved architecture template, or an ADR that fixes the layer layout and the port contracts), those conventions govern where they differ from this rule.
+
 ## Core Principles
 - **Ubiquitous Language First**: Every public type, module, and commit message reflects the vocabulary agreed with domain experts. Vocabulary drift is treated as a defect.
 - **Bounded Contexts**: Each context owns its models, invariants, and persistence schema. Sharing of domain types across contexts is prohibited; instead, use translation or published language contracts.
@@ -81,7 +83,7 @@ Adapt the exact paths to language norms while maintaining separation.
 6. **Documentation & Collaboration**
    - Maintain context maps and aggregate diagrams in `/docs/design/` with links back to domain models.
    - ADRs record significant changes to domain boundaries or port definitions.
-   - Commit messages include bounded-context tags (e.g., `[Billing] Add SettlementAggregate`).
+   - Commit messages name the bounded context as the Conventional Commits scope (e.g., `feat(billing): add settlement aggregate`).
 
 ## Anti-Patterns to Avoid
 - **Anemic Domain Models**: Application services that manipulate data classes without encapsulating invariants.
