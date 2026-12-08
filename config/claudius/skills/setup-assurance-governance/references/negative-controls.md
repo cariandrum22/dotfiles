@@ -90,6 +90,8 @@ Controls can be slow, so the gate runs in CI and, if the user asks, at the
   which needs `mkHookWithStages` from `/setup-local-quality-loop components=git-hooks`.
 - Path B: [pre-push-hooks.yaml.template](../assets/negative-controls/pre-push-hooks.yaml.template).
   Tell the user to run `pre-commit install --hook-type pre-push`.
-- CI: propose [ci-steps.yml.template](../assets/negative-controls/ci-steps.yml.template)
+- CI: the `ci` component creates or merges the `Negative Controls` job of
+  `CI - Assurance`; see [ci.md](ci.md). Without it, propose
+  [ci-steps.yml.template](../assets/negative-controls/ci-steps.yml.template)
   for the job that builds the checkers, as its own change, and ask before
   changing the workflow.

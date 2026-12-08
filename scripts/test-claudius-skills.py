@@ -2046,6 +2046,7 @@ def check_assurance_evidence_components(errors: list[str]) -> None:
         "assumptions",
         "spec-examples",
         "negative-controls",
+        "ci",
     ]
     normalized = {
         f"{setup}/instructions.md": [
@@ -3024,6 +3025,80 @@ def check_existing_file_merge_policy_details(errors: list[str]) -> None:
     )
 
 
+def check_stack_ci_components(errors: list[str]) -> None:
+    """The stack skills' `ci` components and the pilot fixes around them."""
+    skills = "config/claudius/skills"
+    lean = f"{skills}/setup-lean-lint"
+    kani = f"{skills}/setup-kani"
+    nix = f"{skills}/setup-nix-flake"
+    rust = f"{skills}/setup-rust-lint"
+    governance = f"{skills}/setup-assurance-governance"
+    workflows = {
+        "setup-rust-lint": ("ci-rust.yml", "CI - Rust"),
+        "setup-lean-lint": ("ci-lean.yml", "CI - Lean"),
+        "setup-kani": ("ci-kani.yml", "CI - Kani"),
+        "setup-tlaplus-lint": ("ci-tlaplus.yml", "CI - TLA+"),
+        "setup-tamarin-lint": ("ci-tamarin.yml", "CI - Tamarin"),
+        "setup-assurance-governance": ("ci-assurance.yml", "CI - Assurance"),
+    }
+    for name, (file, workflow) in workflows.items():
+        asset = f"{skills}/{name}/assets/ci/{file}.template"
+        check_contains(errors, asset, f"name: {workflow}\n")
+        check_contains(errors, asset, "permissions:\n  contents: read\n")
+        check_contains(errors, asset, "persist-credentials: false")
+        check_uses_are_sha_pinned(errors, asset)
+        check_contains(errors, f"{skills}/{name}/skill.yaml", "ci]")
+        # Only the `ci` component creates the workflow; nothing forbids it.
+        for path in sorted((ROOT / skills / name).rglob("*.md")):
+            check_not_contains(
+                errors,
+                str(path.relative_to(ROOT)),
+                "invent a workflow file",
+            )
+    check_contains_normalized(
+        errors,
+        f"{nix}/references/ci-lint.md",
+        "Report expected hooks that are missing",
+    )
+    for needle in ("python315", "rust-overlay", "Python older than 3.15"):
+        check_contains_normalized(errors, f"{nix}/instructions.md", needle)
+    check_contains(errors, f"{rust}/references/base.md", "fromRustupToolchainFile")
+    # The lint driver is the user's explicit answer, not a default.
+    check_contains_normalized(
+        errors,
+        f"{lean}/instructions.md",
+        "reports no lint driver. Which lint surface should",
+    )
+    check_contains_normalized(
+        errors,
+        f"{lean}/instructions.md",
+        "do NOT set `builtinLint` or a `lintDriver` before the user answers",
+    )
+    # Lifting the user-namespace restriction weakens isolation: user decision.
+    validation = f"{lean}/references/independent-validation.md"
+    for needle in (
+        "kernel.apparmor_restrict_unprivileged_userns=0",
+        "This weakens the isolation of the runner",
+        "Do NOT add it silently",
+    ):
+        check_contains_normalized(errors, validation, needle)
+    check_contains(errors, f"{lean}/references/proof-gate.md", 'thmInfo = "thmInfo"')
+    # Kani: records are checked at the manifest stage; the bundle digest is
+    # printed for the trial record.
+    script = f"{kani}/assets/kani-check.sh.template"
+    check_contains(errors, script, "is ignored by git and would not be committed")
+    check_contains(errors, script, "kani-check: Kani bundle ${bundle} sha256 ${digest}")
+    check_contains_normalized(errors, f"{kani}/instructions.md", "Kani bundle")
+    # Step templates are indented for the `steps:` list of a job.
+    for asset in (
+        f"{governance}/assets/negative-controls/ci-steps.yml.template",
+        f"{governance}/assets/protected-inputs/ci-steps.yml.template",
+        f"{rust}/assets/base/ci-steps.yml.template",
+    ):
+        check_not_regex(errors, asset, r"(?m)^- name:")
+        check_contains(errors, asset, "      - name: ")
+
+
 def main() -> int:
     errors: list[str] = []
 
@@ -3081,6 +3156,7 @@ def main() -> int:
     check_existing_file_merge_policy_details(errors)
     check_source_spec_baselining_json(errors)
     check_shell_template_formatting(errors)
+    check_stack_ci_components(errors)
 
     if errors:
         print("Claudius skill guardrail checks failed:", file=sys.stderr)

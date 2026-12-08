@@ -18,7 +18,8 @@ error, and the core crate depends on `std` transitively. On a target without
   `thumbv7em-none-eabi`. For rustup projects, list it under `targets` in
   `rust-toolchain.toml`; `rustup toolchain install` then installs it. For Nix
   toolchains, add the target to the toolchain definition the project already
-  uses.
+  uses. With `rust-overlay` reading `rust-toolchain.toml` (see
+  [base.md](base.md)), the `targets` list of that file is the definition.
 
 ## Steps
 

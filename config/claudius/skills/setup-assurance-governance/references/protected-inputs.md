@@ -265,7 +265,8 @@ change as the work the inputs are used to accept.
 - Path B (pre-commit): [pre-commit-hooks.yaml.template](../assets/protected-inputs/pre-commit-hooks.yaml.template).
 - While the manifest has no entries the hook fails every commit. Ask the
   user whether to add it now or after the first entries exist.
-- CI: propose the steps of
+- CI: the `ci` component creates or merges the `Protected Inputs` job of
+  `CI - Assurance`; see [ci.md](ci.md). Without it, propose the steps of
   [ci-steps.yml.template](../assets/protected-inputs/ci-steps.yml.template)
   for the existing workflow and ask before changing it. They verify the
   script, run the identity check, and, for pull requests and merge queue

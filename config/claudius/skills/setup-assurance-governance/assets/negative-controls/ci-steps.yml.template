@@ -1,7 +1,10 @@
-# Step for the CI job that runs the acceptance checkers, after they are
-# built. Check-only; uses only `run:`, so there is no action to pin.
-# NEGATIVE_CONTROLS_TIMEOUT is the limit per control, in seconds.
-- name: Negative controls
-  env:
-    NEGATIVE_CONTROLS_TIMEOUT: "300"
-  run: bash scripts/negative-controls-check.sh
+      # Step for an existing CI job that provides the acceptance checkers,
+      # after they are built. Indented for the `steps:` list of a job, like the
+      # `Negative Controls` job of assets/ci/ci-assurance.yml.template.
+      # Check-only; uses only `run:`, so there is no action to pin.
+      # NEGATIVE_CONTROLS_TIMEOUT is the limit per control, in seconds; keep
+      # the job timeout longer than the number of controls times this limit.
+      - name: Run negative controls
+        env:
+          NEGATIVE_CONTROLS_TIMEOUT: "300"
+        run: bash scripts/negative-controls-check.sh

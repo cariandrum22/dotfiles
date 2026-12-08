@@ -33,6 +33,21 @@ Check that no Lake library glob picks up `scripts/lean-axiom-audit.lean` as a
 project module. If one does, tell the user and place the file elsewhere, then
 set `LEAN_PROOF_AUDIT_SCRIPT`.
 
+The audit script matches Lean's `.thmInfo` constructor, and the `typos`
+spelling hook reports its first word as a misspelling. Lean 4.27.0 has no
+other way to test for a theorem, so the token stays. If the project runs
+`typos` (for example the hook of `/setup-local-quality-loop`), propose this
+entry for the project's typos configuration (`_typos.toml`, `.typos.toml`, or
+`typos.toml`), following the existing configuration policy:
+
+```toml
+[default.extend-identifiers]
+thmInfo = "thmInfo"
+```
+
+It accepts that one identifier and nothing else. Do NOT exclude the file or
+the `scripts/` directory from `typos` instead.
+
 ## 2. Record the required theorems
 
 Ask the user which theorems the gate must require. Do NOT choose them yourself
@@ -126,14 +141,19 @@ Limits to tell the user:
 
 ## 5. Wire the gate into CI
 
-The gate command is `./scripts/lean-proof-gate.sh`.
+The gate command is `./scripts/lean-proof-gate.sh`. It runs as the
+`Lean Proof Gate` job of the `CI - Lean` workflow that the `ci` component
+creates or merges; see "CI workflow" in the main instructions.
 
-- If the project already has a CI workflow, propose a separate job or step for
-  this command and ask the user before changing the workflow.
-- If the project has no CI, tell the user the command and that it must run
-  outside hooks. Do NOT invent a workflow file.
+- Without the `ci` component, if the project already has a CI workflow,
+  propose a separate job or step for this command and ask the user before
+  changing the workflow.
+- Without the `ci` component and without CI, tell the user the command, that
+  it must run outside hooks, and that `components=ci` creates the workflow.
+  Do NOT create a workflow file outside the `ci` component.
 - Ask the user for realistic time limits. Do NOT raise them silently to get a
-  run green; a timeout is a failed check.
+  run green; a timeout is a failed check. The job timeout must be longer than
+  two builds of `LEAN_PROOF_BUILD_TIMEOUT` plus `LEAN_PROOF_AUDIT_TIMEOUT`.
 
 ## 6. Validate
 

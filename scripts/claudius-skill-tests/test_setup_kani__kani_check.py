@@ -11,6 +11,7 @@ every available bash (PATH bash and /bin/bash, which is 3.2 on macOS).
 
 from __future__ import annotations
 
+import hashlib
 import os
 import tempfile
 from pathlib import Path
@@ -122,6 +123,9 @@ def shells() -> list[str]:
 class Fixture:
     def __init__(self, tmp: Path) -> None:
         self.root = h.git_repo(tmp / "repo")
+        # The records are Markdown files; a global ignore rule of the machine
+        # running the test (such as `*.md`) must not keep them uncommitted.
+        h.git(self.root, "config", "core.excludesFile", "/dev/null")
         self.script = h.materialise(
             f"{SKILL}/kani-check.sh.template",
             self.root / "scripts/kani-check.sh",
@@ -152,9 +156,21 @@ class Fixture:
         h.stub_tool(self.stubs, "timeout", script=TIMEOUT)
         self.output = tmp / "kani-output.txt"
         self.output.write_text(GOOD_RUN, encoding="utf-8")
+        self.kani_home = tmp / "kani-home"
+        self.bundle = self.kani_home / f"kani-{VERSION}"
+        h.write(
+            self.bundle,
+            {
+                "bin/cbmc": "cbmc binary\n",
+                "bin/goto-cc": "goto-cc binary\n",
+                "lib/libstd.rlib": "library\n",
+            },
+        )
+        (self.bundle / "toolchain").symlink_to(tmp)
         self.env = {
             "PATH": f"{self.stubs}:{clean_path()}",
             "KANI_OUTPUT": str(self.output),
+            "KANI_HOME": str(self.kani_home),
         }
 
     def run(
@@ -175,6 +191,20 @@ class Fixture:
             return []
         calls = self.calls.read_text().removesuffix("--\n").split("\n--\n")
         return [c.splitlines() for c in calls if c and c.split()[1:2] != ["--version"]]
+
+
+def bundle_digest(bundle: Path) -> str:
+    """The digest kani-check.sh prints: over sorted sha256sum lines."""
+    files = sorted(
+        "./" + path.relative_to(bundle).as_posix()
+        for path in bundle.rglob("*")
+        if path.is_file() and not path.is_symlink()
+    )
+    lines = "".join(
+        f"{hashlib.sha256((bundle / name).read_bytes()).hexdigest()}  {name}\n"
+        for name in files
+    )
+    return hashlib.sha256(lines.encode()).hexdigest()
 
 
 def clean_path() -> str:
@@ -290,6 +320,46 @@ def test_manifest_no_rust_files() -> None:
     each_shell(check)
 
 
+def test_manifest_records() -> None:
+    # A missing record, or one that git ignores, fails before CI.
+    def check(fixture: Fixture, shell: str) -> None:
+        name = "verification/kani-assumptions/proofs__check_len.md"
+        record = fixture.root / name
+        filled = record.read_text()
+        record.unlink()
+        result = fixture.run(shell, "manifest")
+        h.expect(
+            result,
+            1,
+            f"FAIL proofs::check_len: missing assumptions record {name}",
+            shell,
+        )
+        h.expect(
+            result,
+            1,
+            "assumptions records are missing; nothing was verified",
+            shell,
+        )
+        record.write_text(filled)
+        h.git(fixture.root, "rm", "-q", "--cached", name)
+        exclude = fixture.root / ".git/info/exclude"
+        exclude.write_text("*.md\n")
+        result = fixture.run(shell, "manifest")
+        h.expect(
+            result,
+            1,
+            f"{name} is ignored by git and would not be committed",
+            shell,
+        )
+        exclude.write_text("")
+        h.git(fixture.root, "add", name)
+        h.expect(fixture.run(shell, "manifest"), 0, "ok proofs::check_len", shell)
+        if fixture.kani_runs():
+            h.fail(f"manifest records ({shell}): ran Kani {fixture.kani_runs()}")
+
+    each_shell(check)
+
+
 def test_unknown_mode() -> None:
     each_shell(
         lambda fixture, shell: h.expect(
@@ -323,6 +393,29 @@ def test_verify_pass() -> None:
         want = [["kani", "--workspace", "-p", "core"]]
         if fixture.kani_runs() != want:
             h.fail(f"pass ({shell}): cargo calls {fixture.kani_runs()}, want {want}")
+
+    each_shell(check)
+
+
+def test_verify_bundle_digest() -> None:
+    def check(fixture: Fixture, shell: str) -> None:
+        result = fixture.run(shell)
+        digest = bundle_digest(fixture.bundle)
+        h.expect(
+            result,
+            0,
+            f"kani-check: Kani bundle {fixture.bundle} sha256 {digest}",
+            shell,
+        )
+        empty = fixture.kani_home.parent / "empty-kani-home"
+        empty.mkdir(exist_ok=True)
+        result = fixture.run(shell, env={"KANI_HOME": str(empty)})
+        h.expect(
+            result,
+            0,
+            f"note no Kani bundle at {empty}/kani-{VERSION}; no Kani bundle digest",
+            shell,
+        )
 
     each_shell(check)
 
@@ -491,8 +584,10 @@ if __name__ == "__main__":
                 ),
                 ("manifest: malformed", test_manifest_malformed),
                 ("manifest: no .rs files", test_manifest_no_rust_files),
+                ("manifest: records", test_manifest_records),
                 ("unknown mode", test_unknown_mode),
                 ("verify: pass", test_verify_pass),
+                ("verify: bundle digest", test_verify_bundle_digest),
                 ("verify: harness failed", test_verify_harness_failed),
                 (
                     "verify: failed checks despite success",

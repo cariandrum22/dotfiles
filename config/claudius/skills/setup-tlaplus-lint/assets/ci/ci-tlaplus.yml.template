@@ -1,0 +1,48 @@
+# Component `ci` of /setup-tlaplus-lint: the `CI - TLA+` workflow with the
+# job `TLA+ Model Check`. Check-only; runs in the project's Nix dev shell,
+# which provides the TLA+ tools (tlasany, tlc) and coreutils. Actions are
+# pinned to full commit SHAs; resolve the SHA of a newer tag with
+# `gh api repos/<owner>/<repo>/commits/refs/tags/<tag> --jq .sha`.
+name: CI - TLA+
+
+on:
+  pull_request:
+  push:
+    branches:
+      - __DEFAULT_BRANCH__
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tlaplus-model-check:
+    name: TLA+ Model Check
+    runs-on: ubuntu-24.04
+    # TLC runs once per line of tla-models.txt, each under
+    # TLAPLUS_TLC_TIMEOUT_SECONDS. Keep this longer than the number of models
+    # times that limit, so that the script, not the runner, reports a timeout.
+    timeout-minutes: 20
+    env:
+      # The limit the user chose for one TLC run, in seconds.
+      TLAPLUS_TLC_TIMEOUT_SECONDS: "600"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
+
+      - name: Cache Nix store
+        uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+
+      - name: Parse TLA+ specifications
+        run: nix develop -c ./scripts/tlaplus-check.sh parse
+
+      - name: Check TLA+ models
+        run: nix develop -c ./scripts/tlaplus-check.sh model

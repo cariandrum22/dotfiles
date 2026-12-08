@@ -2,11 +2,12 @@ version: 1
 name: setup-kani
 description: >-
   Set up the Kani Rust Verifier as a separate fail-closed bounded
-  model-checking gate with a required-harness manifest for a Cargo project.
-  Use when adding Kani verification gates.
+  model-checking gate with a required-harness manifest for a Cargo project,
+  and on request the CI - Kani workflow. Use when adding Kani verification
+  gates.
 targets:
   claude-code:
     invocation: manual
-    argument-hint: "(no arguments required)"
+    argument-hint: "[components=ci]"
   codex:
     allow-implicit-invocation: false

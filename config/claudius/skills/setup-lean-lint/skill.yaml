@@ -3,11 +3,11 @@ name: setup-lean-lint
 description: >-
   Set up a warnings-as-failures lake build and Lake lint checks for a Lean 4
   Lake project with check-only hooks, plus an opt-in proof acceptance gate
-  (required theorems, axiom audit) and independent proof validation for CI.
-  Use when adding Lean quality gates.
+  (required theorems, axiom audit), independent proof validation, and the
+  CI - Lean workflow. Use when adding Lean quality gates.
 targets:
   claude-code:
     invocation: manual
-    argument-hint: "[proof_gate=true]"
+    argument-hint: "[proof_gate=true] [components=ci]"
   codex:
     allow-implicit-invocation: false

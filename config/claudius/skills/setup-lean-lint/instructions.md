@@ -8,10 +8,12 @@ linter policy rule (`linter-policy-lean.md`).
 | Base (always) | `lake build --wfail`, then `lake lint` | hook and CI | this file |
 | Proof acceptance gate (opt-in) | required theorems, axiom audit | CI or manual | [proof-gate.md](references/proof-gate.md) |
 | Independent validation (opt-in) | `leanchecker`, `lake check`, `lake comparator` | Linux CI or manual | [independent-validation.md](references/independent-validation.md) |
+| `ci` (opt-in) | `.github/workflows/ci-lean.yml` (`CI - Lean`) with the jobs `Lean Lint`, `Lean Proof Gate`, `Lean Independent Validation`, and `Rust Extraction`, each only when its gate is set up | GitHub Actions | step 6 below |
 
 Apply an opt-in component only when the user asks for it, for example with
-`proof_gate=true`. Every check is check-only: no gate edits sources, runs
-`lake update`, or changes `lean-toolchain`.
+`proof_gate=true` or `components=ci`. `components=` accepts only `ci`; report
+any other name and ask. Every check is check-only: no gate edits sources,
+runs `lake update`, or changes `lean-toolchain`.
 
 ## Existing Configuration Policy
 
@@ -134,8 +136,21 @@ If it exits 0, keep what the project has. Preserve any existing `lintDriver`,
 `@[lint_driver]` script or executable, `lintDriverArgs`, and `builtinLint`
 setting. Do NOT replace a stronger repository-specific lint surface.
 
-If it exits 1, the hook fails until one of the following is chosen. Show the
-options and let the user decide; each one changes the Lake configuration or the
+If it exits 1, the hook fails until the user chooses the lint driver. This is
+the user's decision, not a default: ask it as an explicit question, even when
+one option looks obvious, and do NOT set `builtinLint` or a `lintDriver`
+before the user answers. Ask:
+
+> `lake check-lint` reports no lint driver. Which lint surface should
+> `lake lint` run: (a) Lean's built-in linters (`builtinLint = true`),
+> (b) the `runLinter` driver of a dependency the project already requires
+> (Batteries, or Mathlib, which brings Batteries), or (c) no lint, recorded
+> with `LEAN_LINT_ALLOW_NO_DRIVER=1`?
+
+Name the options that apply to this project: (b) only when Batteries or
+Mathlib is already in `lake-manifest.json`, and (a) only when the toolchain
+supports it. Until the user answers, leave the gate failing and list the
+question as an open item. Each answer changes the Lake configuration or the
 hook entry and follows the existing configuration policy.
 
 - **Built-in linters.** Set `builtinLint = true` in the package configuration.
@@ -144,9 +159,12 @@ hook entry and follows the existing configuration policy.
   `builtinLint`; Lean 4.27.0 does not have it, 4.33.0 and 4.36.0 do.
 - **A lint driver the project already depends on.** A package can name a
   driver from a dependency as `lintDriver = "<package>/<name>"`. A project
-  that already requires Batteries can use its `runLinter` executable this way;
-  confirm the name in that dependency's Lake configuration. Do NOT add a
-  dependency only to obtain a lint driver.
+  that already requires Batteries (directly or through Mathlib) can use its
+  `runLinter` executable this way, for example
+  `lintDriver = "batteries/runLinter"`; confirm the name in that
+  dependency's Lake configuration. It runs the environment linters of
+  Batteries (and of Mathlib, when imported), which are stricter than the
+  built-in ones. Do NOT add a dependency only to obtain a lint driver.
 - **No lint, by recorded decision.** Prefix the hook entry with
   `env LEAN_LINT_ALLOW_NO_DRIVER=1`. The script then states on every run that
   lint was not run and that only the build is gated.
@@ -176,7 +194,46 @@ Apply these only on request, each from its reference:
 - Independent validation:
   [references/independent-validation.md](references/independent-validation.md)
 
-### 6. Validate
+### 6. CI workflow (component `ci`)
+
+The gates run in CI as jobs of the `CI - Lean` workflow. Find the target
+first: a workflow named `CI - Lean`, else `.github/workflows/ci-lean.yml`,
+else another workflow that already runs one of the Lean gate scripts.
+
+- **A target exists.** Inspect it and propose, as a change plan, the jobs of
+  [ci-lean.yml.template](assets/ci/ci-lean.yml.template) that it lacks for
+  the gates that are set up. Ask before changing it, keep its project-specific
+  triggers, runners, and steps, and report job names that differ from the
+  ones below when a quality profile requires them. A later run, for example
+  after `/setup-rust-extraction` added `scripts/extraction-check.sh`, proposes
+  the missing job the same way.
+- **No target, `ci` selected.** Create `.github/workflows/ci-lean.yml` from
+  the template. Replace `__DEFAULT_BRANCH__` with the default branch
+  (`git symbolic-ref --short refs/remotes/origin/HEAD` without `origin/`;
+  ask if it cannot be determined). Keep only these jobs:
+  - `Lean Lint`: always.
+  - `Lean Proof Gate`: when the proof acceptance gate is set up.
+  - `Lean Independent Validation`: when the user chose a recipe. Replace
+    `__LEAN_VALIDATION_COMMAND__` with it, and ask about the user-namespace
+    step for GitHub's `ubuntu-24.04` runners as
+    [independent-validation.md](references/independent-validation.md)
+    describes. Leave that step commented out until the user approves it.
+  - `Rust Extraction`: when `scripts/extraction-check.sh` exists.
+- **No target, `ci` not selected.** Tell the user the gate commands, that
+  they currently run only in hooks or by hand, and that `components=ci`
+  creates the workflow. Do NOT create a workflow file outside the `ci`
+  component.
+
+The template runs every job in the Nix dev shell, which must provide `lake`
+for the release that `lean-toolchain` names (for example through `elan`) and
+`timeout`. Without a flake, replace `nix develop -c` and the Nix steps with
+the project's Lean installation, and keep the workflow name, job names,
+permissions, and timeouts. Each job has its own timeout, longer than the time
+limits of its script, so that the script reports a timeout. Keep every
+`uses:` pinned to a full commit SHA with the version in a comment, and keep
+`permissions: contents: read`.
+
+### 7. Validate
 
 Run `./scripts/lean-lint-check.sh`, or tell the user to run it. Run it a second
 time as well: the second run uses the build cache and must give the same

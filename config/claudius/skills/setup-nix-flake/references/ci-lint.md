@@ -16,6 +16,12 @@ the content of the steps it inserts:
 | Full-history secret scan step | `secrets` component of `/setup-local-quality-loop` |
 | Workflow and job names, permissions, Action pinning, required checks | `/setup-github-guardrails` verifies them |
 
+The stack workflows are not written here: `CI - Rust`, `CI - Lean`,
+`CI - Kani`, `CI - TLA+`, `CI - Tamarin`, and `CI - Assurance` belong to the
+`ci` component of `/setup-rust-lint`, `/setup-lean-lint`, `/setup-kani`,
+`/setup-tlaplus-lint`, `/setup-tamarin-lint`, and
+`/setup-assurance-governance`.
+
 ## Steps
 
 ### 1. Read `flake.nix`
@@ -29,6 +35,36 @@ Extract from the `hooks = { ... }` block:
 
 If `flake.nix` has no git-hooks.nix hook configuration, stop. A lint
 workflow without hooks would pass without checking anything.
+
+### 1a. Report expected hooks that are missing
+
+`CI - Lint` runs exactly the hooks of `flake.nix`, so a hook that a setup
+skill should have added but that is missing is checked by no workflow.
+Before generating the workflow, compare the enabled hook IDs with the hook
+IDs the repository's gate scripts imply:
+
+| Evidence in the repository | Expected hook ID | Stage |
+|---|---|---|
+| `scripts/workspace-lints-check.py` | `workspace-lints-check` | pre-commit |
+| `scripts/cargo-fmt-check.sh` | `cargo-fmt-check`, `cargo-clippy-strict` | pre-commit |
+| `scripts/lean-lint-check.sh` | `lean-lint` | pre-commit |
+| `scripts/kani-check.sh` | `kani-manifest` | pre-commit |
+| `scripts/tlaplus-check.sh` | `tlaplus-parse` | pre-commit |
+| `scripts/tamarin-check.sh` | `tamarin-wellformed` | pre-commit |
+| `scripts/protected-inputs-check.sh` | `protected-inputs-check` | pre-commit, deferred while the manifest has no entries |
+| `commitlint.config.cjs` | `commitlint`, `commitlint-pre-push` | commit-msg, pre-push |
+| `scripts/extraction-check.sh`, `scripts/negative-controls-check.sh`, `scripts/no-std-check.sh`, `scripts/crate-deps-check.py`, `deny.toml` | `extraction-check`, `negative-controls-check`, `no-std-check`, `crate-deps-check`, `cargo-deny-check` | pre-push, only when the user wanted them as hooks |
+
+When the run is part of a quality profile, also compare with the hook list of
+that profile reference (for `assured-rust-backend`, its "Local Hook Naming"
+section).
+
+Report every expected pre-commit hook that is missing, with the evidence that
+implies it, and ask the user before generating the workflow: add the hook
+first (with the skill that owns it, for example `/setup-kani`), or record
+that it is left out on purpose. List missing pre-push hooks as information
+only. Do NOT add hooks to `flake.nix` in this component, and do NOT generate
+the workflow silently while an expected hook is missing.
 
 ### 2. Create or update the workflow
 

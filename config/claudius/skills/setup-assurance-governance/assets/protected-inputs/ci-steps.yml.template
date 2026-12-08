@@ -1,54 +1,56 @@
-# Steps for one CI job, after the repository checkout. Check-only. The steps
-# use only `run:`, so there is no action to pin.
-#
-# The expected digests are repository variables that only the acceptance
-# authority sets (Settings > Secrets and variables > Actions > Variables).
-# A commit cannot change them, so the producer of a change cannot approve
-# its own manifest. An empty variable fails the step.
-#
-# PROTECTED_INPUTS_CHECK_SHA256     sha256 of scripts/protected-inputs-check.sh
-# PROTECTED_INPUTS_MANIFEST_SHA256  sha256 of docs/assurance/protected-inputs.sha256
+      # Steps for an existing CI job, after the repository checkout. Indented
+      # for the `steps:` list of a job, like the `Protected Inputs` job of
+      # assets/ci/ci-assurance.yml.template. Check-only. The steps use only
+      # `run:`, so there is no action to pin.
+      #
+      # The expected digests are repository variables that only the acceptance
+      # authority sets (Settings > Secrets and variables > Actions > Variables).
+      # A commit cannot change them, so the producer of a change cannot approve
+      # its own manifest. An empty variable fails the step.
+      #
+      # PROTECTED_INPUTS_CHECK_SHA256     sha256 of scripts/protected-inputs-check.sh
+      # PROTECTED_INPUTS_MANIFEST_SHA256  sha256 of docs/assurance/protected-inputs.sha256
 
-# Verifies the check script before running it, so that a changed script
-# cannot vouch for itself.
-- name: Verify the protected-inputs check script
-  env:
-    CHECK_SHA256: ${{ vars.PROTECTED_INPUTS_CHECK_SHA256 }}
-  run: |
-    if [ -z "$CHECK_SHA256" ]; then
-      echo "PROTECTED_INPUTS_CHECK_SHA256 is not set; nothing was verified." >&2
-      exit 1
-    fi
-    printf '%s  %s\n' "$CHECK_SHA256" scripts/protected-inputs-check.sh | sha256sum -c -
+      # Verifies the check script before running it, so that a changed script
+      # cannot vouch for itself.
+      - name: Verify the protected-inputs check script
+        env:
+          CHECK_SHA256: ${{ vars.PROTECTED_INPUTS_CHECK_SHA256 }}
+        run: |
+          if [ -z "$CHECK_SHA256" ]; then
+            echo "PROTECTED_INPUTS_CHECK_SHA256 is not set; nothing was verified." >&2
+            exit 1
+          fi
+          printf '%s  %s\n' "$CHECK_SHA256" scripts/protected-inputs-check.sh | sha256sum -c -
 
-- name: Protected inputs identity check
-  env:
-    MANIFEST_SHA256: ${{ vars.PROTECTED_INPUTS_MANIFEST_SHA256 }}
-  run: bash scripts/protected-inputs-check.sh --expect-manifest-sha256 "$MANIFEST_SHA256"
+      - name: Check protected inputs
+        env:
+          MANIFEST_SHA256: ${{ vars.PROTECTED_INPUTS_MANIFEST_SHA256 }}
+        run: bash scripts/protected-inputs-check.sh --expect-manifest-sha256 "$MANIFEST_SHA256"
 
-# Pull requests and merge queue groups: fails when the change adds a
-# protected input together with any other file. Base and head come from the
-# event, so a merge commit built on a newer base tip adds nothing to the
-# range. In a merge queue the range is the group's base_sha to head_sha; a
-# group that holds several pull requests is checked as one change (see
-# references/protected-inputs.md). Reads only the local clone: the checkout
-# needs `fetch-depth: 0`; a shallow clone or a missing commit fails and
-# nothing is checked. Any other event fails this step instead of skipping it.
-- name: Protected inputs are changed alone
-  if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
-  env:
-    EVENT_NAME: ${{ github.event_name }}
-    PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-    PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-    MQ_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-    MQ_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
-  run: |
-    case "$EVENT_NAME" in
-    pull_request) base="$PR_BASE_SHA" head="$PR_HEAD_SHA" ;;
-    merge_group) base="$MQ_BASE_SHA" head="$MQ_HEAD_SHA" ;;
-    *)
-      echo "unexpected event $EVENT_NAME; nothing was checked." >&2
-      exit 1
-      ;;
-    esac
-    bash scripts/protected-inputs-check.sh --changed-since "$base" --head "$head"
+      # Pull requests and merge queue groups: fails when the change adds a
+      # protected input together with any other file. Base and head come from the
+      # event, so a merge commit built on a newer base tip adds nothing to the
+      # range. In a merge queue the range is the group's base_sha to head_sha; a
+      # group that holds several pull requests is checked as one change (see
+      # references/protected-inputs.md). Reads only the local clone: the checkout
+      # needs `fetch-depth: 0`; a shallow clone or a missing commit fails and
+      # nothing is checked. Any other event fails this step instead of skipping it.
+      - name: Check protected inputs are changed alone
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MQ_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MQ_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          case "$EVENT_NAME" in
+          pull_request) base="$PR_BASE_SHA" head="$PR_HEAD_SHA" ;;
+          merge_group) base="$MQ_BASE_SHA" head="$MQ_HEAD_SHA" ;;
+          *)
+            echo "unexpected event $EVENT_NAME; nothing was checked." >&2
+            exit 1
+            ;;
+          esac
+          bash scripts/protected-inputs-check.sh --changed-since "$base" --head "$head"

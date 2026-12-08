@@ -13,6 +13,9 @@ The hook/CI split is explicit:
 - `./scripts/kani-check.sh verify` runs Kani. It can take minutes or hours, so
   it is NOT a hook. Run it in CI or manually.
 
+`$ARGUMENTS` may contain `components=ci`, the only opt-in component: the
+`CI - Kani` workflow of step 6. Report any other component name and ask.
+
 ## Existing Configuration Policy
 
 Before changing an existing repository file, inspect the current content and ask the user to confirm the proposed change. This applies even when the change is additive, such as merging config keys, appending CI steps, adding package scripts, normalizing workflow names, or updating tool versions.
@@ -122,12 +125,15 @@ The script has two modes. Both fail closed.
   lists a harness twice, or has a line that is not a single harness path
 - fails when a listed harness has no function of that name after a
   `kani::proof` attribute in a tracked or untracked-but-not-ignored `.rs` file
+- fails when a listed harness has no assumptions record, or its record is
+  ignored by git (for example by a global `*.md` ignore rule) and therefore
+  would not be committed. It does not read the record's content; `verify`
+  does
 
 `./scripts/kani-check.sh verify` (CI or manual, not a hook):
 
 - repeats the manifest check
-- fails when a harness's assumptions record is missing or still contains
-  `TODO(user)`
+- fails when a harness's assumptions record still contains `TODO(user)`
 - fails when `verification/kani-version.txt` is missing, still contains
   `TODO(user)`, or differs from the version `cargo kani --version` reports
 - runs `cargo kani` once under a time limit (`KANI_TIMEOUT_SECONDS`, default
@@ -137,6 +143,15 @@ The script has two modes. Both fail closed.
   total differs from the number of harness results parsed
 - fails when a listed harness did not run, or ran more than once under the
   same name
+- prints the SHA-256 digest of the installed Kani bundle (CBMC, `goto-cc`,
+  the Kani compiler, and their libraries) under
+  `${KANI_HOME:-$HOME/.kani}/kani-<version>`, as
+  `kani-check: Kani bundle <directory> sha256 <digest>`. The digest covers
+  every regular file of that directory, by relative path; the nightly
+  toolchain that `cargo kani setup` installs through `rustup` is a symbolic
+  link and is not included. When the directory is missing, it prints a note
+  and records no digest; that does not fail the gate. Copy the digest into
+  the tool identities of the Kani trial record
 
 A zero exit status or the summary count is never treated as a pass on its own.
 `cargo kani` exits with status 0 when it finds no harness at all, and it
@@ -247,13 +262,31 @@ repository root. Give the user that exact line for whichever task runner the
 project uses; do NOT add a `just` recipe or Makefile target unless the user
 asks for one.
 
-- If the project already has a CI workflow, propose a separate job or step for
-  this command and ask the user before changing the workflow. The job must
-  install the pinned Kani version, and its own timeout must be longer than
+Find the target first: a workflow named `CI - Kani`, else
+`.github/workflows/ci-kani.yml`, else another workflow that already runs
+`./scripts/kani-check.sh verify`.
+
+- **A target exists.** Inspect it and propose, as a change plan, a separate
+  `Kani Verify` job or the missing steps of
+  [ci-kani.yml.template](assets/ci/ci-kani.yml.template); ask the user
+  before changing the workflow. The job must install the pinned Kani version,
+  and its own timeout must be longer than the installation plus
   `KANI_TIMEOUT_SECONDS` so the script, not the runner, reports the timeout.
-- If the project has no CI, tell the user that the gate currently runs only
-  when invoked manually. Do NOT invent a workflow file, and do NOT add `verify`
-  mode to commit hooks to compensate.
+- **No target, `ci` selected.** Create `.github/workflows/ci-kani.yml` from
+  [ci-kani.yml.template](assets/ci/ci-kani.yml.template). Replace
+  `__DEFAULT_BRANCH__` with the default branch
+  (`git symbolic-ref --short refs/remotes/origin/HEAD` without `origin/`;
+  ask if it cannot be determined), and set `KANI_TIMEOUT_SECONDS` and the job
+  timeout to the values the user chose. The template provides the name
+  `CI - Kani`, the job `Kani Verify`, `permissions: contents: read`, a
+  checkout with `persist-credentials: false`, and actions pinned to full
+  commit SHAs. It installs Kani on the runner's `rustup` with the two
+  upstream commands, because nixpkgs has no Kani package; when the project's
+  pinned nixpkgs has one, propose using it instead.
+- **No target, `ci` not selected.** Tell the user that the gate currently
+  runs only when invoked manually, and that `components=ci` creates the
+  workflow. Do NOT create a workflow file outside the `ci` component, and do
+  NOT add `verify` mode to commit hooks to compensate.
 - Ask the user for a realistic `KANI_TIMEOUT_SECONDS`. Do NOT raise it silently
   to get a run green; a timeout is a failed check with an unknown result.
 

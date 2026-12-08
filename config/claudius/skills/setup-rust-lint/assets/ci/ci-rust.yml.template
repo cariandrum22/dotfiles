@@ -1,0 +1,72 @@
+# Component `ci` of /setup-rust-lint: the `CI - Rust` workflow with the job
+# `Rust Lint`. Every step is check-only and runs in the project's Nix dev
+# shell, which provides the toolchain of rust-toolchain.toml, Python 3.15,
+# and cargo-deny. Drop the steps of the optional components that are not set
+# up. Actions are pinned to full commit SHAs; resolve the SHA of a newer tag
+# with `gh api repos/<owner>/<repo>/commits/refs/tags/<tag> --jq .sha`.
+name: CI - Rust
+
+on:
+  pull_request:
+  push:
+    branches:
+      - __DEFAULT_BRANCH__
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  rust-lint:
+    name: Rust Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
+
+      - name: Cache Nix store
+        uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+
+      # --- Base (always) -----------------------------------------------------
+
+      - name: Check workspace lint inheritance
+        run: nix develop -c ./scripts/workspace-lints-check.py
+
+      - name: Check Rust formatting
+        run: nix develop -c ./scripts/cargo-fmt-check.sh
+
+      - name: Run cargo clippy
+        run: nix develop -c cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+      - name: Build Rust documentation
+        run: nix develop -c cargo doc --workspace --all-features --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+      # Without --all-targets, so that doc tests run too.
+      - name: Run Rust tests
+        run: nix develop -c cargo test --workspace --all-features --locked
+
+      # --- Optional components: keep only the steps of the selected ones -----
+
+      # Component `deny`. Needs network access to the advisory database.
+      - name: Check dependency policy
+        run: nix develop -c cargo deny --locked check
+
+      # Component `no-std`. The bare-metal target is listed under `targets` in
+      # rust-toolchain.toml.
+      - name: Check no_std build of the core
+        run: nix develop -c ./scripts/no-std-check.sh
+
+      # Component `crate-deps`.
+      - name: Check crate dependency direction
+        run: nix develop -c ./scripts/crate-deps-check.py

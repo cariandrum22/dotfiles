@@ -1,0 +1,58 @@
+# Component `ci` of /setup-kani: the `CI - Kani` workflow with the job
+# `Kani Verify`. Check-only. Kani is not packaged in nixpkgs, so the job
+# installs the pinned version with the two upstream commands on the runner's
+# rustup and runs the gate outside the Nix dev shell; the gate compares the
+# installed version with verification/kani-version.txt. Kani 0.68.0 publishes
+# bundles for x86_64 and aarch64 Linux and macOS only. Actions are pinned to
+# full commit SHAs; resolve the SHA of a newer tag with
+# `gh api repos/<owner>/<repo>/commits/refs/tags/<tag> --jq .sha`.
+name: CI - Kani
+
+on:
+  pull_request:
+  push:
+    branches:
+      - __DEFAULT_BRANCH__
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  kani-verify:
+    name: Kani Verify
+    runs-on: ubuntu-24.04
+    # Longer than the installation plus KANI_TIMEOUT_SECONDS, so that the
+    # script, not the runner, reports a Kani timeout.
+    timeout-minutes: 45
+    env:
+      # The limit the user chose for one `cargo kani` run, in seconds.
+      KANI_TIMEOUT_SECONDS: "600"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Runs outside the repository so that rust-toolchain.toml does not select
+      # the toolchain for `cargo install`. `cargo kani setup` downloads the
+      # Kani bundle and its pinned nightly toolchain.
+      - name: Install the pinned Kani version
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION_FILE: ${{ github.workspace }}/verification/kani-version.txt
+        run: |
+          version="$(grep -Ev '^[[:space:]]*(#|$)' "$VERSION_FILE" | head -n 1 | tr -d '[:space:]')"
+          if [ -z "$version" ] || [ "$version" = "TODO(user)" ]; then
+            echo "::error::verification/kani-version.txt pins no Kani version; nothing was verified." >&2
+            exit 1
+          fi
+          cargo install --locked kani-verifier --version "$version"
+          cargo kani setup
+
+      # Prints the digest of the installed Kani bundle for the trial record.
+      - name: Verify Kani harnesses
+        run: ./scripts/kani-check.sh verify

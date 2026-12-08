@@ -168,7 +168,8 @@ skills:
       CI lint skills as the opt-in components lint and ci-lint. A run without
       components=... still creates only the flake skeleton. Each component stays
       individually selectable through components=..., which runs only the listed
-      components.
+      components. ci-lint reports expected hooks missing from flake.nix before it
+      generates CI - Lint; the stack workflows belong to the stack skills.
 
   setup-just:
     topic: foundation
@@ -224,7 +225,8 @@ skills:
     rationale: >-
       Lean/Lake quality checks are specific enough to stay standalone while
       remaining available to the polyglot profile. The opt-in proof gate
-      audits listed theorems for sorryAx and axioms outside an allow-list.
+      audits listed theorems for sorryAx and axioms outside an allow-list. The
+      opt-in ci component creates or merges the CI - Lean workflow.
 
   setup-python-lint:
     topic: python
@@ -247,7 +249,8 @@ skills:
       projects and polyglot repositories. Lint levels live in [workspace.lints]
       with a check that every member inherits them, and the toolchain is pinned
       to an exact release. Opt-in components add cargo-deny, a no_std target
-      build for core crates, and a crate dependency-direction check.
+      build for core crates, a crate dependency-direction check, and the
+      CI - Rust workflow (component ci).
 
   setup-ruby-lint:
     topic: rails-ruby
@@ -381,8 +384,9 @@ skills:
       directory, and an invariant register on top of the repository baseline,
       with opt-in verification evidence scaffolding: a protected-inputs
       identity manifest and check, an effect-boundary inventory, an
-      assumption and connection map, specification example records, and a
-      negative-controls gate. The assured-rust-backend profile composes it.
+      assumption and connection map, specification example records, a
+      negative-controls gate, and the CI - Assurance workflow for those gates
+      (component ci). The assured-rust-backend profile composes it.
 
   qualify-toolchain:
     topic: assurance-governance
@@ -447,6 +451,7 @@ skills:
     rationale: >-
       Fast SANY checks in hooks and a separate fail-closed TLC gate. Bounds and
       fairness stay recorded by the user; a bounded run is not reported as a proof.
+      The opt-in ci component creates or merges the CI - TLA+ workflow.
 
   setup-tamarin-lint:
     topic: formal-methods
@@ -457,6 +462,7 @@ skills:
     rationale: >-
       Well-formedness hooks and a separate fail-closed lemma run that checks
       executability lemmas first. Results concern the symbolic model only.
+      The opt-in ci component creates or merges the CI - Tamarin workflow.
 
   setup-rust-extraction:
     topic: formal-methods
@@ -479,4 +485,5 @@ skills:
     rationale: >-
       Manifest check in hooks and a separate fail-closed Kani run judged per
       required harness on a pinned version. Results hold within the recorded
-      bounds and harness assumptions only.
+      bounds and harness assumptions only. The opt-in ci component creates or
+      merges the CI - Kani workflow.
