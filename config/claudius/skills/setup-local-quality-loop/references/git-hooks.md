@@ -71,6 +71,12 @@ the skill's `instructions.md` applies to every step below.
    same for the listed stages. Extend a result with `// { ... }` for options
    such as `package`, `files`, or `always_run`.
 
+   A hook that runs a Python script names the interpreter from Nix, such as
+   `"${pkgs.python315}/bin/python3 ./scripts/<name>.py"`, instead of relying
+   on the script's `#!/usr/bin/env python3` line. A commit made outside the
+   dev shell then still runs the script with Python 3.15, not with an older
+   `python3` from `PATH`.
+
 5. **Add the `pre-commit-check` binding** (if not already present):
 
    ```nix
