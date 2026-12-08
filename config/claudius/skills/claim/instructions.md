@@ -81,25 +81,41 @@ have it.
    python3 <script> [CLM-NNN | <base>..<head>]
    ```
 
+   The template is in `assets/` of the directory this `instructions.md` was
+   loaded from. If you cannot read or run files there (a sandbox limited to
+   the workspace), do not work around it: print the command, with that
+   path, for the user to run, or propose copying the script to
+   `scripts/claim-record-check.py` as a protected input in its own change.
+
    Add `--require-claims` where the project requires Claim records to exist,
    and `--fail-on-reassess` where a gate must stop on records to reassess.
-   Exit 1 means findings; exit 2 means nothing was checked.
+   Exit 1 means findings; exit 2 means nothing was checked. Fenced code
+   blocks and comments are not read; a repeated field or section is an
+   ERROR. Every path a record relies on (Governing specification, Location,
+   Evidence, Path) is written in backticks and must be an existing regular
+   file; the Governing specification and a protected-input Path cell hold
+   exactly one `` `path` `` and nothing else.
 
    Each status-history row that records a decision must cite one existing
    decision record that names this CLM id (Subject or Related records), has
    the same decider and date as the row, and exercises the function that
    `docs/decisions/README.md` marks with `#@claim-status-function`. Without
-   that line the function check is OPEN, not passed; ask the user to add it.
+   that line the function check is OPEN for a Draft record and an ERROR
+   otherwise; ask the user to add it. A recorded criticality determination
+   must cite a decision record that names the CLM id and the same decider.
 
-   With `<base>..<head>` (committed content from the merge base; a shallow
-   clone or a missing revision is exit 2) it also reports a record deleted
-   in the range, or renamed so that its id has no record, as an ERROR:
+   With `<base>..<head>` (a shallow clone or a missing revision is exit 2)
+   every check reads the files committed at `<head>`, written to a temporary
+   directory: the working tree, uncommitted changes and the checked-out
+   branch do not affect the result. Records are matched by CLM id, so
+   a delete and re-add or a move keeps the id's history. An id with no
+   record at `<head>`, including the last record deleted, is an ERROR:
    records are kept even when Suspended or Withdrawn. A rename that keeps
    the id is a NOTICE naming both paths. A Status changed without a new
-   history row, edited or removed earlier rows, and a new row dated before
-   the last earlier row are ERRORs. It does not compare row dates with
-   commit dates: those come from the committer's clock, change on rebase,
-   and a decision can precede the commit that records it.
+   history row, edited or removed earlier rows, and a row dated before the
+   row above it are ERRORs. It does not compare row dates with commit dates:
+   those come from the committer's clock, change on rebase, and a decision
+   can precede the commit that records it.
 2. Report every `ERROR`, `OPEN`, `ASSUMED` and `REASSESS` line. Group them by
    record.
 3. Add what the script cannot judge, as a listing without verdicts:
