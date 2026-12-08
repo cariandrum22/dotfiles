@@ -74,8 +74,9 @@ Use `tofu-infra` when the repository primarily manages Terraform or OpenTofu cod
 `envs/` and `modules/` or similar directories.
 
 Use `polyglot-oss` when the repository mixes one or more general-purpose
-language surfaces such as Rust, Haskell, Lean, Python, Ruby, or TypeScript and
-does not clearly fit the Rails-monorepo or OpenTofu-infra archetypes.
+language or model surfaces such as Rust, Haskell, Lean, Python, Ruby, Go,
+PureScript, C, SQL, TypeScript, TLA+, or Tamarin and does not clearly fit
+the Rails-monorepo or OpenTofu-infra archetypes.
 
 Use `assured-rust-backend` when the repository is, or will be, a Rust backend
 whose critical properties are to be backed by Lean specifications and proofs
@@ -88,7 +89,8 @@ which assumptions failed.
 
 For `assured-rust-backend`, follow the composition order in its reference
 instead of steps 2 to 5 below. It runs `/setup-local-quality-loop` and
-`/setup-github-guardrails` with `polyglot-oss` and adds its own naming. It
+`/setup-github-guardrails` with `assured-rust-backend`, which both treat as
+`polyglot-oss` plus the scopes and naming of its reference. It
 produces scaffolding and gates, not an assured system: say so in the summary.
 
 ### 2. Apply the repository policy baseline
@@ -100,10 +102,15 @@ documents, `CODEOWNERS`, and templates match the profile rollout.
 
 ### 3. Apply the shared local quality loop
 
+If the repository has no root `flake.nix`, run `/setup-nix-flake` first:
+`/setup-local-quality-loop` stops without one.
+
 Run `/setup-local-quality-loop <profile>`.
 
-This establishes the shared Nix hook foundation, commitlint, repo-wide lint CI, and the stable
-naming surface for the core `CI - Lint` workflow.
+This establishes the shared Nix hook foundation, commitlint, and the stable naming surface for the
+core `CI - Lint` workflow. For `tofu-infra` it also generates the lint workflow. For
+`rails-monorepo` and `polyglot-oss`, step 4 still adds hooks, so the local loop defers the lint
+workflow to the end of step 4.
 
 ### 4. Add profile-specific stack guardrails
 
@@ -155,6 +162,13 @@ Apply the matching skills only for real surfaces:
   `/setup-tlaplus-lint`
 - Tamarin (`.spthy` theories):
   `/setup-tamarin-lint`
+- C or C++ (`.c`, `.h`, `.cc`, `.cpp` sources with a build that can emit
+  `compile_commands.json`):
+  `/setup-c-lint`
+- SQL (`.sql` files such as migrations or queries):
+  `/setup-sql-lint`
+- Rust verified through a Lean model extracted with Charon and Aeneas:
+  `/setup-rust-extraction`, after `/setup-lean-lint`
 - TypeScript:
   use `/setup-typescript-quality components=eslint profile=polyglot-oss` for framework-heavy,
   browser-extension, GraphQL, security-sensitive, or functional-rule-heavy
@@ -167,6 +181,12 @@ If the Ruby surface also uses Sorbet, run
 If the repository actually contains a Rails API plus additional app surfaces
 under one root, stop and switch to `rails-monorepo` instead of partially
 simulating it under `polyglot-oss`.
+
+#### Generate the lint workflow last
+
+For `rails-monorepo` and `polyglot-oss`, run `/setup-nix-flake components=ci-lint` after the last
+stack skill. It reads the final hook configuration and adds the preparation steps those hooks need,
+such as dependency installation.
 
 ### 5. Align the GitHub-hosted guardrails
 

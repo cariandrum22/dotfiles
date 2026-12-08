@@ -54,16 +54,6 @@ proposed_primary_skills:
         repository has no flake or uses another hook manager.
       - Components own the content of their CI steps; the ci-lint component of
         setup-nix-flake is the only writer of the lint workflow.
-  setup-nix-workspace:
-    purpose: >-
-      Optional Nix-based workspace bootstrap for teams that want reproducible local
-      environments and hook execution through flakes.
-    notes:
-      - Keep separate from repository governance.
-      - Can compose the git-hooks component of setup-local-quality-loop and the
-        lint and ci-lint components of setup-nix-flake when selected.
-      - setup-nix-flake absorbed the Nix lint and Nix CI lint skills as opt-in
-        components, so it is already close to this role.
   setup-rails-project:
     purpose: Rails-focused project baseline that composes repo baseline, local quality
       loop choice, and Rails/Ruby quality gates.
@@ -108,8 +98,9 @@ skills:
     successor: []
     rationale: >-
       Provides a distinct evidence-preserving workflow for versioned source
-      specifications, bounded review, tamper-evident sealing, adoption, and closure.
-      It is not part of repository bootstrap or ordinary implementation work.
+      specifications, bounded review, tamper-evident sealing, and adoption and
+      closure records prepared for a person to decide. It is not part of
+      repository bootstrap or ordinary implementation work.
 
   setup-repository-baseline:
     topic: foundation

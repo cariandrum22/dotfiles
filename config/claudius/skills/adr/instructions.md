@@ -19,6 +19,9 @@ already exist.
 - You produce a draft or a report. A person decides. Do not set a status that
   records a decision (`Accepted`, `Approved`, `Superseded`) unless the user
   tells you that the decision was made and by whom.
+- What you produce, including a drafted ADR or a `check` report, is evidence.
+  It is not a human review and not independent of the person who directed the
+  work.
 - Do not invent a reason for selection or rejection that the decision makers
   did not give. Record the gap as an open question instead.
 - If the repository carries its own ADR procedure, that copy governs. Look for
@@ -27,8 +30,11 @@ already exist.
 
 ## Locate the convention
 
-1. Find the ADR directory: `docs/adr/`, `docs/adrs/`, `docs/decisions/`, or
-   `adr/`. If none exists, propose `docs/adr/` and ask before creating it.
+1. Find the ADR directory: `docs/adr/`, `docs/adrs/`, `adr/`, or
+   `docs/decisions/`. `docs/decisions/` belongs to `/decision-record` when it
+   holds a `DEC-*.md` file or a `README.md` with an `## Authority functions`
+   section; then it is never an ADR directory, so never write an ADR there.
+   If none exists, propose `docs/adr/` and ask before creating it.
 2. Read its README and two recent ADRs. Reuse the repository's numbering,
    file naming, headings, and status vocabulary.
 3. If the repository has no convention, use [adr.md.template](assets/adr.md.template)

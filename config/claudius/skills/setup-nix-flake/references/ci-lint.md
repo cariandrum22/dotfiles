@@ -51,8 +51,8 @@ the lint policy.
 
 The template provides:
 
-- the name `CI - Lint` and the job name `Lint`; both are part of the
-  required-check contract `CI - Lint / Lint`
+- the name `CI - Lint` and the job name `Lint`; the required check is
+  selected by the job name `Lint` alone, so keep it unique across workflows
 - triggers: every pull request, and pushes to the default branch only, so a
   pull request branch is not linted twice
 - `permissions: contents: read` and a job timeout
