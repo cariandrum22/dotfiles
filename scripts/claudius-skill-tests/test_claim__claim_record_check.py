@@ -675,6 +675,28 @@ def pilot_cases() -> None:
         0,
         "1 record(s): 0 error(s)",
     )
+    # N16: a cell that holds only an autolink is filled in, in every column
+    # the template asks for a URL; a cell that holds a <placeholder> is not.
+    run = "<https://example.invalid/run/1>"
+    for label, old, new in (
+        ("route result", "| none | pass |", f"| none | {run} |"),
+        ("chain evidence", "| tested | `tests/add.rs` |", f"| tested | {run} |"),
+        ("control evidence", "| `tests/add.rs` | rejected |", f"| {run} | rejected |"),
+    ):
+        expect(
+            f"N16 autolink-only {label}",
+            changed(good, old, new),
+            [],
+            0,
+            "1 record(s): 0 error(s)",
+        )
+    expect(
+        "N16 placeholder result",
+        changed(good, "| none | pass |", "| none | <result> |"),
+        [],
+        1,
+        "Result is not filled in",
+    )
 
 
 def main() -> int:
