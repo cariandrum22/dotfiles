@@ -184,7 +184,8 @@ done
   die_unchecked "no Cargo.lock found for $crate_dir; the gate builds with --locked"
 [ -d "$output_dir" ] && [ ! -L "$output_dir" ] ||
   die_unchecked "output directory $output_dir not found or a symbolic link"
-[ -f "$lean_manifest" ] || die_unchecked "Lean manifest $lean_manifest not found"
+[ -f "$lean_manifest" ] && [ ! -L "$lean_manifest" ] ||
+  die_unchecked "Lean manifest $lean_manifest not found or a symbolic link"
 
 # ---------------------------------------------------------------------------
 # Tools and their revisions.
@@ -235,14 +236,18 @@ if [ "$charon_from_nix" -eq 0 ]; then
     die_unchecked "toolchain $rust_toolchain is not installed for rustup; the gate does not install it"
 fi
 
-lean_aeneas_rev="$(awk '
-  /\{/ { name = ""; rev = "" }
-  /"name":[[:space:]]*"aeneas"/ { name = "aeneas" }
-  /"rev":/ { line = $0; sub(/.*"rev":[[:space:]]*"/, "", line); sub(/".*/, "", line); rev = line }
-  /\}/ { if (name == "aeneas") print rev; name = "" }
-' "$lean_manifest" | head -n 1)"
-[ "$lean_aeneas_rev" = "$aeneas_rev" ] ||
-  die_unchecked "$lean_manifest pins the Aeneas Lean library at '${lean_aeneas_rev:-none}', manifest pins $aeneas_rev"
+# lake-manifest.json is JSON; it is read with jq, never line by line.
+command -v jq >/dev/null 2>&1 ||
+  die_unchecked "jq not found on PATH; it reads $lean_manifest"
+lean_aeneas_revs="$(jq -r '
+  [.packages[]? | select(type == "object" and .name == "aeneas")]
+  | if length == 1 and (.[0].rev | type) == "string" then .[0].rev
+    else error("expected exactly one package named aeneas with a string rev, found \(length)")
+    end
+' "$lean_manifest" 2>&1)" ||
+  die_unchecked "could not read the Aeneas pin from $lean_manifest: $lean_aeneas_revs"
+[ "$lean_aeneas_revs" = "$aeneas_rev" ] ||
+  die_unchecked "$lean_manifest pins the Aeneas Lean library at '${lean_aeneas_revs:-none}', manifest pins $aeneas_rev"
 
 # ---------------------------------------------------------------------------
 # Regeneration into a fresh temporary directory.
@@ -327,7 +332,8 @@ for file in ${repo_files[@]+"${repo_files[@]}"}; do
   fi
 done
 for file in ${handwritten[@]+"${handwritten[@]}"}; do
-  [ -f "$output_dir/$file" ] || fail_soft "hand-written file $output_dir/$file is missing"
+  [ -f "$output_dir/$file" ] && [ ! -L "$output_dir/$file" ] ||
+    fail_soft "hand-written file $output_dir/$file is missing or a symbolic link"
 done
 
 compared=0
@@ -355,29 +361,79 @@ done
 # Placeholders, model boundaries, and the functions in scope.
 # ---------------------------------------------------------------------------
 # Prints '<kind> <qualified name>' for each def/axiom/opaque declaration and
-# 'sorry <line>' for each sorry, ignoring comments and string literals.
+# 'sorry <file>:<line>' for each sorry, ignoring comments (nested block
+# comments and doc comments included), string literals, raw string literals,
+# and character literals such as '"', '\'' and '\\'.
 scan_lean() {
-  awk '
-    function strip(s,    out, i, c, n) {
+  LC_ALL=C awk '
+    function ident_char(c) {
+      return c ~ /[A-Za-z0-9_.!?'\'']/ || c > "\177"
+    }
+    # A "sorry" that is a whole token, not part of an identifier: a prime,
+    # "!", or "?" continues an identifier after a letter, digit, or
+    # underscore (sorry with a prime, x with a prime before sorry), and
+    # Foo.sorry is a qualified name.
+    function has_sorry(s,    p, i, j, b) {
+      p = 0
+      while ((i = index(substr(s, p + 1), "sorry")) > 0) {
+        p += i
+        b = substr(s, p + 5, 1)
+        if (b ~ /[A-Za-z0-9_!?'\'']/ || b > "\177") continue
+        j = p - 1
+        while (j >= 1 && substr(s, j, 1) ~ /[!?'\'']/) j--
+        b = j >= 1 ? substr(s, j, 1) : ""
+        if (b != "" && (b ~ /[A-Za-z0-9_]/ || b > "\177")) continue
+        if (j == p - 1 && b == ".") continue
+        return 1
+      }
+      return 0
+    }
+    function strip(s,    out, i, c, n, k, j, h) {
       out = ""
       n = length(s)
       i = 1
+      prev = ""
       while (i <= n) {
         c = substr(s, i, 1)
         if (depth > 0) {
           if (substr(s, i, 2) == "/-") { depth++; i += 2; continue }
-          if (substr(s, i, 2) == "-/") { depth--; i += 2; continue }
+          if (substr(s, i, 2) == "-/") { depth--; i += 2; if (depth == 0) { out = out " "; prev = " " } continue }
           i++; continue
         }
-        if (instr) {
+        if (instr == 1) {
           if (c == "\\") { i += 2; continue }
-          if (c == "\"") { instr = 0 }
+          if (c == "\"") { instr = 0; out = out " "; prev = " " }
+          i++; continue
+        }
+        if (instr == 2) {
+          if (substr(s, i, length(rawclose)) == rawclose) {
+            instr = 0; i += length(rawclose); out = out " "; prev = " "; continue
+          }
           i++; continue
         }
         if (substr(s, i, 2) == "/-") { depth = 1; i += 2; continue }
         if (substr(s, i, 2) == "--") break
         if (c == "\"") { instr = 1; i++; continue }
+        if (c == "r" && !ident_char(prev) && match(substr(s, i + 1), /^#*"/)) {
+          h = RLENGTH - 1
+          rawclose = "\""
+          for (k = 0; k < h; k++) rawclose = rawclose "#"
+          instr = 2; i += RLENGTH + 1; continue
+        }
+        if (c == "'\''" && !ident_char(prev)) {
+          j = 0
+          if (substr(s, i + 1, 1) == "\\") {
+            k = index(substr(s, i + 3), "'\''")
+            if (k > 0) j = i + 2 + k
+          } else {
+            for (k = 2; k <= 5; k++) {
+              if (substr(s, i + k, 1) == "'\''") { j = i + k; break }
+            }
+          }
+          if (j > 0) { out = out " "; prev = " "; i = j + 1; continue }
+        }
         out = out c
+        prev = c
         i++
       }
       return out
@@ -385,7 +441,7 @@ scan_lean() {
     BEGIN { depth = 0; instr = 0; top = 0 }
     {
       code = strip($0)
-      if (code ~ /(^|[^A-Za-z0-9_.])sorry([^A-Za-z0-9_]|$)/) print "sorry " FILENAME ":" FNR
+      if (has_sorry(code)) print "sorry " FILENAME ":" FNR
       line = code
       sub(/^[[:space:]]+/, "", line)
       if (line ~ /^namespace[[:space:]]+/) {
@@ -413,26 +469,38 @@ scan_lean() {
   ' "$@"
 }
 
-scan_targets=()
+# Generated files are scanned apart from hand-written ones: only definitions
+# the tools generated count for require_def and for the definition count.
+generated_targets=()
 for file in "${generated[@]}"; do
   case "${file##*/}" in
   *_Template.lean | Template.lean) continue ;;
-  *.lean) [ -f "$regen/$file" ] && scan_targets+=("$regen/$file") ;;
+  *.lean) [ -f "$regen/$file" ] && generated_targets+=("$regen/$file") ;;
   esac
 done
+handwritten_targets=()
 for file in ${handwritten[@]+"${handwritten[@]}"}; do
   case "$file" in
-  *.lean) [ -f "$output_dir/$file" ] && scan_targets+=("$repo_root/$output_dir/$file") ;;
+  *.lean)
+    if [ -f "$output_dir/$file" ] && [ ! -L "$output_dir/$file" ]; then
+      handwritten_targets+=("$repo_root/$output_dir/$file")
+    fi
+    ;;
   esac
 done
-[ "${#scan_targets[@]}" -gt 0 ] || die "no Lean file to scan; nothing was extracted"
+[ "${#generated_targets[@]}" -gt 0 ] || die "no generated Lean file to scan; nothing was extracted"
 
-scan_out="$work_dir/scan.txt"
+scan_generated="$work_dir/scan-generated.txt"
+scan_all="$work_dir/scan-all.txt"
 # Each file is scanned on its own so that comment and namespace state does not
 # carry over from one file to the next.
-: >"$scan_out"
-for target in "${scan_targets[@]}"; do
-  scan_lean "$target" >>"$scan_out"
+: >"$scan_generated"
+for target in "${generated_targets[@]}"; do
+  scan_lean "$target" >>"$scan_generated"
+done
+cp "$scan_generated" "$scan_all"
+for target in ${handwritten_targets[@]+"${handwritten_targets[@]}"}; do
+  scan_lean "$target" >>"$scan_all"
 done
 
 while IFS= read -r where; do
@@ -441,26 +509,26 @@ while IFS= read -r where; do
   "$repo_root/"*) where="${where#"$repo_root/"}" ;;
   esac
   fail_soft "sorry placeholder at $where"
-done < <(sed -n 's/^sorry //p' "$scan_out")
+done < <(sed -n 's/^sorry //p' "$scan_all")
 
 while IFS= read -r name; do
   if ! is_listed "$name" ${allow_axioms[@]+"${allow_axioms[@]}"}; then
     fail_soft "axiom or opaque declaration '$name' is not listed as allow_axiom"
   fi
-done < <(sed -n 's/^axiom //p; s/^opaque //p' "$scan_out")
+done < <(sed -n 's/^axiom //p; s/^opaque //p' "$scan_all")
 for name in ${allow_axioms[@]+"${allow_axioms[@]}"}; do
-  grep -qx "axiom $name" "$scan_out" || grep -qx "opaque $name" "$scan_out" ||
+  grep -Fqx -- "axiom $name" "$scan_all" || grep -Fqx -- "opaque $name" "$scan_all" ||
     fail_soft "allow_axiom '$name' no longer appears in the model; remove it from the manifest"
 done
 
-defs="$(grep -c '^def ' "$scan_out" || true)"
+defs="$(grep -c '^def ' "$scan_generated" || true)"
 [ "$defs" -gt 0 ] || fail_soft "the regenerated model defines no function; nothing was extracted"
 for name in "${require_defs[@]}"; do
-  grep -qx "def $name" "$scan_out" ||
-    fail_soft "require_def '$name' is not defined by the regenerated model (missing, or translated as an axiom)"
+  grep -Fqx -- "def $name" "$scan_generated" ||
+    fail_soft "require_def '$name' is not defined by the regenerated model (missing, hand-written, or translated as an axiom)"
 done
 
 if [ "$failures" -gt 0 ]; then
   die "$failures problem(s); the committed model is not the one these tools produce from this source"
 fi
-echo "extraction-check: passed: $compared generated file(s) match the regeneration; $defs definition(s), ${#allow_axioms[@]} allowed axiom(s), ${#require_defs[@]} required definition(s) present."
+echo "extraction-check: passed: $compared generated file(s) match the regeneration; $defs generated definition(s), ${#allow_axioms[@]} allowed axiom(s), ${#require_defs[@]} required definition(s) present."

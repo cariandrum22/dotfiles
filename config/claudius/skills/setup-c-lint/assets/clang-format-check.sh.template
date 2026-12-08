@@ -6,13 +6,20 @@ set -euo pipefail
 # `clang-format --dry-run --Werror` alone passes in cases where nothing was
 # checked against the project style:
 # - without a `.clang-format` it silently uses the LLVM style,
-# - with `DisableFormat: true` it accepts every file,
+# - with `DisableFormat: true` (in any spelling YAML accepts) it accepts every
+#   file,
+# - a `.clang-format` in a subdirectory replaces the root style for the files
+#   below it,
+# - `.clang-format-ignore` can skip every file,
 # - without file arguments it formats standard input.
 # Formatting output also differs between LLVM major releases. This script
-# fails in each of these cases.
+# fails in each of these cases. It always applies the root `.clang-format`
+# (`--style=file:<root>/.clang-format`), so a nested style file cannot change
+# what is checked.
 #
 # Usage: clang-format-check.sh [file...]
-# Without arguments it checks every tracked C and C++ file.
+# Without arguments it checks every tracked C and C++ file. A relative path
+# is taken from the current directory.
 
 required_major="{{LLVM_MAJOR}}"
 
@@ -23,9 +30,15 @@ fail() {
 
 command -v git >/dev/null 2>&1 || fail "git not found on PATH."
 command -v clang-format >/dev/null 2>&1 || fail "clang-format not found on PATH."
-cd "$(git rev-parse --show-toplevel)" || fail "not inside a git work tree."
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || fail "not inside a git work tree."
+# Relative arguments name files from the caller's directory; the script
+# works from the root, so they get the caller's path below the root.
+prefix="$(git rev-parse --show-prefix)" || fail "git rev-parse --show-prefix failed."
+[ -n "$root" ] || fail "not inside a git work tree."
+cd "$root" || fail "cannot change to the repository root $root."
+root="$(pwd -P)"
 
-version="$(clang-format --version)"
+version="$(clang-format --version 2>&1)" || fail "clang-format --version failed: $version"
 major="$(printf '%s\n' "$version" | sed -n 's/.*version \([0-9][0-9]*\)\..*/\1/p' | head -n 1)"
 if [ "$major" != "$required_major" ]; then
   fail "clang-format $required_major is required, found: $version"
@@ -34,17 +47,49 @@ fi
 if [ ! -f .clang-format ]; then
   fail "no .clang-format in the repository root; clang-format would fall back to the LLVM style."
 fi
-if grep -Eq '^[[:space:]]*DisableFormat:[[:space:]]*true' .clang-format; then
-  fail ".clang-format sets DisableFormat: true, so no file would be checked."
+style="file:$root/.clang-format"
+
+# Style files below the root replace the root style for their directory in
+# editors and in `clang-format -i`, while this gate keeps the root style.
+nested="$(git ls-files --cached --others --exclude-standard -- \
+  '*/.clang-format' '*/_clang-format')" || fail "git ls-files failed."
+if [ -f _clang-format ]; then
+  nested="$(printf '%s\n%s' "_clang-format" "$nested")"
 fi
+if [ -n "$nested" ]; then
+  printf '%s\n' "$nested" | sed 's/^/clang-format-check: nested style file: /' >&2
+  fail "style files other than the root .clang-format disable or override formatting;" \
+    "remove them and exclude vendored code with .clang-format-ignore."
+fi
+
+# DisableFormat is read from the configuration clang-format resolves, so
+# `True`, `yes`, `on`, and per-language sections are all caught.
+for probe in probe.c probe.cpp; do
+  dumped="$(clang-format --style="$style" --dump-config --assume-filename="$probe" 2>&1)" ||
+    fail "clang-format cannot read .clang-format: $dumped"
+  if printf '%s\n' "$dumped" | grep -Eiq '^DisableFormat:[[:space:]]*true'; then
+    fail ".clang-format sets DisableFormat for $probe, so no file would be checked."
+  fi
+done
+
+log="$(mktemp)"
+list="$(mktemp)"
+trap 'rm -f "$log" "$list"' EXIT
 
 files=()
 if [ "$#" -gt 0 ]; then
-  files=("$@")
+  for arg in "$@"; do
+    case "$arg" in
+    /*) files+=("$arg") ;;
+    *) files+=("$prefix$arg") ;;
+    esac
+  done
 else
+  git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.cxx' '*.h' '*.hh' '*.hpp' '*.hxx' >"$list" ||
+    fail "git ls-files failed."
   while IFS= read -r -d '' file; do
     files+=("$file")
-  done < <(git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.cxx' '*.h' '*.hh' '*.hpp' '*.hxx')
+  done <"$list"
 fi
 if [ "${#files[@]}" -eq 0 ]; then
   fail "no tracked C or C++ files to check."
@@ -52,10 +97,19 @@ fi
 
 status=0
 printf '%s\0' "${files[@]}" |
-  xargs -0 clang-format --dry-run --Werror --style=file || status=$?
+  xargs -0 clang-format --verbose --dry-run --Werror --style="$style" >"$log" 2>&1 || status=$?
+grep -v '^Formatting \[[0-9]*/[0-9]*\] ' "$log" >&2 || true
 if [ "$status" -ne 0 ]; then
   echo "clang-format-check: run 'clang-format -i <files>' and review the diff." >&2
   fail "formatting drift or a clang-format error (xargs status $status)."
 fi
 
-echo "clang-format-check: ${#files[@]} file(s) match .clang-format (clang-format $major)."
+# clang-format prints one 'Formatting [i/n] <file>' line per file it checked;
+# files matched by .clang-format-ignore are skipped without one.
+checked="$(grep -c '^Formatting \[[0-9]*/[0-9]*\] ' "$log" || true)"
+if [ "$checked" -eq 0 ]; then
+  fail ".clang-format-ignore skips all ${#files[@]} file(s); nothing was checked."
+fi
+
+echo "clang-format-check: $checked of ${#files[@]} file(s) checked against .clang-format" \
+  "(clang-format $major); $((${#files[@]} - checked)) skipped by .clang-format-ignore."

@@ -21,7 +21,8 @@ _meta-fmt mode:
     while IFS= read -r -d '' file; do
         count=$((count + 1))
         "{{ just_executable() }}" --justfile "$file" --fmt {{ mode }} || status=1
-    done < <(git ls-files -z -- justfile '*/justfile' '*.just')
+    done < <(git ls-files -z -- ':(icase)justfile' ':(icase).justfile' \
+        ':(icase)*/justfile' ':(icase)*/.justfile' '*.just')
     if [ "$count" -eq 0 ]; then
         echo "meta-fmt: no tracked justfile found" >&2
         exit 1

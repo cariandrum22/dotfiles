@@ -11,8 +11,11 @@ set -euo pipefail
 # - Ruff exits 0 when the configuration excludes every Python file (it still
 #   checks pyproject.toml), and it only warns when it drops part of the
 #   configuration.
+# - `ruff format --check` prints nothing and exits 0 when [tool.ruff.format]
+#   excludes every file, although `ruff check` still selects them.
 # - mypy exits 0 when pyproject.toml has an option it does not know, or an
 #   override section that matches no module.
+# A run that does not report at least one checked file is a failure.
 
 gate="${1:-}"
 
@@ -107,6 +110,11 @@ ruff-format-check)
     echo "python-lint-check: run 'ruff format' and review the diff." >&2
   fi
   check_ruff_output
+  # The summary line is '<n> file(s) already formatted'; without it, or with
+  # n = 0, the formatter checked nothing.
+  if ! printf '%s\n' "$output" | grep -Eq '^[1-9][0-9]* files? already formatted$'; then
+    fail "ruff format --check reported no formatted file, so nothing was checked."
+  fi
   ;;
 mypy-check)
   # No arguments: the targets come from `files` in [tool.mypy].
@@ -116,6 +124,9 @@ mypy-check)
   fi
   if printf '%s\n' "$output" | grep -E 'Unrecognized option|unused section\(s\)' >/dev/null; then
     fail "mypy ignored part of [tool.mypy]; fix the reported option or section."
+  fi
+  if ! printf '%s\n' "$output" | grep -Eq '^Success: no issues found in [1-9][0-9]* source files?$'; then
+    fail "mypy did not report checking at least one source file, so nothing was checked."
   fi
   ;;
 *)

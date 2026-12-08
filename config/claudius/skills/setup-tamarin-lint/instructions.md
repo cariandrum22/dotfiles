@@ -132,12 +132,13 @@ treated as a pass.
 - A lemma declared in the theory source is missing from the results, for
   example because a preprocessor flag removed it.
 - A lemma or restriction mentions an action fact that no rule produces
-  (`wellformed` and `prove` modes). Tamarin verifies an all-traces lemma about
+  (every mode, including `prove` for a theory recorded with `-` in the
+  executability list). Tamarin verifies an all-traces lemma about
   such an action vacuously and prints no warning, so a misspelled action name
   passes every other check. The script reads the theory as Tamarin prints it
   back, after includes, macros, and preprocessor flags are resolved.
-- No `.spthy` file is found, or `tamarin-prover` or a `timeout` command is
-  missing.
+- No `.spthy` file is found, `git ls-files` fails, or `tamarin-prover` or a
+  `timeout` command is missing.
 
 Optional environment variables:
 
@@ -170,7 +171,9 @@ path exactly as `git ls-files` prints it.
 If the file already exists, inspect it and ask the user before changing it.
 
 If the user states that a theory deliberately has no executability lemma, record
-`<theory path> -`. A theory with no entry fails `prove` mode. Report theories
+`<theory path> -` as its only entry. A theory with no entry, a lemma listed
+twice, `-` next to a lemma, or a line that is not `<theory path> <lemma name>`
+fails `prove` mode. Report theories
 that have no `exists-trace` lemma at all, and leave the decision to the user.
 
 ### 4. List helper lemmas and restrictions for review

@@ -11,33 +11,35 @@ so this policy treats every project warning as an error.
 1. **purs** (REQUIRED - Compiler and Linter)
    - Type checker and the only source of lint diagnostics
    - Invoked through Spago, not directly
-   - Install: `npm install purescript`
+   - Install: `npm install --save-dev --save-exact purescript@<version>`
 
 2. **spago** (REQUIRED - Build Tool, `spago.yaml`)
    - Package manager and build tool; promotes warnings to errors and checks the dependency list
    - Run: `spago build`, `spago test`
-   - Install: `npm install spago` (1.x)
+   - Install: `npm install --save-dev --save-exact spago@<version>` (1.x)
    - Check `spago --version` before relying on the commands below. Versions 0.21 and older
      are the legacy Haskell implementation that reads `spago.dhall`; some package sources
      still ship it under the name `spago`. See "Legacy `spago.dhall` Projects".
 
 3. **purs-tidy** (REQUIRED - Formatter)
-   - Check: `purs-tidy check 'src/**/*.purs' 'test/**/*.purs'`
-   - Format: `purs-tidy format-in-place 'src/**/*.purs' 'test/**/*.purs'`
-   - Install: `npm install purs-tidy`
-   - Keep the globs quoted; `purs-tidy` expands them itself. Never include `.spago/` or
-     `output/`.
+   - Check: `./scripts/purs-tidy-check.sh` from `/setup-purescript-lint`. It lists the
+     `*.purs` files with git and passes them to `purs-tidy check`. A bare
+     `purs-tidy check '<glob>'` exits 0 when the glob matches no file, so it is not a gate.
+   - Format: `purs-tidy format-in-place 'src/**/*.purs' 'test/**/*.purs'` (adjust the globs
+     to the layout; never include `.spago/` or `output/`)
+   - Install: `npm install --save-dev --save-exact purs-tidy@<version>`
 
 4. **purescript-language-server** (REQUIRED - Language Server)
    - Editor diagnostics, imports and formatting through `purs ide`
-   - Install: `npm install purescript-language-server`
+   - Install: `npm install --save-dev --save-exact purescript-language-server@<version>`
 
 `psa` (`purescript-psa`) is NOT part of the toolchain for `spago.yaml` projects. Spago 1.x
 reports, censors and promotes warnings itself. `psa` is required only for legacy
 `spago.dhall` projects.
 
-Pin the versions of all four tools (dev shell, or `devDependencies` with a lockfile) and use
-the same versions in CI.
+Pin the versions of all four tools (Nix dev shell, or exact `devDependencies` with a
+committed `package-lock.json`) and use the same versions in CI. Never install them globally
+(`npm install -g`) or without a version.
 
 ### Warning Policy
 
@@ -138,7 +140,7 @@ Hooks and CI report problems; they never rewrite files.
 
 | Purpose | Command | Where |
 | --- | --- | --- |
-| Format check | `purs-tidy check 'src/**/*.purs' 'test/**/*.purs'` | pre-commit hook, CI |
+| Format check | `./scripts/purs-tidy-check.sh` | pre-commit hook, CI |
 | Strict build | clean-output `spago build --strict --pedantic-packages` (above) | pre-commit hook, CI |
 | Tests | `spago test` | CI |
 | Format | `purs-tidy format-in-place 'src/**/*.purs' 'test/**/*.purs'` | developer only |
@@ -164,7 +166,7 @@ GitHub Actions, with the toolchain pinned in `package.json` and `package-lock.js
   run: npm ci
 
 - name: Format check
-  run: npx purs-tidy check 'src/**/*.purs' 'test/**/*.purs'
+  run: ./scripts/purs-tidy-check.sh
 
 - name: Strict build
   run: npx spago build --strict --pedantic-packages

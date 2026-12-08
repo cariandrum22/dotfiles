@@ -10,6 +10,7 @@ Every step is check-only, uses `--locked`, and runs on the pinned toolchain.
 | Step | Command | Fails on |
 | --- | --- | --- |
 | toolchain | `rustup toolchain install` | the pinned release, a component, or a target cannot be installed |
+| Python | `actions/setup-python` with `python-version: "3.15"` | Python 3.15 cannot be installed |
 | lint inheritance | `./scripts/workspace-lints-check.py` | a member that does not inherit `[workspace.lints]` |
 | format | `./scripts/cargo-fmt-check.sh` | formatting drift, ignored rustfmt options |
 | lint | `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | any Clippy or compiler warning |
@@ -21,10 +22,12 @@ Then one step per selected component: `cargo deny --locked check`,
 
 Notes:
 
-- The template has only `run:` steps, so it adds no third-party action. If the
-  project's workflow uses an action to install Rust, keep it pinned to a full
-  commit SHA and make sure it installs the release from `rust-toolchain.toml`,
-  not a floating channel.
+- The only action of the template is `actions/setup-python`, pinned to a full
+  commit SHA, for the Python scripts (they need 3.15 or newer). Drop it when
+  the job runs in a Nix dev shell that provides Python 3.15. If the project's
+  workflow uses an action to install Rust, keep it pinned to a full commit SHA
+  and make sure it installs the release from `rust-toolchain.toml`, not a
+  floating channel.
 - `rustup toolchain install` without arguments needs rustup 1.28 or newer. Do
   not rely on rustup installing the toolchain on first use; current rustup
   releases warn that this behavior is deprecated.

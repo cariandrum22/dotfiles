@@ -145,7 +145,8 @@ What the scripts do, and why:
   with warnings in the source. The script builds into its own directory
   (`dist-newstyle/strict-check`, or `.stack-work-strict`) with
   `-Werror -fforce-recomp`, includes test suites and benchmarks, and fails
-  when the project file does not name `-Wall`.
+  when the project file does not name `-Wall` outside a comment (full-line or
+  trailing).
 
 ### 5. Create or update `.hlint.yaml`
 

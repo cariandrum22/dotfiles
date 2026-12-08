@@ -44,8 +44,9 @@ wait for approval before editing any of them.
 
 - The project must have a root `Cargo.toml`.
 - The active Rust toolchain must provide `cargo`, `rustfmt`, and `clippy`.
-- `python3` 3.15 or newer where hooks and CI run (the lint inheritance check
-  uses `tomllib`).
+- `python3` 3.15 or newer where hooks and CI run, for the lint inheritance
+  and crate dependency checks. The scripts refuse to run on an older Python.
+  The CI template installs it with `actions/setup-python`.
 - `Cargo.lock` must be committed. Every gate passes `--locked`, so a missing or
   outdated lock file fails the gate instead of being rewritten by it. If the
   project ignores `Cargo.lock`, report it and ask before changing that.

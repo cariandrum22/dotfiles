@@ -20,7 +20,7 @@ Usage: workspace-lints-check.py
 
 import json
 import os
-import subprocess
+import subprocess  # noqa: S404 - runs cargo metadata only
 import sys
 from pathlib import Path
 
@@ -41,7 +41,7 @@ def load_metadata() -> dict:
     cargo = os.environ.get("CARGO", "cargo")
     command = [cargo, "metadata", "--format-version", "1", "--no-deps"]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        result = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
     except OSError as error:
         message = f"cannot run {cargo}: {error}"
         raise CheckError(message) from error

@@ -191,7 +191,9 @@ check_actions() {
 
 executability_lemmas() {
   if [ -f "$executability_file" ]; then
-    awk -v theory="$1" '$1 == theory && NF >= 2 { print $2 }' "$executability_file"
+    # A line for the theory that is not '<theory> <lemma>' prints a name no
+    # lemma can have, so it is reported instead of being skipped.
+    awk -v theory="$1" '$1 == theory { print (NF == 2 ? $2 : "?malformed") }' "$executability_file"
   fi
 }
 
@@ -221,7 +223,8 @@ check_load() {
     run_tamarin "$load_timeout" --quit-on-warning "$file" || status=$?
   fi
   check_run "$file" "$mode check" "$load_timeout" "$status" || return 0
-  if [ "$mode" = "wellformed" ] && ! check_actions "$file"; then
+  # Tamarin prints the theory back in every mode, --parse-only included.
+  if ! check_actions "$file"; then
     return 0
   fi
   echo "tamarin-check: $file: $mode check passed"
@@ -237,6 +240,20 @@ check_executability() {
 
   if [ "${#names[@]}" -eq 0 ]; then
     fail "$file: no executability lemma listed in $executability_file"
+    return 1
+  fi
+  for lemma in "${names[@]}"; do
+    if [ "$lemma" = "?malformed" ]; then
+      fail "$file: an entry in $executability_file is not '<theory> <lemma name>'"
+      return 1
+    elif [ "$lemma" = "-" ] && [ "${#names[@]}" -gt 1 ]; then
+      fail "$file: '-' (no executability lemma) conflicts with the other entries in $executability_file"
+      return 1
+    fi
+  done
+  lemma="$(printf '%s\n' "${names[@]}" | sort | uniq -d | head -n 1)"
+  if [ -n "$lemma" ]; then
+    fail "$file: $lemma is listed more than once in $executability_file"
     return 1
   fi
   if [ "${names[0]}" = "-" ]; then
@@ -276,6 +293,9 @@ check_all_lemmas() {
   local file="$1" status=0 results lemma quantifier result
   run_tamarin "$prove_timeout" --quit-on-warning --prove "$file" || status=$?
   check_run "$file" "lemma run" "$prove_timeout" "$status" || return 0
+  # Runs here too: a theory recorded with no executability lemma ('-') never
+  # reaches the check in check_executability.
+  check_actions "$file" || return 0
 
   results="$(summary_results)"
   if [ -z "$results" ]; then
@@ -321,12 +341,19 @@ files=()
 if [ "$#" -gt 0 ]; then
   files=("$@")
 else
+  if ! listing="$(git ls-files -- '*.spthy')"; then
+    echo "tamarin-check: git ls-files failed; nothing was checked." >&2
+    exit 1
+  fi
   while IFS= read -r file; do
+    if [ -z "$file" ]; then
+      continue
+    fi
     if [ -n "$exclude_pattern" ] && printf '%s\n' "$file" | grep -Eq -- "$exclude_pattern"; then
       continue
     fi
     files+=("$file")
-  done < <(git ls-files -- '*.spthy')
+  done <<<"$listing"
 fi
 
 if [ "${#files[@]}" -eq 0 ]; then

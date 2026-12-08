@@ -1,8 +1,9 @@
 version: 1
 name: setup-go-lint
 description: >-
-  Set up goimports and a strict golangci-lint gate for a Go module with
-  check-only hooks. Use when adding Go formatting and lint gates.
+  Set up a goimports format check and a strict golangci-lint gate, both run
+  by golangci-lint v2, for a Go module with check-only hooks. Use when adding
+  Go formatting and lint gates.
 targets:
   claude-code:
     invocation: manual

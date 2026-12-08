@@ -59,6 +59,7 @@ wait for approval before editing any of them.
   Nix flake carries it; any other Charon runs it through `rustup` and would
   install it on first use, which the gate refuses to do.
 - `timeout` or `gtimeout`. The gate refuses to run without a time limit.
+- `jq`, which reads `lake-manifest.json`. The gate fails without it.
 - Do NOT run installation commands automatically. Tell the user the commands
   from [toolchain.md](references/toolchain.md).
 
@@ -183,9 +184,10 @@ are decisions for the user, made in a reviewed change of their own.
 A pass shows that the committed model is byte-identical to the one the pinned
 Charon and Aeneas produce from the current crate source, `Cargo.lock`, and the
 manifest options; that the tools reported no item they could not translate;
-that every function in `require_def` became a Lean definition; that every
-`axiom` and `opaque` in the model and in the hand-written files is listed;
-and that the Lean project pins the matching Aeneas Lean library. It is
+that every function in `require_def` became a Lean definition in a generated
+file; that every `axiom` and `opaque` in the model and in the hand-written
+files is listed; and that the Lean project pins the matching Aeneas Lean
+library. It is
 evidence for an exact-source argument.
 
 It does not show:
