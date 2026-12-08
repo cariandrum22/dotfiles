@@ -61,15 +61,25 @@ bounded model checker with its solver.
    revision, pin files and the versions they hold, digests you computed, the
    commands you ran, and their full results. Resolve every mutable tag or
    branch name to an immutable identity, and every downloaded artifact to a
-   digest. Leave the rest as `TODO(user)`.
-5. Record failures, timeouts, unknown results, and every exclusion as
+   digest, including a solver or backend bundle a verifier installs at run
+   time (`Verifier bundle digests`). When the project binds releases with
+   `/setup-release-provenance`, compute the `Verified configuration digest`
+   for the configuration this run used, as its
+   `references/release-binding.md` describes; otherwise write `-`. Leave
+   the rest as `TODO(user)`.
+5. Write a URL as an autolink (`<https://...>`). For a negative control or
+   exit condition that cannot apply to the route, write
+   `n/a — <reason>` in its observed column; the check reports it as `n/a`
+   for a reviewer, never as a pass. Do not mark a row n/a to avoid running
+   a control the route can run.
+6. Record failures, timeouts, unknown results, and every exclusion as
    observed. Do not rerun with weaker settings, broader assumptions, or fewer
    obligations to obtain a pass. If a setting must change, that is a new trial
    with its own record, and the change is listed under "Deviations".
-6. If earlier trials of the route failed, list their barriers under
+7. If earlier trials of the route failed, list their barriers under
    "Earlier failures carried as regression cases" and say for each whether it
    is resolved, retained as a reviewed assumption, or still open.
-7. Report the path, the gates the trial provides evidence for, and the
+8. Report the path, the gates the trial provides evidence for, and the
    fields left for a person.
 
 ## Mode: check

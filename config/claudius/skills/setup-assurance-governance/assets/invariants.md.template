@@ -26,5 +26,6 @@ Write one property per row such that a counterexample can show a violation.
    verification condition changes, mark the affected rows "Re-verification
    required" and state the scope. Show a person the diff for the removal of an
    ID or the weakening of a requirement. Make the reason for an exception
-   traceable to its decision record in
-   [`docs/decisions/`](decisions/README.md).
+   traceable to its decision record: in `docs/decisions/` when the project
+   keeps decision records there (`/decision-record` creates that directory
+   and its README), otherwise in the ADR directory.

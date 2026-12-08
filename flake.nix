@@ -400,6 +400,7 @@
             gnugrep
             gnused
             jq
+            markdownlint-cli
             nodejs
             python315
             ruff

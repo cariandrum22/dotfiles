@@ -108,7 +108,8 @@ not settle any item below.
       before compilation. Evidence: TODO(user)
 
 If another specification states the same meaning, record which one governs
-each Claim and the relationship between them in `docs/assurance/assumptions.md`.
+each Claim and the relationship between them in
+`docs/assurance/assumptions.md`.
 
 ## Review
 

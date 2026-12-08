@@ -71,6 +71,8 @@ def trial() -> str:
             "Isolation environment",
             "Differences from production configuration",
             "Treatment of each difference",
+            "Verified configuration digest",
+            "Verifier bundle digests",
         ),
         "x",
     )
@@ -333,6 +335,144 @@ def review_cases() -> None:
     )
 
 
+def na_cases() -> None:
+    """Pilot findings F5, F11, F14, F16: autolinks, n/a rows, person cells."""
+    url = "https://example.invalid/runs/1"
+    gate = "| proof-validation | `logs/run.txt` |"
+    # F5: an autolink is external evidence, as a bare URL is (MD034).
+    expect(
+        "F5 autolink gate evidence",
+        edited(gate, f"| proof-validation | <{url}> |"),
+        [],
+        0,
+        (f"external\t{TRIAL}\tgate proof-validation\t{url}", "| external |"),
+    )
+    expect(
+        "F5 autolink observed result",
+        edited("| 0 | pass | `logs/run.txt` |", f"| 0 | pass | <{url}> |"),
+        [],
+        0,
+        (f"external\t{TRIAL}\tObserved results row 1\t{url}",),
+    )
+    expect(
+        "F5 autolink that is not a URL",
+        edited(gate, "| proof-validation | <logs/run.txt> |"),
+        [],
+        1,
+        (f"missing\t{TRIAL}\tgate proof-validation",),
+    )
+    # F11: a control or exit condition that does not apply, with a reason.
+    stale = "| Stale generated output | rejected | n/a — {} | n/a — {} |\n"
+    known_valid = "| Known-valid control |"
+    reason = "the route generates no output"
+    expect(
+        "F11 control n/a with reason",
+        edited(known_valid, stale.format(reason, "none") + known_valid),
+        [],
+        0,
+        (f"n/a\t{TRIAL}\tnegative control Stale generated output\t{reason}",),
+    )
+    for label, row, needle in (
+        (
+            "F11 control n/a without reason",
+            "| Stale generated output | rejected | n/a | - |\n",
+            "n/a needs a reason",
+        ),
+        (
+            "F11 control n/a with TODO reason",
+            "| Stale generated output | rejected | n/a — TODO | - |\n",
+            "n/a needs a reason",
+        ),
+    ):
+        expect(label, edited(known_valid, row + known_valid), [], 1, (needle,))
+    mutant = "| Semantic mutant of the implementation | rejected | rejected (exit 1) |"
+    removed = "| Required obligation removed | rejected | rejected (exit 1) |"
+    text = trial().replace(
+        mutant,
+        "| Semantic mutant of the implementation | rejected | n/a — none |",
+    )
+    text = text.replace(removed, "| Required obligation removed | rejected | n/a — x |")
+    expect(
+        "F11 every known-bad control n/a",
+        files(text),
+        [],
+        1,
+        (f"missing\t{TRIAL}\tsection Negative controls\tno known-bad control",),
+    )
+    placeholder = "| A proof placeholder (such as `sorry`) is present |"
+    expect(
+        "F11 exit condition n/a",
+        edited(
+            f"{placeholder} no | `logs/run.txt` |",
+            f"{placeholder} n/a — the route has no placeholder | n/a — none |",
+        ),
+        [],
+        0,
+        (f"n/a\t{TRIAL}\texit condition A proof placeholder",),
+    )
+    expect(
+        "F11 exit condition bare n/a",
+        edited(f"{placeholder} no |", f"{placeholder} n/a |"),
+        [],
+        1,
+        ("n/a needs a reason",),
+    )
+    # Required evidence on a row that applies cannot be n/a.
+    expect(
+        "F11 evidence n/a on a row that applies",
+        edited("| 0 | pass | `logs/run.txt` |", "| 0 | pass | n/a — not kept |"),
+        [],
+        1,
+        (f"missing\t{TRIAL}\tObserved results row 1\tevidence is required: the row",),
+    )
+    expect(
+        "F11 gate evidence n/a",
+        edited(gate, "| proof-validation | n/a — not kept |"),
+        [],
+        1,
+        (f"missing\t{TRIAL}\tgate proof-validation",),
+    )
+    # F11: a person's cell left TODO(user) is open; a plain TODO is missing.
+    owner = "| the language | Alice |"
+    expect(
+        "F11 owner TODO(user) is open",
+        edited(owner, "| the language | TODO(user) |"),
+        [],
+        0,
+        (f"open\t{TRIAL}\tTrusted boundary row 1: Owner",),
+    )
+    expect(
+        "F11 owner TODO is missing",
+        edited(owner, "| the language | TODO |"),
+        [],
+        1,
+        (f"missing\t{TRIAL}\tTrusted boundary row 1: Owner",),
+    )
+    expect(
+        "F11 semantic contract TODO(user) is missing",
+        edited(owner, "| TODO(user) | Alice |"),
+        [],
+        1,
+        (f"missing\t{TRIAL}\tTrusted boundary row 1: Semantic contract",),
+    )
+    expect(
+        "F11 acceptance criteria TODO(user) is open",
+        edited("| Acceptance criteria | x |", "| Acceptance criteria | TODO(user) |"),
+        [],
+        0,
+        (f"open\t{TRIAL}\tTrial: Acceptance criteria",),
+    )
+    # F14, F16: the verified configuration digest and verifier bundle digests.
+    for name in ("Verified configuration digest", "Verifier bundle digests"):
+        expect(
+            f"F14/F16 {name} required",
+            edited(f"| {name} | x |\n", ""),
+            [],
+            1,
+            (f"missing\t{TRIAL}\tScope and configuration: {name}\tempty or TODO",),
+        )
+
+
 def main() -> int:
     """Run every case and report failures."""
     if not TEMPLATE.is_file():
@@ -468,6 +608,7 @@ def main() -> int:
         ("invalid\tdocs/qualification/example/trial-2.md\tfile name",),
     )
     review_cases()
+    na_cases()
     for failure in FAILURES:
         sys.stderr.write(f"FAIL {failure}\n")
     if FAILURES:

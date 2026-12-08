@@ -7,7 +7,8 @@ TODO marks a value someone still has to supply. TODO(user) marks a human
 decision: leave it for the person who holds the authority, never infer it.
 Write "none" or "n/a: <reason>" rather than deleting a field. Write every
 repository path in backticks (`specs/example.md`); the check requires each
-to be an existing file. Code blocks (``` or ~~~) are not read.
+to be an existing file. Write a URL as an autolink, <https://...>; a bare
+URL fails markdownlint. Code blocks (``` or ~~~) are not read.
 -->
 
 - Status: Draft
@@ -24,7 +25,8 @@ property, under which conditions and configuration.
 - Subject: TODO <!-- the implementation or model, by path and component -->
 - Included: TODO <!-- operations, inputs, and states covered -->
 - Excluded: TODO <!-- what the Claim says nothing about -->
-- Dependencies: TODO <!-- from input interpretation to commitment and execution -->
+- Dependencies: TODO
+  <!-- from input interpretation to commitment and execution -->
 - Effect paths and closure: TODO
   <!-- For a Claim about effects or protected state: every path that can
   produce the effect or change the state (administrative, migration,
@@ -41,7 +43,8 @@ a human decision; until it is recorded, the Claim is treated as critical. -->
 - Irreversibility: TODO
 - Adversarial reachability: TODO
 - Shared-dependency impact: TODO
-- Proposed classification: TODO <!-- a proposal with reasons, not a determination -->
+- Proposed classification: TODO
+  <!-- a proposal with reasons, not a determination -->
 - Determination: TODO(user) <!-- critical | not critical -->
 - Determined by: TODO(user)
 - Decision record: TODO(user) <!-- DEC-YYYY-MM-DD-<slug> -->
@@ -57,9 +60,11 @@ a human decision; until it is recorded, the Claim is treated as critical. -->
   stated independently of the implementation, validated as a specification,
   changes reviewed separately, traced both ways to requirements, verified
   code is the production code. Otherwise "n/a: independent". -->
-- Specification validated by: TODO(user) <!-- who agreed it; any role overlap -->
+- Specification validated by: TODO(user)
+  <!-- who agreed it; any role overlap -->
 - Formal property: TODO <!-- theorem or property name and statement -->
-- Other specifications: TODO <!-- each other statement of the same meaning and its relationship -->
+- Other specifications: TODO
+  <!-- each other statement of the same meaning and its relationship -->
 
 ## Verification route
 
@@ -67,7 +72,8 @@ a human decision; until it is recorded, the Claim is treated as critical. -->
 - Route: TODO
 - Route decision: TODO <!-- ADR for a non-default route, or "default route" -->
 - Commands: TODO
-- Bounds and exclusions: TODO <!-- input and exploration bounds, stubs, external models -->
+- Bounds and exclusions: TODO
+  <!-- input and exploration bounds, stubs, external models -->
 
 | Obligation | Kind | Location | Assumptions | Result |
 | --- | --- | --- | --- | --- |
@@ -84,6 +90,12 @@ a human decision; until it is recorded, the Claim is treated as critical. -->
   <!-- Differences between the verified and the released configuration, and
   why each cannot affect the property. A difference that could affect it
   needs evidence for the release configuration instead. -->
+- Verified configuration digest: TODO
+  <!-- sha256:<64 hex> of the release configuration file written with the
+  values the verification ran under (/setup-release-provenance,
+  references/release-binding.md), or "n/a: <reason>" when releases are not
+  bound. The release binding record copies it; the release must be built
+  from the Source revision above (see that reference). -->
 - Artifact identifiers: TODO
 
 ## Chain of connections
@@ -99,7 +111,8 @@ tested, reviewed, assumed. -->
 
 ## Assumptions and trusted base
 
-- Trusted base: TODO <!-- tools, checkers, translators, models, axioms trusted -->
+- Trusted base: TODO
+  <!-- tools, checkers, translators, models, axioms trusted -->
 
 | Assumption | Owner | Enforcement or review | Detection and response |
 | --- | --- | --- | --- |
@@ -139,17 +152,20 @@ been verified or is documented only, and by whom. -->
 - Produced by: TODO <!-- people, tools, and AI systems -->
 - Directed by: TODO
 - Reviewed by: TODO(user)
-- Assessed by another person: TODO(user) <!-- someone who neither produced nor decides -->
+- Assessed by another person: TODO(user)
+  <!-- someone who neither produced nor decides -->
 - Limits of independence: TODO(user)
 
 ## Exceptions
 
-- Exceptions: TODO <!-- none, or decision records; an exception changes no status -->
+- Exceptions: TODO
+  <!-- none, or decision records; an exception changes no status -->
 
 ## Re-evaluation
 
 - Watch paths: TODO <!-- backticked globs, e.g. `specs/**` -->
-- Other conditions: TODO <!-- tool defects, assumption failures, new paths, counterexamples -->
+- Other conditions: TODO
+  <!-- tool defects, assumption failures, new paths, counterexamples -->
 
 ## Status history
 

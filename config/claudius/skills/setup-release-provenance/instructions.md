@@ -115,7 +115,25 @@ published artifact with an attestation, and report the output. See
 [release-binding.md](references/release-binding.md) for the arguments, the
 configuration digest, and what each failure means.
 
-### 4. Prepare a binding record for a release
+### 4. Record the verified configuration digest
+
+For each Claim record or trial that a release will rely on, compute the
+configuration digest of the verification run it cites, as
+[release-binding.md](references/release-binding.md) describes, and record
+it as `Verified configuration digest` (the Claim's "Verified identity", or
+the trial's "Scope and configuration"). Use the settings that run actually
+used, read from its log or configuration; if they are not recorded, list
+the gap and leave the field `TODO`. Never compute it from the release
+workflow's values to make the digests agree.
+
+### 5. Prepare a binding record for a release
+
+Before the tag is created, compare the commit to be tagged with the
+`Source revision` of the Claim record or trial. If they differ, stop and
+report: either the verified commit is tagged, or the verification is run
+again at the commit to be tagged and recorded first (see "Binding to the
+tagged commit" in [release-binding.md](references/release-binding.md)).
+Do not create or move the tag yourself unless the user asks.
 
 When the user prepares a release, create
 `docs/releases/<version>/binding.md` from the template, replacing every
@@ -126,7 +144,7 @@ trial the user names; if neither records them, list the gap and leave the
 fields `TODO`. Run the check, paste its complete output, and leave the review
 and decision fields `TODO(user)`.
 
-### 5. Finish cleanly
+### 6. Finish cleanly
 
 Summarize:
 

@@ -24,11 +24,20 @@ is recorded with /decision-record and cites this record.
 
 <!-- Copied from the Claim record's "Verified identity" or from the
 qualification trial's "Scope and configuration". The check reads these
-four fields. -->
+four fields.
 
-- Source record: TODO <!-- CLM-NNN, or docs/qualification/<route>/trial-NNN.md -->
+The tag must point at the verified source revision. If commits landed
+between the verification and the tag, re-run the verification at the
+release commit and record it first (references/release-binding.md of
+/setup-release-provenance); never copy an older revision here. -->
+
+- Source record: TODO
+  <!-- CLM-NNN, or docs/qualification/<route>/trial-NNN.md -->
 - Verified source revision: TODO <!-- 40-character commit SHA -->
-- Verified configuration digest: TODO <!-- sha256:<64 hex> of the configuration file the evidence holds for -->
+- Verified configuration digest: TODO
+  <!-- sha256:<64 hex> of the configuration file the evidence holds for,
+  copied from the source record's "Verified configuration digest" -->
+
 - Configuration difference basis: TODO
   <!-- "none: identical" when the release configuration is the verified one.
   Otherwise the Claim or trial section that records each difference and why it
@@ -62,5 +71,7 @@ TODO: output of scripts/release-binding-check.sh
 ## Review and decision
 
 - Reviewed by: TODO(user)
-- Limits of independence: TODO(user) <!-- who produced, directed, reviewed, decides -->
-- Release decision record: TODO(user) <!-- DEC-YYYY-MM-DD-<slug>, recorded with /decision-record -->
+- Limits of independence: TODO(user)
+  <!-- who produced, directed, reviewed, decides -->
+- Release decision record: TODO(user)
+  <!-- DEC-YYYY-MM-DD-<slug>, recorded with /decision-record -->

@@ -14,6 +14,13 @@ value outside its vocabulary, a misnamed trial file). Fenced code blocks and
 HTML comments are not read. It then prints, per route and gate, which trials
 carry evidence and the worst status among them.
 
+A URL, bare or as an autolink (`<https://...>`), is external evidence. A
+negative control or exit condition that does not apply is written
+`n/a — <reason>` in its observed column and is reported as `n/a`, not as a
+pass; a reason is required, and required evidence on a row that applies is
+never n/a. A field or column reserved for a person that is still
+`TODO(user)` is reported as `open`.
+
 A clean run shows that the records are complete and consistent with the
 repository. It does not show that a route is qualified; that is a recorded
 human decision. The script is read-only.
@@ -55,6 +62,9 @@ ROUTE_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 PIPE_RE = re.compile(r"(?<!\\)\|")
 LINK_RE = re.compile(r"^\[[^\]]*\]\(([^)]+)\)$")
+AUTOLINK_RE = re.compile(r"^<(https?://[^\s<>]+)>$")
+# `n/a — <reason>`; an en dash, a hyphen, or a colon also separates the reason.
+NA_RE = re.compile(r"^n/a\s*(?:\u2014|\u2013|-|:)\s*(.*)$", re.IGNORECASE)
 FIELD_SECTIONS = {
     "Trial": (
         "Trial",
@@ -85,8 +95,22 @@ FIELD_SECTIONS = {
         "Isolation environment",
         "Differences from production configuration",
         "Treatment of each difference",
+        "Verified configuration digest",
+        "Verifier bundle digests",
     ),
 }
+# Fields and table columns that hold a person's decision: `TODO(user)` there
+# is open, not missing. A plain `TODO` is still missing.
+PERSON_FIELDS = (
+    "Acceptance criteria",
+    "Governing requirement",
+    "Claims in scope",
+    "Responsible developer",
+    "Treatment of each difference",
+)
+PERSON_COLUMNS = (("Trusted boundary", "Owner"),)
+# Tables whose rows may be marked n/a, and the column that marks them.
+NA_COLUMNS = {"Exit conditions": "Observed", "Negative controls": "Observed outcome"}
 PERSON_SECTIONS = {
     "Review": (
         "Reviewed by",
@@ -298,10 +322,25 @@ def outcome_matches(expected: str, observed: str) -> bool:
 
 
 def clean_path(value: str) -> str:
-    """Strip backticks and Markdown link syntax from a path cell."""
+    """Strip backticks, Markdown link, and autolink syntax from a path cell."""
     value = value.strip().strip("`")
-    match = LINK_RE.match(value)
+    match = LINK_RE.match(value) or AUTOLINK_RE.match(value)
     return match.group(1).strip() if match else value
+
+
+def na_reason(value: str) -> str | None:
+    """Return the reason of an `n/a — <reason>` cell ("" when it has none).
+
+    Returns None when the cell is not marked n/a at all.
+    """
+    value = value.strip()
+    if value.lower() == "n/a":
+        return ""
+    match = NA_RE.match(value)
+    if match is None:
+        return None
+    reason = match.group(1).strip()
+    return "" if is_todo(reason) else reason
 
 
 def normalise(value: str) -> str:
@@ -358,11 +397,24 @@ class RecordChecker:
         self.facts.append(Fact(self.name, status, item, detail))
         return status
 
-    def evidence(self, item: str, value: str, *, allow_dash: bool = True) -> str:
-        """Check one evidence cell and return its status."""
+    def evidence(
+        self,
+        item: str,
+        value: str,
+        *,
+        allow_dash: bool = True,
+        row_na: str = "",
+    ) -> str:
+        """Check one evidence cell and return its status.
+
+        row_na is the reason when the row itself is marked n/a; its evidence
+        may then be `-` or n/a as well. Elsewhere, required evidence is never
+        n/a.
+        """
         value = clean_path(value)
-        if allow_dash and value in {"-", "n/a"}:
-            return "ok"
+        status = self.not_applicable(item, value, allow_dash=allow_dash, row_na=row_na)
+        if status:
+            return status
         if is_todo(value) or value in {"-", "n/a"}:
             return self.add("missing", item, "no evidence recorded")
         if value.startswith(("https://", "http://")):
@@ -381,6 +433,35 @@ class RecordChecker:
         if not target.is_file():
             return self.add("missing", item, f"evidence is not a file: {value}")
         return self.add("ok", item, value)
+
+    def not_applicable(
+        self,
+        item: str,
+        value: str,
+        *,
+        allow_dash: bool,
+        row_na: str,
+    ) -> str:
+        """Return the status of a `-` or n/a evidence cell, or '' for others."""
+        reason = na_reason(value)
+        if row_na and (value == "-" or reason is not None):
+            return self.add("n/a", item, reason or row_na)
+        if allow_dash and value in {"-", "n/a"}:
+            return "ok"
+        if allow_dash and reason:
+            return self.add("n/a", item, reason)
+        if reason:
+            return self.add("missing", item, "evidence is required: the row is not n/a")
+        return ""
+
+    def observed_na(self, item: str, observed: str) -> bool:
+        """Report an observed cell marked n/a; return whether it is marked."""
+        reason = na_reason(observed)
+        if reason:
+            self.add("n/a", item, reason)
+        elif reason is not None:
+            self.add("invalid", item, "n/a needs a reason: n/a — <reason>")
+        return reason is not None
 
     def block(self, item: str, detail: str) -> None:
         """Record a fact that prevents reliance on the trial."""
@@ -426,7 +507,7 @@ class RecordChecker:
             self.addressed = values.get("Gates addressed", "")
         for name in names:
             value = values.get(name, "")
-            if person and "TODO(user)" in value:
+            if (person or name in PERSON_FIELDS) and "TODO(user)" in value:
                 self.add("open", f"{section}: {name}", "left for a person")
             elif is_todo(value):
                 self.add("missing", f"{section}: {name}", "empty or TODO")
@@ -436,6 +517,16 @@ class RecordChecker:
                 self.add("invalid", f"{section}: {name}", f"not one of {RUN_BY_KINDS}")
             else:
                 self.add("ok", f"{section}: {name}")
+
+    def cell(self, section: str, index: int, column: str, value: str) -> None:
+        """Report an empty or TODO table cell; a person's TODO(user) is open."""
+        if not is_todo(value):
+            return
+        where = f"{section} row {index}: {column}"
+        if (section, column) in PERSON_COLUMNS and "TODO(user)" in value:
+            self.add("open", where, "left for a person")
+        else:
+            self.add("missing", where, "empty")
 
     def table(self, spec: tuple) -> list[dict[str, str]]:
         """Check a table's header, row count, and filled cells."""
@@ -452,17 +543,19 @@ class RecordChecker:
             self.add("missing", f"section {section}", f"fewer than {minimum} rows")
         for index, row in enumerate(records, start=1):
             for column in header:
-                if column != evidence_col and is_todo(row.get(column, "")):
-                    self.add("missing", f"{section} row {index}: {column}", "empty")
+                if column != evidence_col:
+                    self.cell(section, index, column, row.get(column, ""))
             if evidence_col and section != "Gate evidence":
                 allow = section not in EVIDENCE_REQUIRED and row.get(
                     "State",
                     "",
                 ).strip() in {"", "open"}
+                marker = row.get(NA_COLUMNS.get(section, ""), "")
                 self.evidence(
                     f"{section} row {index}",
                     row.get(evidence_col, ""),
                     allow_dash=allow,
+                    row_na=na_reason(marker) or "",
                 )
         return records
 
@@ -535,27 +628,41 @@ class RecordChecker:
             if condition in seen:
                 self.add("invalid", item, "listed more than once")
             seen.add(condition)
+            if self.observed_na(item, row.get("Observed", "")):
+                continue
             if observed == "yes":
                 self.block(item, "observed yes; the trial cannot be relied on")
             elif observed != "no" and not is_todo(observed):
-                self.add("invalid", item, "Observed must be yes or no")
+                self.add("invalid", item, "Observed must be yes, no, or n/a — <reason>")
         for condition in EXIT_CONDITIONS:
             if condition not in seen:
                 self.add("missing", f"exit condition {condition}", "row not found")
 
     def negative_controls(self, rows: list[dict[str, str]]) -> None:
-        """Block the trial on an observed outcome that differs from the expected."""
+        """Block the trial on an observed outcome that differs from the expected.
+
+        A control marked n/a is reported, not passed. When every known-bad
+        control is n/a, no known-bad input was run, and that is missing.
+        """
+        ran_known_bad = False
         for index, row in enumerate(rows, start=1):
             control = row.get("Control", "").strip()
             expected = row.get("Expected outcome", "").strip().lower()
             observed = row.get("Observed outcome", "").strip()
             item = f"negative control {control or index}"
+            marked = na_reason(observed) is not None
+            ran_known_bad = ran_known_bad or (known_bad(control) and not marked)
             if expected not in OUTCOMES:
                 self.add("invalid", item, f"Expected outcome must be one of {OUTCOMES}")
             elif known_bad(control) and expected != "rejected":
                 self.add("invalid", item, "a known-bad control is expected rejected")
+            elif self.observed_na(item, observed):
+                continue
             elif not is_todo(observed) and not outcome_matches(expected, observed):
                 self.block(item, f"observed '{observed}', expected '{expected}'")
+        if rows and not ran_known_bad:
+            detail = "no known-bad control was run: every one is n/a"
+            self.add("missing", "section Negative controls", detail)
 
     def regressions(self, rows: list[dict[str, str]]) -> None:
         """Check the state vocabulary of carried failures."""

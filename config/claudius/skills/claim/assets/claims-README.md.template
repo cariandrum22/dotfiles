@@ -4,7 +4,8 @@ A Claim names a piece of software or a model, a property it is said to
 have, and the conditions and configuration under which it is said to have
 it. Each Claim has one record in this directory.
 
-Governing requirement: TODO(user) <!-- the project's adopted standard and clauses -->
+Governing requirement: TODO(user)
+<!-- the project's adopted standard and clauses -->
 
 ## Identifiers
 

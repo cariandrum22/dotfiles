@@ -2525,6 +2525,83 @@ def release_binding_exit(
     return result.returncode, result.stdout + result.stderr
 
 
+def check_assured_rust_pilot_record_fixes(errors: list[str]) -> None:
+    """Pilot findings F5, F8-F11, F13, F14, F16, F20 on the record skills."""
+    skills = "config/claudius/skills"
+    governance = f"{skills}/setup-assurance-governance"
+    provenance = f"{skills}/setup-release-provenance"
+    qualify = f"{skills}/qualify-toolchain"
+    claim = f"{skills}/claim"
+    needles = {
+        f"{qualify}/assets/trial.md.template": [
+            "| Verified configuration digest | TODO",
+            "| Verifier bundle digests | TODO",
+            "`n/a — <reason>`",
+            "`<https://...>`",
+        ],
+        f"{qualify}/assets/qualification-check.py.template": [
+            "AUTOLINK_RE",
+            "n/a needs a reason",
+            "evidence is required: the row is not n/a",
+            "no known-bad control was run",
+            'PERSON_COLUMNS = (("Trusted boundary", "Owner"),)',
+        ],
+        f"{qualify}/references/gates.md": [
+            "| `n/a` |",
+            "Gate evidence is never `n/a`",
+        ],
+        f"{claim}/assets/claim.md.template": [
+            "- Verified configuration digest: TODO",
+        ],
+        f"{claim}/assets/claim-record-check.py.template": [
+            '"Verified configuration digest",',
+            "(the manifest has no entries yet)",
+            "the record has {recorded}",
+        ],
+        f"{governance}/instructions.md": [
+            "### 8. Gates that wait for user input",
+            "is not evidence: its bounds and preconditions are unstated",
+            (
+                "an unmerged proposal pull request that only the acceptance"
+                " authority merges"
+            ),
+        ],
+        f"{governance}/references/protected-inputs.md": [
+            "### The form of a proposal",
+            "never merged by the skill or by the person who directed it",
+            "### Adding the first entries",
+            "### Updating the entries of listed files",
+            "applies to the first entries only",
+        ],
+        f"{governance}/references/negative-controls.md": [
+            "Do not wire the pre-push hook while the list is empty",
+            "Do not propose the job as a required status check",
+        ],
+        f"{provenance}/instructions.md": [
+            "### 4. Record the verified configuration digest",
+            "Never compute it from the release workflow's values",
+        ],
+        f"{provenance}/references/release-binding.md": [
+            "## Binding to the tagged commit",
+            "**Re-verify at the release commit.**",
+            "never accepts a range of commits",
+        ],
+    }
+    for relative_path, items in needles.items():
+        for needle in items:
+            check_contains_normalized(errors, relative_path, needle)
+    check_not_contains(
+        errors,
+        f"{claim}/assets/claim-record-check.py.template",
+        "has {listed}, record {recorded}",
+    )
+    check_not_contains(
+        errors,
+        f"{governance}/assets/invariants.md.template",
+        "(decisions/README.md)",
+    )
+
+
 def check_release_provenance_skill(errors: list[str]) -> None:
     skill = "config/claudius/skills/setup-release-provenance"
     workflow = f"{skill}/assets/release.yml.template"
@@ -3150,6 +3227,7 @@ def main() -> int:
     check_assurance_route_skills(errors)
     check_credential_separation(errors)
     check_release_provenance_skill(errors)
+    check_assured_rust_pilot_record_fixes(errors)
     check_rust_extraction_skill(errors)
     check_added_toolchain_lint_skills(errors)
     check_python_lint_placeholders(errors)

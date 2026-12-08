@@ -31,15 +31,21 @@ route is requalified, belong to the decision record, not to the skill.
 | `stale` | An input digest or a pinned tool version no longer matches the repository; versions match only as a whole (`1.8` does not match `1.80.0`) |
 | `invalid` | The record cannot be read unambiguously: a section or field given twice, a second table in a section, a value outside its vocabulary (such as a `Run by kind` other than person, AI system, or tool), a file named like a trial but not `trial-NNN.md` (a directory such as `trial-001/` holding a trial's evidence is allowed) |
 | `blocked` | An exit condition was observed `yes`, or a negative control's observed outcome does not start with its expected outcome; every gate the trial addresses shows `blocked` |
-| `open` | A field reserved for a person (review, decision) is still `TODO(user)` |
-| `external` | The evidence is a URL or sealed record outside the repository; not checked |
+| `open` | A field or column reserved for a person is still `TODO(user)`: review, decision, acceptance criteria, governing requirement, Claims in scope, responsible developer, treatment of each difference, and the `Owner` of a trusted-boundary item; a plain `TODO` there is `missing` |
+| `n/a` | A negative control or exit condition is marked `n/a — <reason>` in its observed column; the reason is shown for a reviewer to judge. A bare `n/a`, or one whose reason is `TODO`, is `invalid` |
+| `external` | The evidence is a URL, bare or as an autolink (`<https://...>`), or a sealed record outside the repository; not checked |
 | `unpinned` | A tool's pin file is `-`; its version is not compared with anything |
 | `none` | No trial of the route names this gate |
 
-`missing`, `stale`, `invalid`, and `blocked` are findings (exit 1). Evidence
-may be `-` only in "Earlier failures carried as regression cases" for a
-barrier that is still `open`; observed results, exit conditions, negative
-controls, and gate evidence need it. Fenced code blocks and comments are not
+`missing`, `stale`, `invalid`, and `blocked` are findings (exit 1). `open`
+and `n/a` are not findings, and neither is a pass: list them as open items.
+Evidence may be `-` only in "Earlier failures carried as regression cases"
+for a barrier that is still `open`, and on a row marked `n/a`; observed
+results, exit conditions, negative controls, and gate evidence need it
+otherwise, and `n/a` in the evidence cell of a row that applies is
+`missing`. Gate evidence is never `n/a`: a gate that does not apply is
+recorded with its reason in the decision. When every known-bad negative
+control is `n/a`, no known-bad input was run, and the section is `missing`. Fenced code blocks and comments are not
 read. Every exit condition of the template must be present, and the
 known-bad negative controls of the template are expected `rejected`; a
 control is known-bad when its name, ignoring case, spacing and a trailing
@@ -61,7 +67,7 @@ None of them qualifies its tool, and none of them closes a gate on its own.
 | `/setup-lean-lint` (base) | a warnings-as-failures build of the default targets on the version pinned in `lean-toolchain` and `lake-manifest.json` | any statement about which theorems must exist |
 | `/setup-lean-lint` (proof gate) | for `proof-validation`: every theorem in `verification/lean-theorems.txt` exists, is accepted by the kernel, and depends only on axioms in the allow-list; `sorryAx` is rejected | a check that the statements are the intended ones; correspondence with the Rust code; resistance to deliberately manipulated build output |
 | `/setup-lean-lint` (independent validation) | for `proof-validation` and `negative-controls`: kernel replay (`leanchecker`), a sandboxed rebuild limited to the standard axioms (`lake check`), and comparison of statements with a trusted challenge (`lake comparator`) | a result on macOS (the sandboxed commands run only on Linux; exit status 2 there means nothing was checked); a challenge file, which a person must own |
-| `/setup-kani` | for `boundaries`: bounded checks of arithmetic, conversion, and panic obligations for the harnesses in `verification/kani-harnesses.txt`, on the version in `verification/kani-version.txt`, with per-harness assumption records | results outside the recorded bounds, stubs, and features; concurrency evidence |
+| `/setup-kani` | for `boundaries`: bounded checks of arithmetic, conversion, and panic obligations for the harnesses in `verification/kani-harnesses.txt`, on the version in `verification/kani-version.txt`, with per-harness assumption records | results outside the recorded bounds, stubs, and features; concurrency evidence; the digest of the solver bundle the setup command installs (record it in the trial's `Verifier bundle digests`) |
 | `/setup-rust-extraction` | for `exact-source`: the committed Lean model is byte-identical to what the Charon and Aeneas revisions in `verification/extraction.txt` regenerate from the current crate source, `Cargo.lock`, and the recorded options; the tools reported no item they could not translate; every `require_def` function is a definition; every `axiom` and `opaque` in the model and in hand-written external models is listed; the Lean project pins the matching Aeneas library | soundness of Charon or Aeneas; proofs and their axioms (`/setup-lean-lint` proof gate); faithfulness of hand-written external models; code outside the listed scope or under other targets, features, or `cfg` settings; tool binary digests (record them in the trial) |
 | `/setup-tlaplus-lint` | for `boundaries`: TLC runs of the models in `tla-models.txt` with recorded bounds and fairness assumptions | a proof for arbitrary sizes; any result about the implementation |
 | `/setup-tamarin-lint` | for `boundaries`: lemma results on the symbolic protocol model, with executability lemmas proved first | results about cryptographic implementations, key storage, entropy, or side channels; a version pin file (the version comes from the environment, so record it in the trial) |
