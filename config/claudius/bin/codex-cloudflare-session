@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+for name in CF_AIG_ACCOUNT_ID CF_AIG_GATEWAY_ID; do
+  value="${!name:-}"
+  if [[ ! "$value" =~ ^[A-Za-z0-9_-]+$ ]]; then
+    echo "Claudius did not provide a valid $name." >&2
+    exit 1
+  fi
+done
+if [[ -z "${CF_AIG_TOKEN:-}" ]]; then
+  echo 'Claudius did not provide CF_AIG_TOKEN.' >&2
+  exit 1
+fi
+
+# The tracked provider points at an unresolvable host, so Codex fails closed
+# unless this launcher supplies the real gateway endpoint.
+base_url="https://gateway.ai.cloudflare.com/v1/$CF_AIG_ACCOUNT_ID/$CF_AIG_GATEWAY_ID/openai"
+unset CF_AIG_ACCOUNT_ID CF_AIG_GATEWAY_ID
+exec codex -c "model_providers.cloudflare_openai.base_url=\"$base_url\"" \
+  --profile cloudflare "$@"
