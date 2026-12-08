@@ -59,11 +59,12 @@ none.
 
 ## Tool identities
 
-Every translator, proof library, checker, solver, dependency lock, build
-script, and isolation environment the route uses. Resolve tags and branches to
+Every translator, proof library, checker, solver, build script, and
+isolation environment the route uses. Resolve tags and branches to
 immutable identities and downloads to digests. `Pin file` is the repository
 file that pins the version, or `-`. A bundled solver or backend gets its own
-row; its digest is in `Verifier bundle digests` above.
+row; its digest is in `Verifier bundle digests` above. A dependency lock as a
+whole goes in "Inputs" below, with its SHA-256.
 
 | Tool | Role | Version | Immutable identity | Pin file |
 | --- | --- | --- | --- | --- |

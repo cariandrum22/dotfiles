@@ -10,8 +10,22 @@ the `protected-inputs` and `negative-controls` components into the
 | `Negative Controls` | `negative-controls` | `./scripts/negative-controls-check.sh` |
 
 The job names are required-check names; keep them unique across workflows.
-Apply this component only together with, or after, at least one of the two
-components. With neither, report that there is nothing to wire and stop.
+
+Each job fails while its list is empty, so each is added when its gate has
+entries, not when the component is first set up:
+
+- `Negative Controls`: in the change that adds the first controls the user
+  approved, together with the pre-push hook
+  ([negative-controls.md](negative-controls.md)).
+- `Protected Inputs`: in the wiring pull request after the first manifest
+  entries are merged, together with the hook ("Adding the first entries"
+  in [protected-inputs.md](protected-inputs.md)).
+
+The first of these changes creates the workflow; the second merges its job
+into it (step 2). When neither gate has entries yet, create no workflow:
+report which change will add each job, and stop. Apply this component only
+together with, or after, at least one of the two components. With neither,
+report that there is nothing to wire and stop.
 
 ## Steps
 
@@ -42,12 +56,12 @@ Create `.github/workflows/ci-assurance.yml` from
 (`git symbolic-ref --short refs/remotes/origin/HEAD` without `origin/`; ask
 if it cannot be determined). Then:
 
-- Drop the job of a component that is not set up.
-- `Protected Inputs` fails while the manifest has no entries and until the
-  acceptance authority has set `PROTECTED_INPUTS_CHECK_SHA256` and
-  `PROTECTED_INPUTS_MANIFEST_SHA256`. Ask the user whether to include the job
-  now or after the first entries exist, as for the hook in
-  [protected-inputs.md](protected-inputs.md). Do NOT set the variables.
+- Drop the job of a component that is not set up, and the job of a gate
+  whose list has no entries yet (see above).
+- `Protected Inputs` fails until the acceptance authority has set
+  `PROTECTED_INPUTS_CHECK_SHA256` and `PROTECTED_INPUTS_MANIFEST_SHA256`
+  from the head of the pull request that adds the job. Do NOT set the
+  variables.
 - Add `merge_group:` to the triggers when the repository uses a merge queue;
   the mixed-change step reads the group's base and head from that event.
 - Ask the user for `NEGATIVE_CONTROLS_TIMEOUT` and keep the job timeout

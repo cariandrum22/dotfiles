@@ -61,10 +61,18 @@ wait for approval before editing any of them.
   `aarch64-apple-darwin` only. On `aarch64-unknown-linux-gnu` the bundle needs
   glibc 2.39 or later; on an older system `cargo kani` aborts with
   `GLIBC_2.39' not found`, which the gate reports as Kani not being set up.
-- For Nix Flake projects: ensure the dev shell provides `rustup`, coreutils,
-  and `gcc`. Check whether the project's pinned nixpkgs has a Kani package
-  before assuming one; otherwise the user installs Kani with the two commands
-  above.
+- For Nix Flake projects: the `kani-manifest` hook reads files only and
+  needs nothing from the dev shell. The verification run needs `rustup`,
+  which `cargo kani setup` uses for Kani's own nightly toolchain. A dev
+  shell that takes the Rust toolchain from `rust-overlay` (the standard
+  pattern of `/setup-rust-lint`) has no `rustup`; do not add one there,
+  because its `cargo` would compete with the overlay's. Run
+  `./scripts/kani-check.sh verify` outside the dev shell instead, with a
+  `rustup` installed on the system, coreutils, and `gcc`, as the `ci`
+  component does on the runner. A dev shell without `rust-overlay` that
+  already provides `rustup` can run it inside. Check whether the project's
+  pinned nixpkgs has a Kani package before assuming one; otherwise the user
+  installs Kani with the two commands above.
 
 ## Steps
 

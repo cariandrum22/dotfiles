@@ -26,6 +26,7 @@ generate a workflow and it does not write CI steps.
 | Stack workflows such as `CI - Rails`, `CI - Rust`, `CI - Lean`, `CI - Kani`, `CI - TLA+`, `CI - Tamarin`, `CI - Assurance` | the stack skill's `ci` component, for example `/setup-rails-project components=ci` or `/setup-kani components=ci` |
 | Workflow and job names, `permissions`, Action pinning, triggers, required checks, branch protection | this skill |
 | Credential separation check (`scripts/workflow-credentials-check.py`, `.github/credential-contexts.json`) | this skill proposes; the user approves both as protected inputs |
+| The `release` environment and the release tag ruleset that `/setup-release-provenance` relies on | this skill proposes; the user decides the reviewers and who may bypass |
 
 When a step that another skill owns is missing or weaker than its template,
 report it and name the command that fixes it. Do NOT write the step here.
@@ -201,7 +202,11 @@ full before this step.
 1. If `scripts/workflow-credentials-check.py` is missing, create it from
    [assets/workflow-credentials-check.py.template](assets/workflow-credentials-check.py.template),
    in a change of its own: a gate script is a protected input. It needs
-   Python 3.15 and mikefarah `yq` v4 from the dev shell.
+   Python 3.15 and mikefarah `yq` v4 from the dev shell: in a Nix Flake
+   project, check that `devShells.default` has `pkgs.python315` and
+   `pkgs.yq-go`, and propose adding the missing ones to `flake.nix` in the
+   same change. A `yq` taken from `nix shell` for one run is not pinned for
+   the next.
 2. If `.github/credential-contexts.json` is missing, propose it from
    [assets/credential-contexts.json.template](assets/credential-contexts.json.template)
    as a separate change, with the release environment names and the
@@ -257,6 +262,24 @@ A tag or branch reference (`@v4`, `@main`, `@master`) is a finding. Accept it
 only when the user explicitly trades reproducibility for unattended updates,
 and record that decision in the summary.
 
+Then read whether the repository requires full-SHA pins for every action:
+
+```shell
+gh api repos/{owner}/{repo}/actions/permissions --jq '{allowed_actions, sha_pinning_required}'
+```
+
+When `sha_pinning_required` is `false` and every `uses:` is already pinned,
+propose enabling it, so that a later change cannot add an unpinned action:
+
+```shell
+gh api -X PUT repos/{owner}/{repo}/actions/permissions \
+  -F enabled=true -f allowed_actions=<current value> -F sha_pinning_required=true
+```
+
+Keep `allowed_actions` at its current value. Ask before running it; it is a
+hosted setting. When some reference is still unpinned, pin it first: with
+the setting on, a workflow that uses it fails to start.
+
 ### 9. Verify the lint policy surface
 
 Check that the repo-wide lint workflow (`CI - Lint`,
@@ -294,7 +317,72 @@ Otherwise, summarize the recommended required checks and leave the hosted
 settings unchanged. This skill cannot see the hosted settings without `gh`;
 say so, and do not describe branch protection as configured.
 
-### 11. Finish cleanly
+### 11. Propose the release environment and tag ruleset
+
+Only when the repository has a release workflow that uses a `release`
+environment, such as the one of `/setup-release-provenance`. The workflow
+relies on two hosted settings that no file in the repository can create:
+
+1. **The `release` environment.** Read it with the call of step 7. If it is
+   missing or weaker, propose:
+   - required reviewers: the people or teams the user names. Who may
+     approve a release is the user's decision; leave it `TODO(user)` until
+     they answer.
+   - a deployment policy limited to tags matching `v*` (or the release tag
+     pattern of the project), so that no branch can reach its secrets
+   - `prevent_self_review`: `true` keeps the person who pushed the tag from
+     approving the run. With a single maintainer it must stay `false`, or
+     no one can approve; say that the approval then is not independent.
+   - `can_admins_bypass`: `true` by default, so a repository administrator
+     can skip the approval. Ask the user whether to set it to `false`. When
+     an administrator approves while it is `true`, GitHub may record the
+     approval as a bypass of the protection rule (state `skipped`) rather
+     than as an approved review; a release decision that cites the approval
+     should say which it was.
+
+   ```shell
+   gh api -X PUT repos/{owner}/{repo}/environments/release --input - <<'JSON'
+   {
+     "reviewers": [{ "type": "User", "id": <user id> }],
+     "prevent_self_review": <true or false>,
+     "can_admins_bypass": <true or false>,
+     "deployment_branch_policy": {
+       "protected_branches": false,
+       "custom_branch_policies": true
+     }
+   }
+   JSON
+   gh api -X POST repos/{owner}/{repo}/environments/release/deployment-branch-policies \
+     -f name='v*' -f type=tag
+   ```
+
+2. **A tag ruleset.** A ruleset with target `tag` for `refs/tags/v*` that
+   restricts creation, update, and deletion, so that only the people the
+   user names (the bypass list) can create a release tag and no one can
+   move one. Read existing ones with `gh api repos/{owner}/{repo}/rulesets`.
+   Who is on the bypass list is the user's decision.
+
+   ```shell
+   gh api -X POST repos/{owner}/{repo}/rulesets --input - <<'JSON'
+   {
+     "name": "release tags",
+     "target": "tag",
+     "enforcement": "active",
+     "conditions": { "ref_name": { "include": ["refs/tags/v*"], "exclude": [] } },
+     "rules": [{ "type": "creation" }, { "type": "update" }, { "type": "deletion" }],
+     "bypass_actors": [<the actors the user names>]
+   }
+   JSON
+   ```
+
+Present both as a change plan with the values filled from the user's
+answers and run them only after approval, as for step 10. Check the hosting
+prerequisites of the profile first: on some plans a private repository
+cannot require reviewers on an environment; report the host's message and
+do not change the visibility or plan. Create both before the first release
+tag: the tag runs the workflow at once.
+
+### 12. Finish cleanly
 
 Summarize:
 
@@ -308,6 +396,8 @@ Summarize:
 - which lint-workflow steps are missing, with the command that adds them
 - which checks should be required
 - whether hosted branch-protection settings were only documented or also applied
+- the release environment, the tag ruleset, and `sha_pinning_required`: read,
+  proposed, applied, or not checked, with every value still `TODO(user)`
 
 ## Important Notes
 

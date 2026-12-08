@@ -18,7 +18,7 @@ visibility of the repository. On some plans, a private repository owned by a
 user account cannot store artifact attestations, cannot require reviewers on
 an environment, and cannot use a merge queue.
 
-Before step 14 and step 16, check whether the host offers these features for
+Before step 13 and step 16, check whether the host offers these features for
 this repository. When the host rejects one, the dependent step fails closed:
 
 - Keep the step that needs the feature, and let it fail. Do not remove the
@@ -46,7 +46,10 @@ works:
    application crates and of the Lean package. Then create a minimal Cargo
    workspace, with `Cargo.lock` committed and the toolchain pinned in
    `rust-toolchain.toml`, and a minimal Lake project with `lean-toolchain`,
-   in a pull request of their own. Create `.tla` or `.spthy` files only when
+   in a pull request of their own. Ask the user for the license, and set it
+   as the SPDX `license` field of `[workspace.package]` (each crate takes
+   `license.workspace = true`): the `deny` component of step 6 checks
+   licenses and fails on a crate without one. Create `.tla` or `.spthy` files only when
    the user asks for models, before step 10 or 11. Do not invent crate
    names, specifications, theorems, or models: what the code states is the
    user's.
@@ -61,12 +64,13 @@ Apply the skills in this order. Each one keeps its own existing configuration
 policy and asks before changing existing files. In a repository without
 commits, read "Empty Repository" first.
 
-The stack skills of steps 5, 6, 7, 9, 10, and 11 each take the `ci`
+The stack skills of steps 6, 7, 9, 10, and 11 each take the `ci`
 component, which creates the workflow of that stack with the names of this
-reference: `.github/workflows/ci-assurance.yml` (`CI - Assurance`),
-`ci-rust.yml` (`CI - Rust`), `ci-lean.yml` (`CI - Lean`), `ci-kani.yml`
-(`CI - Kani`), `ci-tlaplus.yml` (`CI - TLA+`), and `ci-tamarin.yml`
-(`CI - Tamarin`).
+reference: `ci-rust.yml` (`CI - Rust`), `ci-lean.yml` (`CI - Lean`),
+`ci-kani.yml` (`CI - Kani`), `ci-tlaplus.yml` (`CI - TLA+`), and
+`ci-tamarin.yml` (`CI - Tamarin`). `.github/workflows/ci-assurance.yml`
+(`CI - Assurance`) comes later, from the `ci` component of
+`/setup-assurance-governance`, one job at a time: see step 5.
 
 1. `/setup-repository-baseline`, with the owner and security-contact values
    of the profile argument. Without a security contact, `SECURITY.md` keeps
@@ -77,28 +81,40 @@ reference: `.github/workflows/ci-assurance.yml` (`CI - Assurance`),
    procedures are in place; `/setup-assurance-governance` then keeps them as
    project-owned.
 3. `/setup-nix-flake`, when the repository has no root `flake.nix`.
-   `/setup-local-quality-loop` stops without one.
+   `/setup-local-quality-loop` stops without one. The dev shell of this
+   profile includes `pkgs.python315`, which the record and gate scripts
+   need, and `pkgs.yq-go`, which the credential separation check of step 16
+   needs.
 4. `/setup-local-quality-loop assured-rust-backend`: the shared hooks and
    commitlint with the scopes of this reference. It defers the lint workflow
    to step 12, because steps 5 to 11 still add hooks.
 5. `/setup-assurance-governance
-   components=protected-inputs,effect-boundaries,assumptions,spec-examples,negative-controls,ci`.
-   Its hooks need the git-hooks.nix wiring of step 4. Two gates fail while
-   their list is empty, so their hook, CI job, and required check are
-   deferred until the list has entries:
-   - Protected inputs: create the manifest and its check here, but leave the
-     manifest without entries until step 15. Add the
-     `protected-inputs-check` hook and the `Protected Inputs` job in step
-     15b, and make it a required check only after it has passed there.
+   components=protected-inputs,effect-boundaries,assumptions,spec-examples,negative-controls`.
+   Its hooks need the git-hooks.nix wiring of step 4. This step creates no
+   workflow and wires no hook of the two gates below: each fails while its
+   list is empty, so its hook, its job in `CI - Assurance`, and its required
+   check are deferred until the list has entries:
    - Negative controls: create `docs/assurance/negative-controls.txt` and
-     its gate here. Add the `negative-controls-check` hook and the
-     `Negative Controls` job in the change that adds the first controls the
-     user approved, and make it a required check only after it has passed.
+     its gate here. The change that adds the first controls the user
+     approved also adds the `negative-controls-check` hook and, with
+     `/setup-assurance-governance components=ci`, the `Negative Controls`
+     job; that change creates `CI - Assurance`. Make the job a required
+     check only after it has passed.
+   - Protected inputs: create the manifest and its check here, but leave the
+     manifest without entries until step 15. Step 15 proposes the entries
+     only; step 15b adds the `protected-inputs-check` hook and, with the
+     `ci` component, the `Protected Inputs` job. Make it a required check
+     only after it has passed there.
 
    A gate whose record still has `TODO(user)` fields, such as the assumption
    record of a Kani harness or a TLA+ model, fails by design until a person
-   fills them. Report it. Do not fill a decision field to make it pass, and
-   do not make that job a required check before it passes.
+   fills them. The pull request that adds such a job, and every pull
+   request after it, shows that job failing until a person fills the
+   records; with no ruleset yet, the job is not required and does not block
+   merging. Report the failure as pending user input in each of those pull
+   requests and in the summary, naming the records. Do not fill a decision
+   field to make it pass, and do not make that job a required check before
+   it passes.
 6. `/setup-rust-lint components=deny,no-std,crate-deps,ci`, and
    `dynamic-analysis` when the code has `unsafe`, custom synchronization, or
    parsers of untrusted input. The user names the core crates and the
@@ -109,7 +125,9 @@ reference: `.github/workflows/ci-assurance.yml` (`CI - Assurance`),
    from Rust with Charon and Aeneas. Run it after `/setup-lean-lint`, because
    the gate checks the Lean project's `lake-manifest.json`. The user pins the
    tool revisions and names the functions in scope and the accepted axioms.
-9. `/setup-kani components=ci`
+9. `/setup-kani components=ci`. Kani runs under its own pinned nightly
+   toolchain and the `dev` profile, so the configuration digest of a Kani
+   run never equals the release configuration's; see step 13.
 10. `/setup-tlaplus-lint components=ci`: only for a project with `.tla`
     models of concurrency, failure, or recovery.
 11. `/setup-tamarin-lint components=ci`: only for a project with `.spthy`
@@ -121,13 +139,25 @@ reference: `.github/workflows/ci-assurance.yml` (`CI - Assurance`),
     its skill first. The deferred hooks (`negative-controls-check` with the
     first controls, `protected-inputs-check` in step 15b) need no
     preparation step, so the workflow stays valid after them.
-13. Start the records: `/qualify-toolchain new-trial <route>` for each
-    verification route the project intends to rely on, and `/claim new` for
-    each critical property. Both stay drafts until a person decides.
-14. `/setup-release-provenance`: when the project publishes an artifact.
+13. `/setup-release-provenance`: when the project publishes an artifact.
     Check the "Hosting Prerequisites" first. Its release workflow and
     `scripts/release-binding-check.sh` are protected inputs; include them in
-    the identities of step 15.
+    the identities of step 15. It comes before the trials of step 14,
+    because a release is bound to the commit its evidence was produced at,
+    and the tag runs the release workflow as it is at that commit. A trial
+    run before the release workflow exists is not at a commit that can be
+    released: the release then re-runs the verification at the release
+    commit and records a new trial (see "Binding to the tagged commit" in
+    its `references/release-binding.md`).
+    A verification route whose configuration cannot equal the release
+    configuration, such as Kani (step 9), binds a release only through one
+    of the two paths of "When the configuration differs" in that reference:
+    a configuration-difference basis a person records, or evidence produced
+    under the release configuration. Report which routes need one.
+14. Start the records: `/qualify-toolchain new-trial <route>` for each
+    verification route the project intends to rely on, and `/claim new` for
+    each critical property. Both stay drafts until a person decides. A trial
+    that a release will cite is run at the commit to be tagged.
 15. Propose the protected-input identities: the specifications, the theorem,
     harness, and model manifests, the axiom allow-list, the extraction
     manifest and the hand-written models of external definitions, the gate
@@ -137,7 +167,9 @@ reference: `.github/workflows/ci-assurance.yml` (`CI - Assurance`),
     open and unmerged: the acceptance authority reviews each file, decides,
     and merges it. The agent never merges it.
     - 15b. After that merge, add the `protected-inputs-check` hook and the
-      `Protected Inputs` job in a pull request of their own. They change
+      `Protected Inputs` job (`/setup-assurance-governance components=ci`,
+      which merges the job into `CI - Assurance`, or creates that workflow
+      if no controls exist yet) in a pull request of their own. They change
       listed files such as `flake.nix` and a workflow, so the same pull
       request updates their digests in the manifest (see Order
       Constraints). The acceptance authority then sets the anchored
@@ -147,6 +179,11 @@ reference: `.github/workflows/ci-assurance.yml` (`CI - Assurance`),
 16. `/setup-github-guardrails assured-rust-backend`: the naming and required
     checks of this reference. Check the "Hosting Prerequisites" first for
     required reviewers on the `release` environment and for a merge queue.
+    When step 13 ran, it proposes the `release` environment and the tag
+    ruleset that the release workflow relies on; create them before the
+    first release tag. Its credential separation check needs `yq-go` and
+    `python315` in the dev shell; add them to `flake.nix` when this step
+    proposes the check.
 17. Run the automated-checks part of step 2 of `/setup-repository-baseline`
     again (the `__AUTOMATED_CHECKS__` list in `CONTRIBUTING.md`), now that
     every workflow exists. In step 1 the list could only name the workflows

@@ -1,10 +1,11 @@
 # Release binding: __VERSION__
 
 <!--
-Guidance comments like this one are ignored by the check. Write each field as
-"- Name: value" on one line. TODO marks a value someone still has to supply.
-TODO(user) marks a human decision: leave it for the person who holds the
-authority, never infer it.
+Guidance comments like this one are ignored by the check. Write the four
+fields of "Verified identity" as "- Name: value" on one line each; the check
+reads those. Other values may wrap onto indented continuation lines. TODO
+marks a value someone still has to supply. TODO(user) marks a human
+decision: leave it for the person who holds the authority, never infer it.
 
 This record is evidence for the release decision. It records no release
 authorization, no Claim status, and no qualification. The release decision
@@ -28,26 +29,30 @@ four fields.
 
 The tag must point at the verified source revision. If commits landed
 between the verification and the tag, re-run the verification at the
-release commit and record it first (references/release-binding.md of
-/setup-release-provenance); never copy an older revision here. -->
+release commit and record it, in a commit after the tag, before writing
+this record (references/release-binding.md of /setup-release-provenance);
+never copy an older revision here. -->
 
 - Source record: TODO
   <!-- CLM-NNN, or docs/qualification/<route>/trial-NNN.md -->
 - Verified source revision: TODO <!-- 40-character commit SHA -->
 - Verified configuration digest: TODO
-  <!-- sha256:<64 hex> of the configuration file the evidence holds for,
-  copied from the source record's "Verified configuration digest" -->
+  <!-- sha256:<64 hex>: the source record's "Verified configuration digest"
+  when it equals the release one; otherwise the release digest named by the
+  person who recorded the basis below ("When the configuration differs" in
+  references/release-binding.md of /setup-release-provenance). -->
 
-- Configuration difference basis: TODO
-  <!-- "none: identical" when the release configuration is the verified one.
-  Otherwise the Claim or trial section that records each difference and why it
-  cannot affect the property; a difference that can affect it needs evidence
-  for the release configuration instead. -->
+- Configuration difference basis: TODO(user)
+  <!-- "none: identical" when the two digests are equal. Otherwise the
+  section of the Claim or trial where a person recorded each difference and
+  why it cannot affect the property; a difference that can affect it needs
+  evidence for the release configuration instead. A skill never fills it. -->
 
 ## Check
 
 <!-- Paste the command and its complete output. A failure is recorded as it
-is; do not edit the inputs to make it pass. -->
+is; do not edit the inputs to make it pass. Wrap a long command onto
+indented continuation lines; the output block is pasted as it is. -->
 
 - Command: TODO
 - Run by: TODO <!-- person, AI system, or tool; and who directed it -->

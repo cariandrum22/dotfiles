@@ -44,7 +44,8 @@ context.
    ```
 
 3. If the checkout differs from the submitted version, read the relevant file
-   at that version with `git show "$head:<path>"`.
+   at that version with `git show "${head}:<path>"` (braced, because zsh
+   reads `$head:` followed by a letter as a modifier).
 4. For local work, also check `git diff --cached --find-renames --`,
    `git diff --find-renames --`, and
    `git ls-files --others --exclude-standard`, and read the relevant untracked

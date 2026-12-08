@@ -24,7 +24,9 @@ form are all options; the choice is the user's.
 If the user gives no contact (declines, does not know yet, or asked to apply
 all changes without questions), create `SECURITY.md` anyway with the marker
 `TODO(user): name a non-public reporting contact` in place of
-`__SECURITY_CONTACT__`, and list it in the summary as an open item. Never fill
+`__SECURITY_CONTACT__` (the placeholder stands on a line of its own, so the
+marker fits the line length of markdownlint), and list it in the summary as
+an open item. Never fill
 the contact with the owner handle, a guessed address, or a public channel.
 
 ## Goal

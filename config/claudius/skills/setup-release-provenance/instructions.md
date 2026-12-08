@@ -91,8 +91,11 @@ file, draft release) and present a change plan.
 Create `.github/workflows/release.yml` from the template and fill:
 
 - `__TARGET__`: the release target name (`Release - <Target>`)
-- `__BUILD_COMMAND__`: the build command; it must write
-  `dist/__ARTIFACT_NAME__` and use the `RELEASE_CONFIG_*` values
+- `__BUILD_COMMAND__`: the build command; it must use the
+  `RELEASE_CONFIG_*` values. It does not copy the result: the next step does
+- `__BUILT_PATH__`: the file the build command writes, such as
+  `target/<target triple>/release/<binary>`. The "Copy artifact to dist"
+  step copies it to `dist/__ARTIFACT_NAME__` and fails when it is missing
 - `__ARTIFACT_NAME__`, `__TARGET_TRIPLE__`, `__FEATURES__`, `__PROFILE__`
 - `__COMPILER_VERSION_COMMAND__`: a command printing the production compiler
   identity on one line, such as `rustc --version`
@@ -103,7 +106,8 @@ meaning of the built code. Resolve every `uses:` SHA again with
 writing it. Do not write a SHA from memory. Run `actionlint` on the result.
 
 Then report the repository settings this workflow relies on, which belong to
-`/setup-github-guardrails`: a `release` environment with required reviewers
+`/setup-github-guardrails` (its step "Propose the release environment and
+tag ruleset"): a `release` environment with required reviewers
 and deployment limited to `v*` tags, and a tag ruleset that restricts who can
 create those tags.
 
@@ -131,8 +135,9 @@ workflow's values to make the digests agree.
 Before the tag is created, compare the commit to be tagged with the
 `Source revision` of the Claim record or trial. If they differ, stop and
 report: either the verified commit is tagged, or the verification is run
-again at the commit to be tagged and recorded first (see "Binding to the
-tagged commit" in [release-binding.md](references/release-binding.md)).
+again at the commit to be tagged and recorded, after the tag and before the
+binding record (see "Binding to the tagged commit" in
+[release-binding.md](references/release-binding.md)).
 Do not create or move the tag yourself unless the user asks.
 
 When the user prepares a release, create
@@ -141,8 +146,12 @@ When the user prepares a release, create
 sees it in `github.ref_name`). Copy the verified
 source revision and the configuration digest from the Claim record or the
 trial the user names; if neither records them, list the gap and leave the
-fields `TODO`. Run the check, paste its complete output, and leave the review
-and decision fields `TODO(user)`.
+fields `TODO`. When the source record's digest differs from the release
+configuration's, leave `Configuration difference basis` as `TODO(user)` and
+report the two paths of "When the configuration differs" in
+[release-binding.md](references/release-binding.md); write `none: identical`
+only when the digests are equal. Run the check, paste its complete output,
+and leave the review and decision fields `TODO(user)`.
 
 ### 6. Finish cleanly
 

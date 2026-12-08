@@ -108,7 +108,8 @@ missing or another `yq` is found. yq converts each file to JSON with anchors
 and aliases expanded; the script rejects duplicate keys, which yq passes
 through. yq follows YAML 1.2, so `on:` stays a key, as GitHub reads it.
 Provide both tools from the dev shell, so that the versions are pinned by
-`flake.lock`:
+`flake.lock` (a quality profile that runs this check adds them in its
+`flake.nix` step):
 
 ```nix
 packages = [ pkgs.yq-go pkgs.python315 ];
@@ -159,7 +160,9 @@ script itself.
 ## Wiring it as a gate
 
 Do not wire the gate from this skill. Report the proposal: a hook that runs
-`python3 scripts/workflow-credentials-check.py --repo OWNER/REPO` on changes to
+`${pkgs.python315}/bin/python3 scripts/workflow-credentials-check.py --repo OWNER/REPO`
+(in `flake.nix`, so that it does not depend on the `python3` of `PATH`) on
+changes to
 `^\.github/(workflows/|credential-contexts\.json$)`, which `CI - Lint` then
 runs. Adding the hook is a change to the checks that run, so it is a
 separate, reviewed change to a protected input.

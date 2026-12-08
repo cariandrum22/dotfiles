@@ -2455,7 +2455,8 @@ def check_assurance_route_skills(errors: list[str]) -> None:
             "## Hooks Expected Before Step 12",
             "the dependent step fails closed",
             "Leave it open and unmerged",
-            "`negative-controls-check` hook and the `Negative Controls` job",
+            "`negative-controls-check` hook and, with",
+            "This step creates no\n   workflow",
             "`/setup-repository-baseline` again",
             "components=deny,no-std,crate-deps,ci",
             "/setup-kani components=ci",
@@ -3193,6 +3194,98 @@ def check_stack_ci_components(errors: list[str]) -> None:
         check_contains(errors, asset, "      - name: ")
 
 
+def check_repilot_fixes(errors: list[str]) -> None:
+    """Second pilot findings N1-N24 that are checked by content."""
+    skills = "config/claudius/skills"
+    governance = f"{skills}/setup-assurance-governance/references"
+    provenance = f"{skills}/setup-release-provenance"
+    guardrails = f"{skills}/setup-github-guardrails/instructions.md"
+    profile = f"{skills}/setup-quality-profile/references/assured-rust-backend.md"
+    # N1: the security contact stands on its own line, so the TODO(user)
+    # marker that replaces it stays within 80 columns.
+    security = read(f"{skills}/setup-repository-baseline/assets/SECURITY.md.template")
+    marker = "TODO(user): name a non-public reporting contact"
+    errors.extend(
+        f"SECURITY.md.template: line exceeds 80 chars with the TODO marker: {line}"
+        for line in security.replace("__SECURITY_CONTACT__", marker).splitlines()
+        if len(line) > 80  # noqa: PLR2004 - markdownlint's default
+    )
+    # N2/N3/N4/F10: one sequence for the gates that fail while empty.
+    check_contains(errors, profile, "This step creates no\n   workflow")
+    check_not_contains(errors, profile, "negative-controls,ci`")
+    inputs = f"{governance}/protected-inputs.md"
+    check_not_contains(errors, inputs, "may also wire the local hook")
+    check_contains(errors, inputs, "3. **The wiring.**")
+    controls = f"{governance}/negative-controls.md"
+    check_not_contains(errors, controls, "may be added before")
+    check_contains(errors, f"{governance}/ci.md", "create no workflow")
+    # N7: hooks run Python scripts with the Nix Python, not PATH python3.
+    for hook in (
+        "setup-rust-lint/assets/base/hooks.nix.template",
+        "setup-rust-lint/assets/crate-deps/pre-push-hooks.nix.template",
+        "setup-sql-lint/assets/hooks.nix.template",
+    ):
+        text = read(f"{skills}/{hook}")
+        if re.search(r'"\./scripts/[\w-]+\.py"', text):
+            errors.append(f"{hook}: a Python hook runs without the Nix interpreter")
+        interpreter = "${pkgs.python315}/bin/python3 ./scripts/"
+        check_contains(errors, f"{skills}/{hook}", interpreter)
+    # N8: FlakeHub Cache is off wherever magic-nix-cache runs.
+    for path in sorted((ROOT / skills).rglob("*.yml.template")):
+        text = path.read_text(encoding="utf-8")
+        if text.count("magic-nix-cache-action@") != text.count("use-flakehub: false"):
+            errors.append(f"{path}: magic-nix-cache without use-flakehub: false")
+    # N11: see check_commitlint_skill. N12: the lint runner is pinned.
+    lint = f"{skills}/setup-nix-flake/assets/ci-lint/lint.yml.template"
+    check_contains(errors, lint, "runs-on: ubuntu-24.04")
+    check_not_contains(errors, lint, "ubuntu-latest")
+    # N13: release provenance comes before the trials it binds.
+    check_contains(errors, profile, "13. `/setup-release-provenance`")
+    check_contains(errors, profile, "14. Start the records")
+    # N14/N20/N21: hosted settings the release workflow relies on.
+    for needle in (
+        "### 11. Propose the release environment and tag ruleset",
+        "can_admins_bypass",
+        "prevent_self_review",
+        "deployment-branch-policies",
+        '"target": "tag"',
+        "sha_pinning_required",
+        "`pkgs.yq-go`",
+    ):
+        check_contains(errors, guardrails, needle)
+    check_contains(errors, profile, "`pkgs.yq-go`")
+    # N17/N18/N19: binding wording, the two paths, wrapped fields.
+    binding = f"{provenance}/references/release-binding.md"
+    check_contains(errors, binding, "1. **A recorded basis for each difference.**")
+    check_contains(
+        errors,
+        binding,
+        "2. **Evidence produced under the release configuration.**",
+    )
+    check_contains(errors, binding, "Which configuration a binding records")
+    template = f"{provenance}/assets/release-binding.md.template"
+    check_contains(errors, template, "- Configuration difference basis: TODO(user)")
+    check_not_contains(errors, template, "record it first")
+    check_contains(
+        errors,
+        f"{skills}/setup-local-quality-loop/references/file-hygiene.md",
+        "`MD013: { tables: false, code_blocks: false }`",
+    )
+    # N22: the digest recipe braces and quotes the revision.
+    check_contains(
+        errors,
+        f"{governance}/protected-inputs.md",
+        'git show "${sha}:docs/assurance/protected-inputs.sha256"',
+    )
+    check_not_contains(errors, f"{skills}/check-tcb/instructions.md", '"$head:<path>"')
+    # N24: the workflow copies the build output under the artifact name.
+    check_contains(
+        errors,
+        f"{provenance}/assets/release.yml.template",
+        'cp -- "$BUILT_PATH" "dist/__ARTIFACT_NAME__"',
+    )
+
+
 def main() -> int:
     errors: list[str] = []
 
@@ -3252,6 +3345,7 @@ def main() -> int:
     check_source_spec_baselining_json(errors)
     check_shell_template_formatting(errors)
     check_stack_ci_components(errors)
+    check_repilot_fixes(errors)
 
     if errors:
         print("Claudius skill guardrail checks failed:", file=sys.stderr)

@@ -15,8 +15,11 @@ maintenance policy.
 
 Do not open a public issue for security reports.
 
-Report vulnerabilities to `__SECURITY_CONTACT__` with enough detail to reproduce
-and assess the issue:
+Report vulnerabilities to this non-public contact:
+
+`__SECURITY_CONTACT__`
+
+Include enough detail to reproduce and assess the issue:
 
 - affected versions, branches, or commits
 - impact and expected security boundary
