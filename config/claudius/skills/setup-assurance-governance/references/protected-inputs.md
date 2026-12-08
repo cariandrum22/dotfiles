@@ -28,8 +28,10 @@ one.
 
 ## The manifest is a human record; the skill only proposes
 
-The skill never adds an entry to the manifest. It reports a **candidate
-list** in its summary, one line per file:
+The skill never adds an entry to the manifest on its own authority: an
+entry exists only when the acceptance authority merges it (see "The form of
+a proposal" below). The skill reports a **candidate list** in its summary,
+one line per file:
 
 ```text
 <path>  <current sha256>  <why it is a candidate>  <unknowns>
@@ -59,6 +61,74 @@ adds the entries, for example with
 approval (who, when, under which authority) belongs in the project's
 decision record (`/decision-record`) or the Claim record (`/claim`); leave
 those fields `TODO(user)`.
+
+### The form of a proposal
+
+When the user asks for the proposal as a change rather than as a list, the
+skill may prepare it as a **pull request that is never merged by the skill
+or by the person who directed it**:
+
+- It changes only the manifest, plus, for the first entries, the hook
+  wiring described below. Every file it touches is listed at its head, so
+  the mixed-change check passes with its notice.
+- Its title and description say that it is a proposal: the digests are
+  those of the files at its head commit, nobody has approved them, and
+  merging it is the approval.
+- It is opened as a draft or labeled so that it is not merged by accident.
+  The skill never merges it, approves it, enables auto-merge on it, or sets
+  the repository variables.
+- Only the acceptance authority merges it, after reviewing the content of
+  every listed file and recording the decision, by the sequence in
+  "Updating the anchored digests for an approved change" below.
+
+An entry exists only once that pull request is merged. Until then the
+manifest on the base branch has no entries and the check fails closed.
+
+### Adding the first entries
+
+The first entries are a change of their own, made after the gates they
+protect exist:
+
+1. Every gate script, manifest of required items, allow-list, hook
+   definition, and CI workflow that the manifest will list is already on
+   the base branch, including the CI job of this component. That job is
+   not a required check yet; it fails while the manifest has no entries
+   and the repository variables are unset.
+2. The proposal pull request adds the entries, with the digests of the
+   files at its head commit. It may also wire the local hook (the `flake.nix` or
+   `.pre-commit-config.yaml` change below), together with that file's
+   entry, because the hook fails every commit while the manifest is empty.
+   It contains nothing else.
+3. The acceptance authority reviews it, computes both digests from its
+   head commit, sets the repository variables, re-runs the CI job, and
+   merges it.
+4. Only then is the CI job proposed as a required status check
+   (`/setup-github-guardrails`), as its own change.
+
+### Updating the entries of listed files
+
+Once the hook is wired, a commit that changes a listed file fails the hook
+(`<path> does not match the manifest`) unless the same commit also updates
+that file's entry. This is the intended form of a protected-input change,
+not a violation of the separation rule:
+
+- The change to a listed file and the update of its entry go in the same
+  commit. The change contains no other file; the work that the input is
+  used to accept goes in a separate pull request, so the mixed-change check
+  passes with its notice.
+- The new manifest has a new digest, so `PROTECTED_INPUTS_MANIFEST_SHA256`
+  must be updated by the acceptance authority before that pull request can
+  pass, by the sequence in "Updating the anchored digests for an approved
+  change" below. A change to the check script itself also needs
+  `PROTECTED_INPUTS_CHECK_SHA256` updated.
+- The entry is updated with the digest of the reviewed content, never
+  regenerated for the whole manifest, and never to make a failing check
+  pass on content nobody reviewed.
+
+The rule "never in the same change as the files they protect" applies to
+the first entries only: an approval of identities is not mixed with the
+creation of the files it approves. An update of an entry always travels
+with the change to its file.
 
 ## Check behavior
 
@@ -127,7 +197,8 @@ directory is not a repository, the clone is shallow (a merge base computed
 from a truncated history can be wrong), either revision is not a commit in
 the clone, there is no merge base, the manifest exists at neither revision,
 the manifest at either revision is malformed or fails a check above, both
-manifests list no file, or a changed path contains a newline. It reads only the local clone and never fetches. It compares
+manifests list no file, or a changed path contains a newline. It reads
+only the local clone and never fetches. It compares
 commits only: uncommitted files are not part of the range. It needs no hash
 tool and is a separate run from the identity check, so it does not accept
 `--expect-manifest-sha256`.
@@ -263,16 +334,20 @@ change as the work the inputs are used to accept.
 - Path A (`git-hooks.nix`): [hooks.nix.template](../assets/protected-inputs/hooks.nix.template).
   It needs the `mkHook` helper from `/setup-local-quality-loop components=git-hooks`.
 - Path B (pre-commit): [pre-commit-hooks.yaml.template](../assets/protected-inputs/pre-commit-hooks.yaml.template).
-- While the manifest has no entries the hook fails every commit. Ask the
-  user whether to add it now or after the first entries exist.
+- While the manifest has no entries the hook fails every commit. Do not
+  wire it before the first entries: propose it in the first-entries pull
+  request ("Adding the first entries" above), or later in a change of its
+  own.
 - CI: the `ci` component creates or merges the `Protected Inputs` job of
   `CI - Assurance`; see [ci.md](ci.md). Without it, propose the steps of
   [ci-steps.yml.template](../assets/protected-inputs/ci-steps.yml.template)
   for the existing workflow and ask before changing it. They verify the
   script, run the identity check, and, for pull requests and merge queue
-  groups, the mixed-change check. Confirm the checkout uses `fetch-depth: 0` and do not add a
-  `git fetch`. The workflow is itself
-  a protected input: propose the change as its own pull request. If the
+  groups, the mixed-change check. Confirm the checkout uses
+  `fetch-depth: 0` and do not add a `git fetch`. The workflow is itself a
+  protected input: propose the change as its own pull request. Do not
+  propose the job as a required status check until the first entries are
+  merged and the repository variables are set. If the
   project has no CI, say that the check then runs only locally and without
   an anchor.
 

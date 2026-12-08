@@ -174,7 +174,26 @@ Follow the reference of each selected component from the table above. Each
 reference says what the skill drafts as candidates and what only the user can
 fill in.
 
-### 8. Finish cleanly
+### 8. Gates that wait for user input
+
+Some gates fail closed until a person supplies their inputs. They stay
+failing; never fill an input to make one pass. Install the check, and defer
+what would make its failure block other work:
+
+| Gate | Fails until | Defer until then |
+| --- | --- | --- |
+| `protected-inputs` | the manifest has entries and the repository variables are set | the local hook and the required status check ([protected-inputs.md](references/protected-inputs.md)) |
+| `negative-controls` | the list has at least one approved control | the pre-push hook and the required status check ([negative-controls.md](references/negative-controls.md)) |
+| Bounded checks and model checks with per-harness or per-model assumption records (`/setup-kani`, `/setup-tlaplus-lint`) | no record contains `TODO(user)` | the required status check |
+
+A CI job of such a gate may run before then; report its failure as pending
+user input, naming the inputs it waits for. A result produced while an
+assumption record is still `TODO(user)` is not evidence: its bounds and
+preconditions are unstated. A trial or Claim that cites it records the
+gate as failing and the record as open, and does not count the run as a
+pass.
+
+### 9. Finish cleanly
 
 Summarize:
 
@@ -194,5 +213,7 @@ Summarize:
   requirement. Say so if the user asks for a status summary.
 - Do not fill in a decision reference, a Claim status, a classification of a
   connection, a review of an example, or an approval on anyone's behalf.
-- Never add entries to `docs/assurance/protected-inputs.sha256`, and never
+- Never add entries to `docs/assurance/protected-inputs.sha256`, except in
+  an unmerged proposal pull request that only the acceptance authority
+  merges ([protected-inputs.md](references/protected-inputs.md)), and never
   regenerate it to make a failing check pass.

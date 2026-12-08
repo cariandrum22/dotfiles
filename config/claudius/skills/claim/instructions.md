@@ -60,7 +60,9 @@ have it.
    [claim.md.template](assets/claim.md.template) to
    `docs/claims/CLM-NNN-<slug>.md`.
 4. Fill what the repository shows: scope, governing specification, route,
-   obligations and their locations, verified identity, the chain of
+   obligations and their locations, verified identity (with the
+   `Verified configuration digest` that `/setup-release-provenance`
+   describes, or `n/a: <reason>` when releases are not bound), the chain of
    connections with an honest basis for each link, assumptions, protected
    inputs with their SHA-256, negative controls, watch paths.
 5. Answer the four criticality questions in
@@ -94,7 +96,14 @@ have it.
    ERROR. Every path a record relies on (Governing specification, Location,
    Evidence, Path) is written in backticks and must be an existing regular
    file; the Governing specification and a protected-input Path cell hold
-   exactly one `` `path` `` and nothing else.
+   exactly one `` `path` `` and nothing else. Write a URL as an autolink
+   (`<https://...>`); it is not read as a path.
+
+   Each protected input's SHA-256 must match the file and, when
+   `docs/assurance/protected-inputs.sha256` exists, its manifest entry. While
+   the manifest has no entries yet (before the first entries are approved),
+   an unlisted input of a Draft record is OPEN; for any other status, and
+   once the manifest has entries, an unlisted input is an ERROR.
 
    Each status-history row that records a decision must cite one existing
    decision record that names this CLM id (Subject or Related records), has

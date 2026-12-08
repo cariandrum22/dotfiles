@@ -26,11 +26,41 @@ printf '%s\n' \
   LC_ALL=C sort | shasum -a 256
 ```
 
-Record the result in the Claim record's "Verified identity" or the trial's
-"Scope and configuration" next to the settings it summarizes. Settings that
-the source commit already fixes (lock files, toolchain files) are bound by
-the commit and need not be repeated; settings given on the command line or in
-the environment are not, so they belong in the file.
+Record the result as `Verified configuration digest`: in the Claim record's
+"Verified identity" (`- Verified configuration digest: sha256:<hex>`) or in
+the trial's "Scope and configuration" table. Use the values of the
+verification run the record cites, not the release workflow's values; when
+they differ, the digests differ, and "When the configuration differs" below
+applies. Settings that the source commit already fixes (lock files,
+toolchain files) are bound by the commit and need not be repeated; settings
+given on the command line or in the environment are not, so they belong in
+the file. A record made before the release workflow existed has no digest:
+compute it from that run's recorded settings, or write `n/a: <reason>` and
+treat the record as not bound to any release.
+
+## Binding to the tagged commit
+
+The check compares the commit in the signing certificate, which is the
+tagged commit, with the `Verified source revision`. Any commit between the
+verification and the tag, including one that changes only documentation or
+CI, makes them differ, and the check fails. It never accepts a range of
+commits or a "documentation only" difference. Do one of these:
+
+- **Tag the verified commit.** The release workflow and the binding check
+  must already exist at that commit, because the tag runs the workflow as
+  it is there. Set up this skill before the verification run that the
+  release will rely on, and record the binding record and the release
+  decision after the tag, in later commits; they are not part of the
+  release.
+- **Re-verify at the release commit.** When the commit to be tagged is not
+  the verified one, run the verification again at that commit (the CI runs
+  of the commit, or a new trial), record the new source revision and
+  configuration digest in a new trial or in the Claim record, then tag that
+  commit and copy the new values into the binding record. The earlier
+  evidence covers only its own commit.
+
+Never move a tag to a different commit, and never edit the `Verified source
+revision` of a binding record to match the attested commit.
 
 ## Running the check
 

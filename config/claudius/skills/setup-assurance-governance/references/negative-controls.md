@@ -12,7 +12,8 @@ rejected for the intended reason.
 
 - `docs/assurance/negative-controls.txt` from
   [negative-controls.txt.template](../assets/negative-controls/negative-controls.txt.template),
-  with no controls. The gate fails until the user adds controls.
+  with no controls. The gate fails until the user adds controls; see
+  "Hooks and CI" for when to wire the hook and the required check.
 - `scripts/negative-controls-check.sh` from
   [negative-controls-check.sh.template](../assets/negative-controls/negative-controls-check.sh.template),
   made executable.
@@ -85,6 +86,19 @@ to a protected input and need a separate, reviewed change.
 
 Controls can be slow, so the gate runs in CI and, if the user asks, at the
 `pre-push` stage. Do not add it at the `pre-commit` stage.
+
+The gate fails while the list has no controls, as the protected-inputs check
+fails while its manifest has no entries. Treat it the same way:
+
+- Do not wire the pre-push hook while the list is empty; it would fail every
+  push. Propose it together with the first approved controls, or later in a
+  change of its own.
+- The CI step may be added before the first controls. It then fails, and
+  that failure is reported as pending user input, not as a defect. Do not
+  propose the job as a required status check until the list has at least
+  one approved control and one run on the actual runner has passed.
+- Never add a placeholder or trivially rejected control to turn the gate
+  green; a control the user did not approve is not a control.
 
 - Path A: [pre-push-hooks.nix.template](../assets/negative-controls/pre-push-hooks.nix.template),
   which needs `mkHookWithStages` from `/setup-local-quality-loop components=git-hooks`.

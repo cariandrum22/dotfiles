@@ -94,6 +94,7 @@ The adder in `src/add.rs` returns the sum of two numbers.
 - Production toolchain: rustc
 - Target and features: default
 - Configuration differences: none
+- Verified configuration digest: n/a: no release binding
 - Artifact identifiers: none
 
 ## Chain of connections
@@ -602,6 +603,80 @@ def worktree_cases() -> None:
         )
 
 
+def pilot_cases() -> None:
+    """Pilot findings F5, F13, F14."""
+    good = claim()
+    manifest = "docs/assurance/protected-inputs.sha256"
+    empty = "# Protected inputs.\n#@protected-dir specs\n"
+    other = f"{'0' * 64}  src/add.rs\n"
+    draft = claim(status="Draft", history="")
+    not_listed = f"specs/add.md: not listed in {manifest}; the record has {SPEC_SHA}"
+    # F13: before the manifest has entries, a Draft record's protected
+    # inputs are open; an Active record's are still an ERROR.
+    expect(
+        "F13 empty manifest, Draft",
+        {**base_files(), CLM: draft, manifest: empty},
+        [],
+        0,
+        f"OPEN {CLM}: {not_listed} (the manifest has no entries yet)",
+    )
+    expect(
+        "F13 empty manifest notice",
+        {**base_files(), CLM: draft, manifest: empty},
+        [],
+        0,
+        f"NOTICE {manifest} lists no entries yet",
+    )
+    expect(
+        "F13 empty manifest, Active",
+        {**base_files(), manifest: empty},
+        [],
+        1,
+        f"ERROR {CLM}: {not_listed}",
+    )
+    expect(
+        "F13 manifest with entries, Draft not listed",
+        {**base_files(), CLM: draft, manifest: other},
+        [],
+        1,
+        f"ERROR {CLM}: {not_listed}",
+    )
+    expect(
+        "F13 manifest digest differs",
+        {**base_files(), manifest: f"{'1' * 64}  specs/add.md\n"},
+        [],
+        1,
+        f"specs/add.md: {manifest} has {'1' * 64}; the record has {SPEC_SHA}",
+    )
+    expect(
+        "F13 manifest lists the input",
+        {**base_files(), manifest: f"{SPEC_SHA}  specs/add.md\n"},
+        [],
+        0,
+        "1 record(s): 0 error(s)",
+    )
+    # F14: the verified configuration digest is a required field.
+    expect(
+        "F14 verified configuration digest required",
+        changed(good, "- Verified configuration digest: n/a: no release binding\n", ""),
+        [],
+        1,
+        "Verified identity: field 'Verified configuration digest' is missing",
+    )
+    # F5: an autolink is not a bare path.
+    expect(
+        "F5 autolink evidence",
+        changed(
+            good,
+            "| tested | `tests/add.rs` | Alice |",
+            "| tested | `tests/add.rs`; <https://example.invalid/run/1> | Alice |",
+        ),
+        [],
+        0,
+        "1 record(s): 0 error(s)",
+    )
+
+
 def main() -> int:
     """Run every case and report failures."""
     if not TEMPLATE.is_file():
@@ -614,6 +689,7 @@ def main() -> int:
     range_cases()
     head_cases()
     worktree_cases()
+    pilot_cases()
     for failure in FAILURES:
         sys.stderr.write(f"FAIL {failure}\n")
     if FAILURES:

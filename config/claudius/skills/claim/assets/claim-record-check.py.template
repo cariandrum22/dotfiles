@@ -18,9 +18,11 @@ Fenced code blocks and HTML comments are not read. Reports, per record:
             path; an indented line that looks like a field, heading, or
             table row (it is not a continuation); Watch paths that are not
             backticked patterns; a protected-input identity that differs
-            from the file or from docs/assurance/protected-inputs.sha256
+            from the file or from docs/assurance/protected-inputs.sha256,
+            or that the manifest does not list
   OPEN      a value still marked TODO (an ERROR when the status is Active or
-            Suspended)
+            Suspended); a protected input of a Draft record while the
+            manifest has no entries yet (an ERROR for any other status)
   ASSUMED   a link in the chain of connections recorded as assumed
   REASSESS  with <base>..<head>: a changed path that matches a watched path
             or a path the record relies on
@@ -155,6 +157,7 @@ SCHEMA: dict[str, tuple[tuple[str, ...], tuple[str, ...], bool] | None] = {
             "Production toolchain",
             "Target and features",
             "Configuration differences",
+            "Verified configuration digest",
             "Artifact identifiers",
         ),
         (),
@@ -700,9 +703,29 @@ def check_identities(
             actual = hashlib.sha256(target.read_bytes()).hexdigest()
             if actual != recorded:
                 record.add("ERROR", f"{path}: file identity {actual} != {recorded}")
-        listed = manifest.get(path, "not listed") if manifest is not None else recorded
-        if listed != recorded:
-            record.add("ERROR", f"{path}: {MANIFEST} has {listed}, record {recorded}")
+        if manifest is not None:  # absent: compared with the file only
+            check_listed(record, path, recorded, manifest)
+
+
+def check_listed(
+    record: Record,
+    path: str,
+    recorded: str,
+    manifest: dict[str, str],
+) -> None:
+    """Compare one protected input's recorded digest with the manifest."""
+    listed = manifest.get(path)
+    if listed is None:
+        message = f"{path}: not listed in {MANIFEST}; the record has {recorded}"
+        # Before any entry is approved, a Draft record cannot be listed yet:
+        # that is open. Any other status relies on the identity.
+        if not manifest and record.status == "Draft":
+            record.add("OPEN", f"{message} (the manifest has no entries yet)")
+        else:
+            record.add("ERROR", message)
+    elif listed != recorded:
+        message = f"{MANIFEST} has {listed}; the record has {recorded}"
+        record.add("ERROR", f"{path}: {message}")
 
 
 def status_function(root: Path) -> tuple[str, str]:
@@ -1062,6 +1085,9 @@ def check_tree(flags: set[str], target: str, changed: list, extra: list) -> int:
     if manifest is None:
         absent = f"{MANIFEST} is absent; identities compared with the files only"
         sys.stdout.write(f"{PREFIX}: NOTICE {absent}\n")
+    elif not manifest:
+        empty = f"{MANIFEST} lists no entries yet"
+        sys.stdout.write(f"{PREFIX}: NOTICE {empty}\n")
     known = {record.ident for record in records}
     function = status_function(root)
     touched = 0

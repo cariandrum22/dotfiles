@@ -8,9 +8,14 @@ decision, the decider, the date. Nobody fills these from inference. Write
 "none" or "n/a: <reason>" rather than deleting a field.
 -->
 
-- Authority function: TODO(user) <!-- exactly one name listed in docs/decisions/README.md -->
-- Subject: TODO <!-- what is decided on: Claim ids, release identity, configuration, document version and digest -->
-- Decided by: TODO(user) <!-- exactly as a holder of the function is written in docs/decisions/README.md -->
+- Authority function: TODO(user)
+  <!-- exactly one name listed in docs/decisions/README.md -->
+- Subject: TODO
+  <!-- what is decided on: Claim ids, release identity, configuration,
+  document version and digest -->
+- Decided by: TODO(user)
+  <!-- exactly as a holder of the function is written in
+  docs/decisions/README.md -->
 - Date: TODO(user) <!-- YYYY-MM-DD; matches the file name -->
 - Governing requirement: TODO(user) <!-- the project's clause references -->
 - Related records: TODO <!-- CLM, INV, ADR, issue, PR; or none -->
@@ -32,14 +37,19 @@ for independence; name both. -->
 
 ## Review and independence
 
-- Reviewed by: TODO <!-- people, tools, AI systems; an AI review is evidence, not a human review -->
-- Assessed by a person other than the decider: TODO(user) <!-- name, or no -->
-- Roles held by the decider: TODO(user) <!-- e.g. produced, directed, reviewed, decided -->
+- Reviewed by: TODO
+  <!-- people, tools, AI systems; an AI review is evidence, not a human
+  review -->
+- Assessed by a person other than the decider: TODO(user)
+  <!-- name, or no -->
+- Roles held by the decider: TODO(user)
+  <!-- e.g. produced, directed, reviewed, decided -->
 - Limits of independence: TODO(user)
 
 ## Dissent
 
-- Dissent and objections: TODO <!-- recorded disagreement, unresolved concerns, or none -->
+- Dissent and objections: TODO
+  <!-- recorded disagreement, unresolved concerns, or none -->
 
 ## Exception
 
@@ -57,12 +67,16 @@ evidence exist and changes no Claim status. -->
 - Accountable owner: TODO(user)
 - Expiry: TODO(user) <!-- YYYY-MM-DD -->
 - Reassessment conditions: TODO
-- Disposition at expiry: TODO(user) <!-- what happens to a deployment still running at expiry -->
+- Disposition at expiry: TODO(user)
+  <!-- what happens to a deployment still running at expiry -->
 
 ## Reopen when
 
-- Reopen when: TODO <!-- new information, changes, or dates that reopen this decision -->
+- Reopen when: TODO
+  <!-- new information, changes, or dates that reopen this decision -->
 
 ## Not decided here
 
-- Not decided here: TODO <!-- decisions under other functions that this one does not make or imply -->
+- Not decided here: TODO
+  <!-- decisions under other functions that this one does not make or
+  imply -->

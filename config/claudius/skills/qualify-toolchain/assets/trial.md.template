@@ -5,6 +5,11 @@ no route. Fields marked `TODO(user)` in "Review" and "Decision" are for the
 people who hold those roles; an AI system or tool never fills them.
 
 Write `-` where a field does not apply. Escape a `|` inside a cell as `\|`.
+Write a URL as an autolink, `<https://...>`; a bare URL fails markdownlint.
+A negative control or exit condition that does not apply to the route is
+written `n/a — <reason>` in its observed column; the check reports it as
+`n/a`, never as a pass, and a reviewer judges the reason. Evidence on a row
+that applies is never `n/a`.
 
 ## Trial
 
@@ -41,13 +46,24 @@ Write `-` where a field does not apply. Escape a `|` inside a cell as `\|`.
 | Isolation environment | TODO |
 | Differences from production configuration | TODO |
 | Treatment of each difference | TODO(user) |
+| Verified configuration digest | TODO (`sha256:<64 hex>`, or `-`) |
+| Verifier bundle digests | TODO (one `sha256:` per bundle, or `-`) |
+
+`Verified configuration digest` is the digest of the release configuration
+file written with the values this run used, as `/setup-release-provenance`
+describes (`references/release-binding.md`); `-` when the project has no
+release binding. `Verifier bundle digests` lists each solver, backend, or
+library bundle that a verifier downloads or installs at run time (such as
+the bundle a setup command fetches), with its SHA-256; `-` when there is
+none.
 
 ## Tool identities
 
 Every translator, proof library, checker, solver, dependency lock, build
 script, and isolation environment the route uses. Resolve tags and branches to
 immutable identities and downloads to digests. `Pin file` is the repository
-file that pins the version, or `-`.
+file that pins the version, or `-`. A bundled solver or backend gets its own
+row; its digest is in `Verifier bundle digests` above.
 
 | Tool | Role | Version | Immutable identity | Pin file |
 | --- | --- | --- | --- | --- |
