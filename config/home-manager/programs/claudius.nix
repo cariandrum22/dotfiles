@@ -35,6 +35,15 @@ let
     ];
     text = builtins.readFile (claudiusSource + "/bin/codex-api");
   };
+  codexCloudflare = pkgs.writeShellApplication {
+    name = "codex-cloudflare";
+    runtimeInputs = [
+      pkgs.bash
+      pkgs.claudius
+      (pkgs.callPackage ../home/packages/codex.nix { })
+    ];
+    text = builtins.readFile (claudiusSource + "/bin/codex-cloudflare");
+  };
   syncCodexConfig = pkgs.writeShellApplication {
     name = "claudius-sync-codex-config";
     text = ''
@@ -165,6 +174,7 @@ in
       syncOpenCodeMcp
       openaiCodex
       codexApi
+      codexCloudflare
     ];
 
     activation = {

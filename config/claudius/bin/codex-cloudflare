@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+case "${1:-}" in
+-h | --help)
+  echo 'Usage: codex-cloudflare [CODEX_ARGS...]'
+  echo 'Run Codex through Cloudflare AI Gateway; Claudius resolves the account, gateway and token.'
+  exit 0
+  ;;
+esac
+
+# The gateway account and gateway IDs stay out of the tracked Codex settings.
+# Use the references the shell exported, or the default 1Password item.
+vault="${CLAUDIUS_1PASSWORD_VAULT:-Automation}"
+: "${CLAUDIUS_SECRET_CF_AIG_ACCOUNT_ID:=op://$vault/CLOUDFLARE AI Gateway/Account ID}"
+: "${CLAUDIUS_SECRET_CF_AIG_GATEWAY_ID:=op://$vault/CLOUDFLARE AI Gateway/Gateway ID}"
+: "${CLAUDIUS_SECRET_CF_AIG_TOKEN:=op://$vault/CLOUDFLARE AI Gateway/credential}"
+account_ref="$CLAUDIUS_SECRET_CF_AIG_ACCOUNT_ID"
+gateway_ref="$CLAUDIUS_SECRET_CF_AIG_GATEWAY_ID"
+token_ref="$CLAUDIUS_SECRET_CF_AIG_TOKEN"
+openai_ref="${CLAUDIUS_SECRET_OPENAI_API_KEY:-}"
+for reference in "$account_ref" "$gateway_ref" "$token_ref"; do
+  if [[ "$reference" != op://?* || "$reference" == *$'\n'* || "$reference" == *$'\r'* ]]; then
+    echo 'Cloudflare AI Gateway references must each be a single op:// reference.' >&2
+    exit 1
+  fi
+done
+
+# Elvish/Fish may export references for several tools. Resolve only these.
+for secret_name in "${!CLAUDIUS_SECRET_@}"; do
+  unset "$secret_name"
+done
+unset CF_AIG_ACCOUNT_ID CF_AIG_GATEWAY_ID CF_AIG_TOKEN
+export CLAUDIUS_SECRET_CF_AIG_ACCOUNT_ID="$account_ref"
+export CLAUDIUS_SECRET_CF_AIG_GATEWAY_ID="$gateway_ref"
+export CLAUDIUS_SECRET_CF_AIG_TOKEN="$token_ref"
+if [[ -n "$openai_ref" ]]; then
+  export CLAUDIUS_SECRET_OPENAI_API_KEY="$openai_ref"
+fi
+
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/claudius"
+exec claudius secrets run -- bash "$config_dir/bin/codex-cloudflare-session" "$@"

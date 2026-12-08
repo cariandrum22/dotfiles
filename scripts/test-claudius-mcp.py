@@ -16,6 +16,7 @@ from pathlib import Path
 SOURCE = Path(__file__).resolve().parents[1] / "config/claudius"
 UNSAFE_TOOLS = {"browser_run_code", "browser_run_code_unsafe"}
 GOOGLE_SERVICES = ("gmail", "drive", "calendar")
+ITEM = "op://Fixture/CLOUDFLARE AI Gateway"
 
 
 class ClaudePermissionRuleTests(unittest.TestCase):
@@ -470,6 +471,132 @@ class McpRegressionTests(unittest.TestCase):
         self.assertEqual(target.read_text(), original)
         self.assertEqual(list(self.root.glob("opencode.json.bak.*")), [])
         self.assertEqual(list(self.root.glob(".claudius-opencode.*")), [])
+
+
+class CodexCloudflareLauncherTests(unittest.TestCase):
+    setUp = McpRegressionTests.setUp
+    run_command = McpRegressionTests.run_command
+
+    def launcher(self) -> list[str]:
+        return ["bash", str(self.config / "bin/codex-cloudflare")]
+
+    def _install_cloudflare_mocks(self) -> Path:
+        mock_bin = self.root / "cloudflare mock bin"
+        mock_bin.mkdir()
+        capture = self.root / "cloudflare capture.jsonl"
+        stub = (
+            f"#!{sys.executable}\n"
+            "import json, os, sys\n"
+            "PREFIXES = ('CLAUDIUS_SECRET_', 'CF_AIG_', 'OPENAI_API_KEY')\n"
+            "from pathlib import Path\n"
+            "name = Path(sys.argv[0]).name\n"
+            "record = {'command': name, 'argv': sys.argv[1:], "
+            "'env': {k: v for k, v in os.environ.items() "
+            "if k.startswith(PREFIXES)}}\n"
+            "with Path(os.environ['CF_TEST_CAPTURE']).open('a') as f:\n"
+            "    f.write(json.dumps(record) + '\\n')\n"
+            "if name == 'claudius':\n"
+            "    values = json.loads(os.environ['CF_TEST_VALUES'])\n"
+            "    refs = [k for k in os.environ if k.startswith('CLAUDIUS_SECRET_')]\n"
+            "    for key in refs:\n"
+            "        name = key.removeprefix('CLAUDIUS_SECRET_')\n"
+            "        os.environ[name] = values.get(os.environ[key], 'unresolved')\n"
+            "    os.execvpe(sys.argv[4], sys.argv[4:], os.environ)\n"
+        )
+        for name in ("claudius", "codex"):
+            path = mock_bin / name
+            path.write_text(stub)
+            path.chmod(0o700)
+        self.env |= {
+            "PATH": f"{mock_bin}:{os.environ['PATH']}",
+            "CF_TEST_CAPTURE": str(capture),
+            "CF_TEST_VALUES": json.dumps(
+                {
+                    f"{ITEM}/Account ID": "fixtureaccount0",
+                    f"{ITEM}/Gateway ID": "fixture-gateway",
+                    f"{ITEM}/credential": "fixture-token",
+                },
+            ),
+            "CLAUDIUS_1PASSWORD_VAULT": "Fixture",
+            "CLAUDIUS_SECRET_GITHUB_TOKEN": "op://unneeded/github",
+            "CF_AIG_ACCOUNT_ID": "stale-account",
+        }
+        for name in ("CF_AIG_GATEWAY_ID", "CF_AIG_TOKEN", "OPENAI_API_KEY"):
+            self.env.pop(name, None)
+        for suffix in ("ACCOUNT_ID", "GATEWAY_ID", "TOKEN"):
+            self.env.pop(f"CLAUDIUS_SECRET_CF_AIG_{suffix}", None)
+        self.env.pop("CLAUDIUS_SECRET_OPENAI_API_KEY", None)
+        return capture
+
+    def test_tracked_codex_settings_hold_no_gateway_account(self) -> None:
+        settings = tomllib.loads((SOURCE / "codex.settings.toml").read_text())
+        base_url = settings["model_providers"]["cloudflare_openai"]["base_url"]
+        host = base_url.split("/")[2]
+        self.assertTrue(host.endswith(".invalid"), base_url)
+
+    def test_cloudflare_launch_resolves_endpoint_through_claudius(self) -> None:
+        capture = self._install_cloudflare_mocks()
+        self.run_command([*self.launcher(), "exec", "prompt with spaces"])
+        calls = [json.loads(line) for line in capture.read_text().splitlines()]
+        self.assertEqual([call["command"] for call in calls], ["claudius", "codex"])
+        secrets, session = calls
+        self.assertEqual(
+            secrets["env"],
+            {
+                "CLAUDIUS_SECRET_CF_AIG_ACCOUNT_ID": (
+                    "op://Fixture/CLOUDFLARE AI Gateway/Account ID"
+                ),
+                "CLAUDIUS_SECRET_CF_AIG_GATEWAY_ID": (
+                    "op://Fixture/CLOUDFLARE AI Gateway/Gateway ID"
+                ),
+                "CLAUDIUS_SECRET_CF_AIG_TOKEN": (
+                    "op://Fixture/CLOUDFLARE AI Gateway/credential"
+                ),
+            },
+        )
+        self.assertEqual(
+            session["argv"],
+            [
+                "-c",
+                (
+                    'model_providers.cloudflare_openai.base_url="https://'
+                    'gateway.ai.cloudflare.com/v1/fixtureaccount0/fixture-gateway/openai"'
+                ),
+                "--profile",
+                "cloudflare",
+                "exec",
+                "prompt with spaces",
+            ],
+        )
+        self.assertEqual(session["env"].get("CF_AIG_TOKEN"), "fixture-token")
+        self.assertNotIn("CF_AIG_ACCOUNT_ID", session["env"])
+        self.assertNotIn("fixture-token", json.dumps(session["argv"]))
+
+    def test_cloudflare_launch_rejects_bad_references_and_values(self) -> None:
+        capture = self._install_cloudflare_mocks()
+        for name, value in (
+            ("CLAUDIUS_SECRET_CF_AIG_ACCOUNT_ID", "raw-account-id"),
+            ("CLAUDIUS_SECRET_CF_AIG_TOKEN", "op://first/x\nop://second/x"),
+        ):
+            with self.subTest(name=name):
+                env = dict(self.env)
+                self.env[name] = value
+                with self.assertRaises(subprocess.CalledProcessError):
+                    self.run_command(self.launcher())
+                self.assertFalse(capture.exists())
+                self.env = env
+        values = json.loads(self.env["CF_TEST_VALUES"])
+        for bad in ("acct/../x", "", "a b"):
+            with self.subTest(account=bad):
+                values[f"{ITEM}/Account ID"] = bad
+                self.env["CF_TEST_VALUES"] = json.dumps(values)
+                capture.unlink(missing_ok=True)
+                with self.assertRaises(subprocess.CalledProcessError) as failure:
+                    self.run_command(self.launcher())
+                self.assertIn("valid CF_AIG_ACCOUNT_ID", failure.exception.stderr)
+                lines = capture.read_text().splitlines()
+                commands = [json.loads(line)["command"] for line in lines]
+                self.assertEqual(commands, ["claudius"])
 
 
 class CodexConfigSyncTests(unittest.TestCase):

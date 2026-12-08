@@ -124,7 +124,7 @@ replacement. This repository does not change subscriptions or billing settings.
 Claude Code's native `WebSearch` is allowed. Codex explicitly requests live native search and defaults
 to the first-party OpenAI provider in both the desktop app and CLI. OpenAI authentication is required;
 model requests go directly to OpenAI. Select Cloudflare AI Gateway explicitly with
-`codex --profile cloudflare`. The gateway's standalone-search compatibility has not been verified;
+`codex-cloudflare`. The gateway's standalone-search compatibility has not been verified;
 Brave remains usable with either provider.
 
 The supported launch variants below inherit
@@ -135,7 +135,7 @@ from the shared settings. Daybreak is off in the shared settings and enabled by 
 | --- | --- | --- |
 | `openai` | OpenAI, saved Codex login | Off |
 | `openai --daybreak` | OpenAI, saved Codex login | On |
-| `codex --profile cloudflare` | Cloudflare AI Gateway | Off |
+| `codex-cloudflare` | Cloudflare AI Gateway | Off |
 | `codex-api` | OpenAI, locally configured API key | Off |
 | `codex-api --daybreak` | OpenAI, locally configured API key | On |
 
@@ -144,6 +144,13 @@ executable directly with the built-in OpenAI provider and saved authentication, 
 shell's Claudius wrapper. `openai --daybreak` selects `openai-daybreak.config.toml`. Plain `codex`
 still uses the same shared model defaults. All variants inherit live search from the shared settings;
 separate search profiles are unnecessary.
+
+`codex-cloudflare` is a Home Manager launcher. The gateway's account ID, gateway ID and token stay
+in 1Password: it passes their `op://` references (`CLAUDIUS_SECRET_CF_AIG_*`, defaulting to the
+`CLOUDFLARE AI Gateway` item in the Claudius vault) to `claudius secrets run`, then starts Codex with
+the cloudflare profile and the resolved endpoint as a `-c` override. The tracked `base_url` is an
+unresolvable placeholder. Without it Codex would fall back to the OpenAI endpoint and send the
+gateway header there, so `codex --profile cloudflare` alone fails instead.
 
 The Daybreak profiles set `daybreak = true` and `features.api_key_cyber_access_programs = true`.
 The latter allows sessions authenticated with an API key to send an explicit access-program
