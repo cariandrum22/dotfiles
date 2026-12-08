@@ -7,10 +7,11 @@ description: >-
   the steps of the lint workflow, and optional branch protection
   recommendations. Reports hosted settings it cannot change and never
   approves a release or decides an exception.
-  Supported profiles: rails-monorepo, tofu-infra, and polyglot-oss.
+  Supported profiles: rails-monorepo, tofu-infra, polyglot-oss, and
+  assured-rust-backend.
 targets:
   claude-code:
     invocation: manual
-    argument-hint: '[rails-monorepo|tofu-infra|polyglot-oss]'
+    argument-hint: '[rails-monorepo|tofu-infra|polyglot-oss|assured-rust-backend]'
   codex:
     allow-implicit-invocation: false

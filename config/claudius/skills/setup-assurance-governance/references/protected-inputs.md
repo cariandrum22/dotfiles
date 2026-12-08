@@ -80,7 +80,9 @@ It fails, and says that the inputs are not verified, when:
 - a path is listed twice, or the manifest lists itself
 - a listed file is missing or its digest differs
 - a declared protected directory is missing, or contains a file that has no
-  entry (including untracked files in a local checkout)
+  entry (including untracked files in a local checkout), or a file whose name
+  contains a newline (the directory is listed NUL-separated, so no name can
+  hide behind another)
 - `--expect-manifest-sha256` is given and is empty, malformed, or differs
   from the manifest's digest
 
@@ -96,9 +98,21 @@ base of `<base-rev>` and `<rev>` (default `HEAD`) up to `<rev>`, with
   path under a `#@protected-dir` directory, in the manifest at the merge base
   **or** at the head. Using both means a change cannot unprotect a file by
   dropping its entry in the same range.
-- A **rename** (or a copy git reports) is protected when its old or its new
-  path is protected, so moving a file into or out of protection counts.
+- A **rename** (or a copy git reports) counts its old and its new path
+  independently. Moving a file across the protection boundary, in either
+  direction, therefore changes a protected path and another path, and fails
+  as a mixed change. To move a file out of protection, first remove it from
+  the manifest (a protected-input change of its own), then move it.
 - A **deletion** of a protected path is a protected change.
+- The manifest at each revision is read with the checks of the identity
+  mode: it must be a regular file in that commit (not a symbolic link);
+  every entry and `#@protected-dir` path must be canonical and relative (a
+  trailing `/` is rejected, as in the identity mode); every entry must be a
+  regular file and every declared directory a directory in that commit; no
+  entry may repeat or name the manifest. The two manifests together must
+  list at least one file. A manifest with no entries at the merge base is
+  accepted only because the head's entries then define the protected set
+  (the change that adds the first entries).
 
 Results:
 
@@ -112,19 +126,30 @@ It fails closed, and says that nothing was verified, when git is missing, the
 directory is not a repository, the clone is shallow (a merge base computed
 from a truncated history can be wrong), either revision is not a commit in
 the clone, there is no merge base, the manifest exists at neither revision,
-the manifest at either revision is malformed, or a changed path contains a
-newline. It reads only the local clone and never fetches. It compares
+the manifest at either revision is malformed or fails a check above, both
+manifests list no file, or a changed path contains a newline. It reads only the local clone and never fetches. It compares
 commits only: uncommitted files are not part of the range. It needs no hash
 tool and is a separate run from the identity check, so it does not accept
 `--expect-manifest-sha256`.
 
-In CI it runs for `pull_request` events only, with the base and head taken
-from the event (`github.event.pull_request.base.sha` and `.head.sha`).
-GitHub tests a pull request on a merge commit whose first parent can be a
-newer base tip than the event's base; comparing against that merge commit
-would count the base's own newer commits as part of the change. With the
-event's head, the range is exactly the pull request's commits. The checkout
-must use `fetch-depth: 0`.
+In CI it runs for `pull_request` and `merge_group` events, with the base
+and head taken from the event (`github.event.pull_request.base.sha` and
+`.head.sha`; `github.event.merge_group.base_sha` and `.head_sha`). Any other
+event that reaches the step fails it. GitHub tests a pull request on a merge
+commit whose first parent can be a newer base tip than the event's base;
+comparing against that merge commit would count the base's own newer commits
+as part of the change. With the event's head, the range is exactly the pull
+request's commits. The checkout must use `fetch-depth: 0`, and the workflow
+must list `merge_group` among its triggers when the repository uses a merge
+queue.
+
+In a merge queue the step sees the group, not the pull request. A group
+that holds a protected-input pull request together with another pull
+request (or, if `base_sha` is not the parent of the pull requests ahead in
+the queue, which this skill has not verified, a group behind another
+pull request) fails as a mixed change, even though each pull request alone
+passed. Merge protected-input pull requests when nothing else is queued, or
+set the queue's maximum group size to 1; the failure is closed, not open.
 
 What it does not show: that the protected-input change was reviewed or
 approved (only review and the decision record show that), or anything about
@@ -162,10 +187,39 @@ cannot alter in that change:
    manifest digest to `--expect-manifest-sha256`. A commit cannot change a
    repository variable, so updating it after review is the acceptance
    authority's act of approving a new manifest. An empty variable fails.
+   How a reviewed change to the manifest or the script gets through is
+   described below.
 2. **Required review.** CODEOWNERS entries for the manifest, the script, the
    declared directories, and `.github/workflows/`, with required code-owner
    review and the check as a required status check. Propose these through
    `/setup-github-guardrails`.
+
+### Updating the anchored digests for an approved change
+
+A pull request that changes the manifest or the check script fails the
+identity step, because its digest differs from the repository variable.
+This is intended: the variable is the approval. The sequence that does not
+deadlock:
+
+1. The pull request changes only protected inputs (the mixed-change step
+   passes with its notice) and gets the protected-input review.
+2. The acceptance authority computes the new digest from the reviewed
+   commit itself (`git show <head-sha>:docs/assurance/protected-inputs.sha256
+   | sha256sum`, likewise for the script), records the decision, and sets
+   the variable to it.
+3. Re-run the failed job of that pull request; it now passes. Merge it at
+   once (or let the merge queue take it alone).
+
+Trade-off, stated plainly: from step 2 until the merge, the base branch
+and every other open pull request fail the identity step, because they
+still carry the old manifest. A re-run does not help them: a re-run reuses
+the merge commit of the original event, so each needs a new event (a push,
+or updating the branch) after the merge. Keep the window short. The
+alternative, accepting both the old and the new digest for a while, is not
+offered: it would let a change that restores the old content pass during
+that time, and the script takes exactly one expected digest. A person who
+can change repository variables can approve any manifest this way; where
+that person also produces the work, say so in the Claim record.
 
 Do not pin the digests as literals in a workflow file that the manifest also
 lists: each file's digest would depend on the other's. If the project insists
@@ -214,8 +268,8 @@ change as the work the inputs are used to accept.
 - CI: propose the steps of
   [ci-steps.yml.template](../assets/protected-inputs/ci-steps.yml.template)
   for the existing workflow and ask before changing it. They verify the
-  script, run the identity check, and, for pull requests, the mixed-change
-  check. Confirm the checkout uses `fetch-depth: 0` and do not add a
+  script, run the identity check, and, for pull requests and merge queue
+  groups, the mixed-change check. Confirm the checkout uses `fetch-depth: 0` and do not add a
   `git fetch`. The workflow is itself
   a protected input: propose the change as its own pull request. If the
   project has no CI, say that the check then runs only locally and without

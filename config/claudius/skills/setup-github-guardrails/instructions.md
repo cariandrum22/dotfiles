@@ -10,6 +10,8 @@ required checks, and the branch-protection assumptions behind them.
 - `rails-monorepo`
 - `tofu-infra`
 - `polyglot-oss`
+- `assured-rust-backend`: `polyglot-oss` plus the workflow, job, and
+  required-check names of its own reference
 
 ## Ownership
 
@@ -64,6 +66,9 @@ Read the matching quality-profile reference before editing:
   [../setup-quality-profile/references/tofu-infra.md](../setup-quality-profile/references/tofu-infra.md)
 - `polyglot-oss`:
   [../setup-quality-profile/references/polyglot-oss.md](../setup-quality-profile/references/polyglot-oss.md)
+- `assured-rust-backend`: the `polyglot-oss` reference, then
+  [../setup-quality-profile/references/assured-rust-backend.md](../setup-quality-profile/references/assured-rust-backend.md),
+  which takes precedence where the two differ
 
 Extract:
 
@@ -204,8 +209,10 @@ full before this step.
    check accepts, so it is a protected input: never change it in the same
    change as a workflow it judges, and record its identity with
    `/setup-assurance-governance components=protected-inputs`.
-3. Run `python3 scripts/workflow-credentials-check.py` and report every
-   `ERROR` and `NOTE`. Exit 2 means nothing was checked; say so and do not
+3. Run `python3 scripts/workflow-credentials-check.py --repo OWNER/REPO`
+   (this repository's name, so that calls to its own reusable workflows by
+   full name are followed) and report every `ERROR` and `NOTE`. Exit 2
+   means nothing was checked; say so and do not
    report a pass. Propose fixes to workflows through the Existing
    Configuration Policy; do not move or rename a secret or an environment.
 4. Report, without changing anything, what the script cannot see: environment
@@ -272,8 +279,9 @@ rewrite these steps from this skill.
 
 ### 10. Recommend or apply branch protection carefully
 
-List the checks that should be required, by job name, and state which
-workflow reports each one. Before recommending a check, confirm that:
+List the checks that should be required, by job name alone (`Lint`, not
+`CI - Lint / Lint`), and state which workflow reports each one. Before
+recommending a check, confirm that:
 
 - its workflow runs on `pull_request` without path filters (Step 6)
 - its job name is unique in the repository (Step 3)

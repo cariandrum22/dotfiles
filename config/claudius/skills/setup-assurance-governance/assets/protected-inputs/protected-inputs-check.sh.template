@@ -76,13 +76,42 @@ if [ "$changed_requested" -eq 1 ] && [ "$anchor_requested" -eq 1 ]; then
   abort "--changed-since and --expect-manifest-sha256 are separate runs."
 fi
 
+# Prints the git tree mode of path $2 at revision $1 (100644, 100755,
+# 120000, 040000, ...). Fails when the path is not in that tree. Reads the
+# NUL-separated listing and compares the whole name, so that no pattern or
+# newline in a name can match another entry.
+mode_at() {
+  local rev="$1" want="$2" record
+  while IFS= read -r -d '' record; do
+    if [ "${record#*$'\t'}" = "$want" ]; then
+      printf '%s\n' "${record%% *}"
+      return 0
+    fi
+  done < <(git ls-tree -z "$rev" -- "$want" 2>/dev/null)
+  return 1
+}
+
+# Succeeds when path $2 is a regular file (not a symbolic link) at revision $1.
+regular_file_at() {
+  case "$(mode_at "$1" "$2")" in
+  100644 | 100755) return 0 ;;
+  esac
+  return 1
+}
+
 # Mixed-change mode. Adds to protected_files and protected_dirs what the
-# manifest at revision $1 declares. Returns 1 when that revision has no
-# manifest.
+# manifest at revision $1 declares, with the checks of the identity mode:
+# the manifest is a regular file; every path is canonical and relative;
+# every entry is a regular file and every directory a directory at that
+# revision; no entry is listed twice or names the manifest. Adds the number
+# of entries to loaded_entries. Returns 1 when that revision has no manifest.
 load_protected_at() {
-  local rev="$1" text line
+  local rev="$1" text line path seen="$newline"
   if ! git cat-file -e "$rev:$manifest" 2>/dev/null; then
     return 1
+  fi
+  if ! regular_file_at "$rev" "$manifest"; then
+    abort "$manifest at $rev is not a regular file."
   fi
   text="$(git show "$rev:$manifest")" || abort "cannot read $manifest at $rev."
   while IFS= read -r line || [ -n "$line" ]; do
@@ -91,7 +120,14 @@ load_protected_at() {
       abort "$manifest at $rev has a carriage return in a line."
       ;;
     "#@protected-dir "*)
-      protected_dirs="$protected_dirs${line#"#@protected-dir "}$newline"
+      path="${line#"#@protected-dir "}"
+      if ! is_canonical_relative "$path"; then
+        abort "$manifest at $rev: protected directory is not a plain relative path: $path"
+      fi
+      if [ "$(mode_at "$rev" "$path")" != "040000" ]; then
+        abort "$manifest at $rev: protected directory $path is not a directory at $rev."
+      fi
+      protected_dirs="$protected_dirs$path$newline"
       continue
       ;;
     "#@"*)
@@ -104,7 +140,21 @@ load_protected_at() {
     if ! [[ $line =~ $entry ]]; then
       abort "$manifest at $rev has a malformed line: $line"
     fi
-    protected_files="$protected_files${BASH_REMATCH[2]}$newline"
+    path="${BASH_REMATCH[2]}"
+    if ! is_canonical_relative "$path" || [ "$path" = "$manifest" ]; then
+      abort "$manifest at $rev: entry is not canonical or names the manifest: $path"
+    fi
+    case "$seen" in
+    *"$newline$path$newline"*)
+      abort "$manifest at $rev lists $path more than once."
+      ;;
+    esac
+    seen="$seen$path$newline"
+    if ! regular_file_at "$rev" "$path"; then
+      abort "$manifest at $rev lists $path, which is not a regular file at $rev."
+    fi
+    protected_files="$protected_files$path$newline"
+    loaded_entries=$((loaded_entries + 1))
   done <<<"$text"
   return 0
 }
@@ -150,6 +200,7 @@ check_changed_since() {
 
   protected_files="$newline"
   protected_dirs=""
+  loaded_entries=0
   if load_protected_at "$merge_base"; then
     manifests=$((manifests + 1))
   fi
@@ -158,6 +209,9 @@ check_changed_since() {
   fi
   if [ "$manifests" -eq 0 ]; then
     abort "$manifest exists neither at the merge base nor at $head_rev."
+  fi
+  if [ "$loaded_entries" -eq 0 ]; then
+    abort "$manifest lists no files at the merge base or at $head_rev; nothing is protected."
   fi
 
   list="$(mktemp "${TMPDIR:-/tmp}/protected-inputs.XXXXXX")" ||
@@ -182,13 +236,26 @@ check_changed_since() {
     case "$old$path" in
     *"$newline"*) abort "a changed path contains a newline; cannot classify it." ;;
     esac
+    # The old and the new path of a rename or copy count independently, so
+    # moving a file across the protection boundary touches both groups.
+    if [ -n "$old" ]; then
+      case "$status" in
+      R*) label="$old (renamed to $path)" ;;
+      *) label="$old (copied to $path)" ;;
+      esac
+      if is_protected "$old"; then
+        protected_changes="$protected_changes  $label$newline"
+      else
+        other_changes="$other_changes  $label$newline"
+      fi
+    fi
     case "$status" in
-    R*) label="$old -> $path (renamed)" ;;
-    C*) label="$old -> $path (copied)" ;;
+    R*) label="$path (renamed from $old)" ;;
+    C*) label="$path (copied from $old)" ;;
     D) label="$path (deleted)" ;;
     *) label="$path" ;;
     esac
-    if is_protected "$path" || { [ -n "$old" ] && is_protected "$old"; }; then
+    if is_protected "$path"; then
       protected_changes="$protected_changes  $label$newline"
     else
       other_changes="$other_changes  $label$newline"
@@ -385,6 +452,10 @@ done <"$manifest"
 
 # Coverage: every file under a declared protected directory must be listed,
 # so that a new, unreviewed file there (such as an added gate script) fails.
+found="$(mktemp "${TMPDIR:-/tmp}/protected-inputs.XXXXXX")" ||
+  abort "cannot create a temporary file."
+# shellcheck disable=SC2064 # expand the path now
+trap "rm -f '$found'" EXIT
 for dir in ${dirs[@]+"${dirs[@]}"}; do
   if [ -L "$dir" ] || [ ! -d "$dir" ]; then
     fail "protected directory $dir is missing or is not a directory."
@@ -396,13 +467,21 @@ for dir in ${dirs[@]+"${dirs[@]}"}; do
     failures=$((failures + 1))
     continue
   fi
-  if ! found="$(find "$dir" ! -type d -print)"; then
+  # NUL-separated, so that no file name can merge with or hide another.
+  if ! find "$dir" ! -type d -print0 >"$found"; then
     fail "cannot list protected directory $dir."
     failures=$((failures + 1))
     continue
   fi
-  while IFS= read -r file; do
-    if [ -z "$file" ] || [ "$file" = "$manifest_path" ]; then
+  while IFS= read -r -d '' file; do
+    case "$file" in
+    *"$newline"*)
+      fail "a file name under protected directory $dir contains a newline; rename it."
+      failures=$((failures + 1))
+      continue
+      ;;
+    esac
+    if [ "$file" = "$manifest_path" ]; then
       continue
     fi
     case "$listed" in
@@ -412,7 +491,7 @@ for dir in ${dirs[@]+"${dirs[@]}"}; do
       failures=$((failures + 1))
       ;;
     esac
-  done <<<"$found"
+  done <"$found"
 done
 
 if [ "$entries" -eq 0 ]; then

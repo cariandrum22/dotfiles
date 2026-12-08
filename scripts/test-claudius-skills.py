@@ -2012,7 +2012,9 @@ def check_assurance_evidence_components(errors: list[str]) -> None:
             '--expect-manifest-sha256 "$MANIFEST_SHA256"',
             "if: github.event_name == 'pull_request'",
             "${{ github.event.pull_request.base.sha }}",
-            '--changed-since "$BASE_SHA" --head "$HEAD_SHA"',
+            "github.event_name == 'merge_group'",
+            "${{ github.event.merge_group.base_sha }}",
+            '--changed-since "$base" --head "$head"',
         ],
         f"{assets}/protected-inputs/protected-inputs.sha256.template": [
             "Never regenerate it to make a failing check pass.",
@@ -2068,11 +2070,20 @@ def check_assurance_evidence_components(errors: list[str]) -> None:
     for relative_path, needles in exact.items():
         for needle in needles:
             check_contains(errors, relative_path, needle)
-    check_not_regex(
-        errors,
-        f"{assets}/protected-inputs/protected-inputs-check.sh.template",
-        r'>>?\s*"\$manifest',
-    )
+    # Check-only: nothing may write to the manifest, by redirection, tee,
+    # in-place edit, or by moving or copying a file onto it (M-12). The
+    # behavior test asserts the manifest is unchanged after a run.
+    manifest_var = r'"?\$\{?[A-Za-z_]*manifest[A-Za-z_]*\}?"?'
+    for pattern in (
+        rf"(>>?|>\||\btee\b(\s+-a)?)\s*{manifest_var}",
+        rf"\b(sed\s+-i|perl\s+-p?i|truncate|dd)\b[^\n]*{manifest_var}",
+        rf"\b(mv|cp|install|ln|rsync)\b[^\n]*\s{manifest_var}\s*(;|&&|\|\||$)",
+    ):
+        check_not_regex(
+            errors,
+            f"{assets}/protected-inputs/protected-inputs-check.sh.template",
+            pattern,
+        )
     ci_steps = f"{assets}/protected-inputs/ci-steps.yml.template"
     check_not_contains(errors, ci_steps, "uses:")
     # The mixed-change step reads only the local clone.
@@ -2380,8 +2391,13 @@ printf '%s\\trun/1\\trefs/tags/v1\\tsigner\\n' "$STUB_COMMIT"
 """
 
 
-def release_binding_exit(script: Path, tmp: Path, path: str, record: str) -> int:
-    """Run the binding check against stub inputs and return its exit status."""
+def release_binding_exit(
+    script: Path,
+    tmp: Path,
+    path: str,
+    record: str,
+) -> tuple[int, str]:
+    """Run the binding check against stub inputs; return exit status, output."""
     (tmp / "record.md").write_text(record, encoding="utf-8")
     result = subprocess.run(
         [
@@ -2398,7 +2414,7 @@ def release_binding_exit(script: Path, tmp: Path, path: str, record: str) -> int
         text=True,
         check=False,
     )
-    return result.returncode
+    return result.returncode, result.stdout + result.stderr
 
 
 def check_release_provenance_skill(errors: list[str]) -> None:
@@ -2482,22 +2498,35 @@ def check_release_provenance_skill(errors: list[str]) -> None:
         )
         with_stub = f"{stub}{os.pathsep}{os.environ.get('PATH', '')}"
         cases = (
-            ("matching attestation", with_stub, "a" * 40, 0),
-            ("attested commit differs", with_stub, "b" * 40, 1),
-            ("record not filled in", with_stub, "TODO", 2),
-            ("gh missing", str(tmp / "empty"), "a" * 40, 2),
+            ("matching attestation", with_stub, "a" * 40, 0, "PASS: binding"),
+            ("attested commit differs", with_stub, "b" * 40, 1, "NOT established"),
+            ("record not filled in", with_stub, "TODO", 2, "nothing was checked"),
+            ("gh missing", str(tmp / "empty"), "a" * 40, 2, "(GitHub CLI) not found"),
         )
-        for name, path, commit, expected in cases:
-            actual = release_binding_exit(
-                ROOT / script,
-                tmp,
-                path,
-                record.format(commit=commit),
-            )
-            if actual != expected:
-                errors.append(
-                    f"{script}: {name}: exited {actual}, expected {expected}",
-                )
+        for case in cases:
+            check_release_binding_case(errors, script, tmp, record, case)
+
+
+def check_release_binding_case(
+    errors: list[str],
+    script: str,
+    tmp: Path,
+    record: str,
+    case: tuple[str, str, str, int, str],
+) -> None:
+    """Judge one binding-check run by exit status and output (M-12)."""
+    name, path, commit, expected, needle = case
+    actual, output = release_binding_exit(
+        ROOT / script,
+        tmp,
+        path,
+        record.format(commit=commit),
+    )
+    if actual != expected or needle not in output:
+        errors.append(
+            f"{script}: {name}: exited {actual}, expected {expected} "
+            f"with {needle!r}:\n{output.strip()}",
+        )
 
 
 def check_credential_separation(errors: list[str]) -> None:
