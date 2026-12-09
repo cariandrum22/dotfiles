@@ -1,8 +1,8 @@
 # Configuration: Ruff and mypy settings
 
-Part of `/setup-python-lint`. The template is
+Part of `setup-python-lint`. The template is
 [pyproject.ruff.toml.template](../assets/pyproject.ruff.toml.template). The
-Existing Configuration Policy in the skill's `instructions.md` applies to
+Existing Configuration Policy in the skill's `SKILL.md` applies to
 every change described here.
 
 ## Ruff

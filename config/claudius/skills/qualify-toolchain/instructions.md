@@ -5,7 +5,7 @@ A route is the chain of tools that turns source into a checked result, for
 example a Rust-to-proof-assistant extraction with its proof checker, or a
 bounded model checker with its solver.
 
-`$ARGUMENTS` selects the mode:
+The skill arguments select the mode:
 
 - `new-trial <route>` drafts `docs/qualification/<route>/trial-NNN.md`.
 - `check [<route>]` reports, per gate, which evidence is recorded, missing,
@@ -21,7 +21,7 @@ bounded model checker with its solver.
 
 - Qualification of a route for a stated scope is a decision of the person who
   holds that authority in the project. It is recorded with
-  `/decision-record` in `docs/decisions/`. This skill drafts trial records and
+  `decision-record` in `docs/decisions/`. This skill drafts trial records and
   reports facts. It never writes a verdict, never changes the state of a
   route, and never fills a `TODO(user)` field from inference.
 - A trial record is evidence, not a decision. A passing lint, gate, or tool
@@ -63,7 +63,7 @@ bounded model checker with its solver.
    branch name to an immutable identity, and every downloaded artifact to a
    digest, including a solver or backend bundle a verifier installs at run
    time (`Verifier bundle digests`). When the project binds releases with
-   `/setup-release-provenance`, compute the `Verified configuration digest`
+   `setup-release-provenance`, compute the `Verified configuration digest`
    for the configuration this run used, as its
    `references/release-binding.md` describes; otherwise write `-`. Leave
    the rest as `TODO(user)`.
@@ -90,7 +90,7 @@ bounded model checker with its solver.
    python3 <skill-dir>/assets/qualification-check.py.template [<route> ...]
    ```
 
-   `<skill-dir>` is the directory this `instructions.md` was loaded from.
+   `<skill-dir>` is the directory this `SKILL.md` was loaded from.
    If you cannot read or run files there (a sandbox limited to the
    workspace), do not work around it: print the command, with that path,
    for the user to run, or propose copying the script into the repository
@@ -124,8 +124,8 @@ bounded model checker with its solver.
    [comparison.md.template](assets/comparison.md.template), replacing
    `__ROUTE_A__` and `__ROUTE_B__`. Link the trial
    records of each route; write "not measured" where no trial exists.
-3. Point the user to `/adr new` for the choice itself. The ADR answers the
-   questions in the verification-route checklist of `/adr`
+3. Point the user to `adr new` for the choice itself. The ADR answers the
+   questions in the verification-route checklist of `adr`
    (`references/verification-route.md` in that skill) and cites this
    comparison as its evidence. Do not copy that checklist here.
 

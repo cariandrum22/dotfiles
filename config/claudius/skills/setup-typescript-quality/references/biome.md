@@ -4,8 +4,8 @@ Add Biome as the linter and formatter of a surface, with a strict `biome.json`,
 the `lint` gate (`biome ci`), and the `biome-ci` hook. On a surface that Biome
 manages it replaces both ESLint and Prettier.
 
-Component `biome` of `/setup-typescript-quality`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below. Package-manager
+Component `biome` of `setup-typescript-quality`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below. Package-manager
 detection, hook wiring, and CI follow [gates.md](gates.md).
 
 ## What Biome covers

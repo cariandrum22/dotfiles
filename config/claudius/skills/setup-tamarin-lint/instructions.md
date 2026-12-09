@@ -201,7 +201,8 @@ NOT add the `--auto-sources` flag, as part of this setup.
 
 ### 5. Wire the lemma run into CI
 
-The lemma run command is `./scripts/tamarin-check.sh prove`. `$ARGUMENTS` may
+The lemma run command is `./scripts/tamarin-check.sh prove`. The skill arguments
+may
 contain `components=ci`, the only opt-in component: the `CI - Tamarin`
 workflow. Report any other component name and ask.
 

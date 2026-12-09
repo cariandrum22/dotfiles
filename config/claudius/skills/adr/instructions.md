@@ -3,7 +3,7 @@
 Draft an Architecture Decision Record, or compare a change with the ADRs that
 already exist.
 
-`$ARGUMENTS` selects the mode:
+The skill arguments select the mode:
 
 - `new "<short title>"` drafts one ADR.
 - `check [<base>..<head>]` compares a change with the existing ADRs.
@@ -15,7 +15,7 @@ already exist.
   and why the alternatives were rejected. It is not an approval. Writing or
   finding an ADR never authorizes an exception, a release, or a statement that
   a property is verified. To record an approval, an exception, or another
-  exercise of authority, use `/decision-record`.
+  exercise of authority, use `decision-record`.
 - You produce a draft or a report. A person decides. Do not set a status that
   records a decision (`Accepted`, `Approved`, `Superseded`) unless the user
   tells you that the decision was made and by whom.
@@ -31,7 +31,7 @@ already exist.
 ## Locate the convention
 
 1. Find the ADR directory: `docs/adr/`, `docs/adrs/`, `adr/`, or
-   `docs/decisions/`. `docs/decisions/` belongs to `/decision-record` when it
+   `docs/decisions/`. `docs/decisions/` belongs to `decision-record` when it
    holds a `DEC-*.md` file or a `README.md` with an `## Authority functions`
    section; then it is never an ADR directory, so never write an ADR there.
    If none exists, propose `docs/adr/` and ask before creating it.

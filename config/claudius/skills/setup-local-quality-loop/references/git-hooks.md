@@ -4,8 +4,8 @@ Wire [cachix/git-hooks.nix](https://github.com/cachix/git-hooks.nix) into the
 root `flake.nix`: the input, the hook helpers, the `pre-commit-check` binding,
 and the dev shell.
 
-Component `git-hooks` of `/setup-local-quality-loop`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `git-hooks` of `setup-local-quality-loop`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 ## What git-hooks.nix provides
 

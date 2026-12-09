@@ -2,14 +2,14 @@
 
 Add erb_lint for ERB templates, with the ERB safety linter enabled.
 
-Component `erb` of `/setup-rails-project`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `erb` of `setup-rails-project`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 ## Prerequisites
 
 - A RuboCop configuration. The `Rubocop` linter in the template inherits
   `.rubocop.yml`. If it does not exist, tell the user to run
-  `/setup-rails-project components=rubocop` first ([rubocop.md](rubocop.md)).
+  `setup-rails-project components=rubocop` first ([rubocop.md](rubocop.md)).
 
 ## Steps
 

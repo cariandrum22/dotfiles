@@ -642,7 +642,7 @@ def check_just_skill(errors: list[str]) -> None:
     check_contains(
         errors,
         instructions,
-        "`/setup-local-quality-loop components=git-hooks`",
+        "`setup-local-quality-loop components=git-hooks`",
     )
     check_contains(errors, template, "set positional-arguments")
     check_contains(errors, template, "set export")
@@ -703,12 +703,12 @@ def check_profile_policy(errors: list[str]) -> None:
     check_contains(
         errors,
         guardrails,
-        "`/setup-nix-flake components=ci-lint`, the only writer of the lint workflow",
+        "`setup-nix-flake components=ci-lint`, the only writer of the lint workflow",
     )
     check_contains(
         errors,
         guardrails,
-        "tell the user to run `/setup-nix-flake components=ci-lint`",
+        "tell the user to run `setup-nix-flake components=ci-lint`",
     )
     check_contains(errors, guardrails, "Do NOT add or\nrewrite these steps")
     for needle in (
@@ -724,7 +724,7 @@ def check_profile_policy(errors: list[str]) -> None:
     check_contains(errors, local_loop, "CI does not skip local hooks by default")
 
     tofu_project = f"{TOFU_PROJECT}/instructions.md"
-    check_contains(errors, tofu_project, "`/setup-github-guardrails tofu-infra`")
+    check_contains(errors, tofu_project, "`setup-github-guardrails tofu-infra`")
     check_contains(
         errors,
         tofu_project,
@@ -973,10 +973,10 @@ def check_rails_project_skill(errors: list[str]) -> None:
 
     check_component_skill(errors, RAILS_PROJECT, RAILS_PROJECT_COMPONENTS)
     check_contains(errors, instructions, "`ci` must run last")
-    check_contains(errors, instructions, "/setup-repository-baseline")
-    check_contains(errors, instructions, "/setup-local-quality-loop")
-    check_contains(errors, instructions, "/setup-github-guardrails")
-    check_contains(errors, instructions, "`/setup-ruby-lint components=sorbet`")
+    check_contains(errors, instructions, "`setup-repository-baseline`")
+    check_contains(errors, instructions, "`setup-local-quality-loop")
+    check_contains(errors, instructions, "`setup-github-guardrails")
+    check_contains(errors, instructions, "`setup-ruby-lint components=sorbet`")
     check_contains(errors, instructions, "If the\nname is `sorbet`")
     check_contains(errors, instructions, "No other component edits the workflow")
     check_not_contains(errors, instructions, "`ruby-lint` hook in `flake.nix`")
@@ -1082,7 +1082,7 @@ def check_typescript_quality_skill(errors: list[str]) -> None:
     check_contains(
         errors,
         instructions,
-        "`/setup-local-quality-loop components=git-hooks`",
+        "`setup-local-quality-loop components=git-hooks`",
     )
     check_typescript_quality_gates(errors)
     check_typescript_quality_templates(errors)
@@ -1243,16 +1243,16 @@ def check_tofu_project_skill(errors: list[str]) -> None:
     check_contains(
         errors,
         instructions,
-        "`/setup-local-quality-loop components=git-hooks`",
+        "`setup-local-quality-loop components=git-hooks`",
     )
     check_contains(
         errors,
         instructions,
-        "must run before `/setup-nix-flake components=ci-lint`",
+        "must run before `setup-nix-flake components=ci-lint`",
     )
     check_contains(errors, tftpl, "other than `components=...`")
-    check_contains(errors, local_loop, "`/setup-tofu-project components=lint`")
-    check_contains(errors, local_loop, "`/setup-tofu-project components=security`")
+    check_contains(errors, local_loop, "`setup-tofu-project components=lint`")
+    check_contains(errors, local_loop, "`setup-tofu-project components=security`")
     after_completion = content.split("## After Completion", 1)[1]
     required = after_completion.split("Also mention these optional", 1)[0]
 
@@ -1297,13 +1297,13 @@ def check_iac_structure_skill(errors: list[str]) -> None:
     check_contains(errors, instructions, "`new` or `migrate`")
     check_contains(errors, instructions, "never a component list")
     check_contains(errors, instructions, "`multicloud` runs first")
-    check_contains(errors, instructions, "/setup-tofu-project")
+    check_contains(errors, instructions, "`setup-tofu-project`")
     check_contains(errors, instructions, "`.tofu-root-modules`")
     check_contains(errors, multicloud, "without the\n`components=...` token")
     for component in IAC_STRUCTURE_COMPONENTS:
         reference = f"{IAC_STRUCTURE}/references/{component}.md"
         check_contains(errors, reference, f"# `{component}` component")
-        check_contains(errors, reference, "`/setup-tofu-project`")
+        check_contains(errors, reference, "`setup-tofu-project`")
         check_contains(errors, reference, "`.tofu-root-modules`")
         check_contains(errors, reference, "init -backend=false -lockfile=readonly")
         check_not_regex(
@@ -1338,8 +1338,8 @@ def check_local_quality_loop_skill(errors: list[str]) -> None:
     check_contains(errors, instructions, "`git-hooks` runs first")
     check_contains(errors, instructions, "propose all five components")
     check_contains(errors, instructions, "`git-hooks` cannot be dropped")
-    check_contains(errors, instructions, "`/setup-nix-flake components=lint`")
-    check_contains(errors, instructions, "`/setup-nix-flake components=ci-lint`")
+    check_contains(errors, instructions, "`setup-nix-flake components=lint`")
+    check_contains(errors, instructions, "`setup-nix-flake components=ci-lint`")
     # The skill has one backend and checks its preconditions before any step.
     check_contains(errors, instructions, "This skill is the git-hooks.nix path.")
     content = read(instructions)
@@ -1408,7 +1408,7 @@ def check_nix_flake_skill(errors: list[str]) -> None:
     check_contains(
         errors,
         instructions,
-        "`/setup-local-quality-loop components=git-hooks`",
+        "`setup-local-quality-loop components=git-hooks`",
     )
     check_contains(errors, ci_lint, "`assets/commitlint/ci-steps.yml.template`")
     check_not_contains(errors, instructions, "mentally")
@@ -1611,7 +1611,7 @@ def check_multicloud_iac_structure_skill(errors: list[str]) -> None:
     check_contains(
         errors,
         instructions,
-        "Determine the target clouds from `$ARGUMENTS`",
+        "Determine the target clouds from the skill arguments",
     )
     check_contains(errors, instructions, "clouds outside the confirmed scope")
     check_contains(errors, instructions, "Create only the selected `stacks/<cloud>`")
@@ -1642,13 +1642,13 @@ def check_typed_eslint_profile_selection(errors: list[str]) -> None:
     check_contains(
         errors,
         main_instructions,
-        "/setup-typescript-quality components=eslint profile=polyglot-oss",
+        "setup-typescript-quality components=eslint profile=polyglot-oss",
     )
     check_contains(errors, main_instructions, "never a component list")
     check_contains(
         errors,
         quality_profile,
-        "/setup-typescript-quality components=eslint profile=polyglot-oss",
+        "setup-typescript-quality components=eslint profile=polyglot-oss",
     )
     check_contains(errors, instructions, "without the\n`components=...` token")
     check_contains(errors, instructions, "profile=<rails-monorepo|polyglot-oss>")
@@ -1830,54 +1830,317 @@ def check_setup_skill_safety_policy(errors: list[str]) -> None:
         )
 
 
-def check_codex_rendered_setup_skill_policy(errors: list[str]) -> None:
-    claudius = os.environ.get("CLAUDIUS_BIN", "claudius")
-    with tempfile.TemporaryDirectory(prefix="claudius-codex-render-") as temp_dir:
-        env = os.environ.copy()
-        env["XDG_CONFIG_HOME"] = str(ROOT / "config")
-        result = subprocess.run(
-            [
-                claudius,
-                "skills",
-                "render",
-                "--agent",
-                "codex",
-                "--output",
-                temp_dir,
-                "--prune",
-            ],
-            cwd=ROOT,
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if result.returncode != 0:
-            errors.append(
-                "codex skill render failed: "
-                f"{result.stderr.strip() or result.stdout.strip()}",
-            )
-            return
+RENDER_AGENTS = ("codex", "claude-code", "antigravity", "opencode")
+MARKDOWN_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 
-        for skill_dir in sorted((ROOT / "config/claudius/skills").glob("setup-*")):
-            relative_policy_path = Path(skill_dir.name) / "agents/openai.yaml"
-            policy_path = Path(temp_dir) / relative_policy_path
-            if not policy_path.exists():
+
+def parse_skill_frontmatter(text: str) -> tuple[dict[str, str], str] | None:
+    """Parse single-line YAML frontmatter from a rendered SKILL.md."""
+    lines = text.splitlines()
+    if not lines or lines[0] != "---":
+        return None
+    try:
+        end = lines.index("---", 1)
+    except ValueError:
+        return None
+    fields: dict[str, str] = {}
+    for line in lines[1:end]:
+        if ":" not in line or line.startswith((" ", "\t")):
+            return None
+        key, value = line.split(":", 1)
+        fields[key.strip()] = value.strip()
+    return fields, "\n".join(lines[end + 1 :])
+
+
+def source_skill_target_flags(skill_dir: Path) -> dict[str, bool]:
+    """Read target metadata flags declared in a skill's source skill.yaml."""
+    raw = (skill_dir / "skill.yaml").read_text(encoding="utf-8")
+    return {
+        "claude_manual": "invocation: manual" in raw,
+        "claude_arg_hint": "argument-hint:" in raw,
+        "codex_no_implicit": "allow-implicit-invocation: false" in raw,
+        "codex_interface": "\n    interface:\n" in raw,
+    }
+
+
+def _check_rendered_manifest(
+    errors: list[str],
+    agent: str,
+    render_root: Path,
+    expected_skills: list[str],
+) -> None:
+    manifest_path = render_root / ".claudius-managed-files.json"
+    if not manifest_path.is_file():
+        errors.append(f"{agent} render: missing .claudius-managed-files.json")
+        return
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("version") != 1 or not isinstance(
+        manifest.get("managed_files"),
+        list,
+    ):
+        errors.append(f"{agent} render: invalid .claudius-managed-files.json")
+        return
+    listed = set(manifest["managed_files"])
+    actual = {
+        path.relative_to(render_root).as_posix()
+        for path in render_root.rglob("*")
+        if path.is_file() and path.name != ".claudius-managed-files.json"
+    }
+    if listed != actual:
+        errors.append(
+            f"{agent} render: manifest mismatch "
+            f"(missing={sorted(listed - actual)}, extra={sorted(actual - listed)})",
+        )
+    rendered_skills = sorted(
+        path.name for path in render_root.iterdir() if path.is_dir()
+    )
+    if rendered_skills != expected_skills:
+        errors.append(
+            f"{agent} render: rendered skills {rendered_skills} != {expected_skills}",
+        )
+    for forbidden in ("instructions.md", "skill.yaml"):
+        leaked = sorted(
+            path.relative_to(render_root).as_posix()
+            for path in render_root.rglob(forbidden)
+        )
+        if leaked:
+            errors.append(f"{agent} render: leaked source file(s): {leaked}")
+
+
+def _check_claude_frontmatter(
+    errors: list[str],
+    name: str,
+    fields: dict[str, str],
+    flags: dict[str, bool],
+) -> None:
+    expected_keys = {"name", "description"}
+    if flags["claude_manual"]:
+        expected_keys.add("disable-model-invocation")
+    if flags["claude_arg_hint"]:
+        expected_keys.add("argument-hint")
+    if set(fields) != expected_keys:
+        errors.append(
+            f"claude-code render: {name}/SKILL.md frontmatter keys "
+            f"{sorted(fields)} != {sorted(expected_keys)}",
+        )
+    if flags["claude_manual"] and fields.get("disable-model-invocation") != "true":
+        errors.append(
+            f"claude-code render: {name}/SKILL.md must set "
+            "disable-model-invocation: true",
+        )
+    if flags["claude_arg_hint"] and not fields.get("argument-hint"):
+        errors.append(f"claude-code render: {name}/SKILL.md has empty argument-hint")
+
+
+def _check_setup_manual_flags(
+    errors: list[str],
+    name: str,
+    flags: dict[str, bool],
+) -> None:
+    if not name.startswith("setup-"):
+        return
+    if not flags["claude_manual"]:
+        errors.append(
+            f"claude-code render: {name} must set invocation: manual in skill.yaml",
+        )
+    if not flags["codex_no_implicit"]:
+        errors.append(
+            f"codex render: {name} must set allow-implicit-invocation: false",
+        )
+
+
+def _check_non_claude_metadata(
+    errors: list[str],
+    agent: str,
+    skill_dir: Path,
+    fields: dict[str, str],
+    flags: dict[str, bool],
+) -> None:
+    name = skill_dir.name
+    openai_yaml = skill_dir / "agents/openai.yaml"
+    if set(fields) != {"name", "description"}:
+        errors.append(
+            f"{agent} render: {name}/SKILL.md unexpected frontmatter keys "
+            f"{sorted(fields)}",
+        )
+    if agent == "codex":
+        _check_codex_openai_yaml(errors, name, openai_yaml, flags)
+    elif openai_yaml.exists():
+        errors.append(f"{agent} render: unexpected {name}/agents/openai.yaml")
+
+
+def _check_rendered_skill_metadata(
+    errors: list[str],
+    agent: str,
+    skill_dir: Path,
+    flags: dict[str, bool],
+) -> None:
+    name = skill_dir.name
+    skill_md = skill_dir / "SKILL.md"
+    if not skill_md.is_file():
+        errors.append(f"{agent} render: missing {name}/SKILL.md")
+        return
+    parsed = parse_skill_frontmatter(skill_md.read_text(encoding="utf-8"))
+    if parsed is None:
+        errors.append(f"{agent} render: {name}/SKILL.md has invalid frontmatter")
+        return
+    fields, _body = parsed
+    if fields.get("name") != name or not fields.get("description"):
+        errors.append(f"{agent} render: {name}/SKILL.md missing name or description")
+
+    _check_setup_manual_flags(errors, name, flags)
+    if agent == "claude-code":
+        _check_claude_frontmatter(errors, name, fields, flags)
+        if (skill_dir / "agents/openai.yaml").exists():
+            errors.append(f"{agent} render: unexpected {name}/agents/openai.yaml")
+        return
+    _check_non_claude_metadata(errors, agent, skill_dir, fields, flags)
+
+
+def _check_codex_openai_yaml(
+    errors: list[str],
+    name: str,
+    openai_yaml: Path,
+    flags: dict[str, bool],
+) -> None:
+    need_yaml = flags["codex_no_implicit"] or flags["codex_interface"]
+    if not need_yaml:
+        if openai_yaml.exists():
+            errors.append(f"codex render: unexpected {name}/agents/openai.yaml")
+        return
+    if not openai_yaml.is_file():
+        errors.append(f"codex render: missing {name}/agents/openai.yaml")
+        return
+    policy = openai_yaml.read_text(encoding="utf-8")
+    if flags["codex_no_implicit"] and "allow_implicit_invocation: false" not in policy:
+        errors.append(
+            f"codex render: {name}/agents/openai.yaml must disable implicit invocation",
+        )
+    if flags["codex_interface"] and (
+        "display_name:" not in policy or "short_description:" not in policy
+    ):
+        errors.append(
+            f"codex render: {name}/agents/openai.yaml must include interface fields",
+        )
+
+
+def _check_rendered_md_links(
+    errors: list[str],
+    agent: str,
+    render_resolved: Path,
+    path: Path,
+    text: str,
+) -> None:
+    relative = path.relative_to(render_resolved).as_posix()
+    for match in MARKDOWN_LINK_RE.finditer(text):
+        target = match.group(1).split("#", 1)[0].strip()
+        if not target or target.startswith(("http://", "https://", "mailto:")):
+            continue
+        resolved = (path.parent / target).resolve()
+        if not resolved.is_relative_to(render_resolved) or not resolved.exists():
+            errors.append(
+                f"{agent} render: {relative} has broken link {match.group(1)!r}",
+            )
+
+
+def _check_rendered_body_and_links(
+    errors: list[str],
+    agent: str,
+    render_root: Path,
+    slash_skill_re: re.Pattern[str],
+) -> None:
+    render_resolved = render_root.resolve()
+    for path in sorted(render_root.rglob("*")):
+        if not path.is_file():
+            continue
+        if path.suffix != ".md" and not path.name.endswith(".template"):
+            continue
+        relative = path.relative_to(render_root).as_posix()
+        text = path.read_text(encoding="utf-8")
+        if slash_skill_re.search(text) or "`/setup-*`" in text:
+            errors.append(
+                f"{agent} render: {relative} contains slash-command skill syntax",
+            )
+        if "instructions.md" in text:
+            errors.append(f"{agent} render: {relative} references instructions.md")
+        if "$ARGUMENTS" in text:
+            errors.append(f"{agent} render: {relative} contains $ARGUMENTS")
+        if path.suffix != ".md":
+            continue
+        _check_rendered_md_links(errors, agent, render_resolved, path, text)
+
+
+def _check_rendered_template_leak_detection(
+    errors: list[str],
+    slash_skill_re: re.Pattern[str],
+) -> None:
+    """Negative control: .template leaks of instructions.md/$ARGUMENTS must fail."""
+    with tempfile.TemporaryDirectory(prefix="claudius-template-leak-") as tmp:
+        root = Path(tmp).resolve()
+        sample = root / "demo/assets/example.md.template"
+        sample.parent.mkdir(parents=True)
+        sample.write_text(
+            "See `instructions.md` and pass `$ARGUMENTS`.\n",
+            encoding="utf-8",
+        )
+        caught: list[str] = []
+        _check_rendered_body_and_links(caught, "fixture", root, slash_skill_re)
+        errors.extend(
+            f"rendered template leak negative control missed {needle!r}: {caught}"
+            for needle in ("references instructions.md", "contains $ARGUMENTS")
+            if not any(needle in entry for entry in caught)
+        )
+
+
+def check_rendered_skills_all_agents(errors: list[str]) -> None:
+    claudius = os.environ.get("CLAUDIUS_BIN", "claudius")
+    source_root = ROOT / "config/claudius/skills"
+    source_dirs = sorted(path for path in source_root.iterdir() if path.is_dir())
+    expected_skills = [path.name for path in source_dirs]
+    source_flags = {path.name: source_skill_target_flags(path) for path in source_dirs}
+    slash_skill_re = re.compile(
+        r"(?<![A-Za-z0-9_./-])/(?:"
+        + "|".join(re.escape(name) for name in expected_skills)
+        + r")\b",
+    )
+    _check_rendered_template_leak_detection(errors, slash_skill_re)
+
+    for agent in RENDER_AGENTS:
+        with tempfile.TemporaryDirectory(prefix=f"claudius-{agent}-render-") as tmp:
+            render_root = Path(tmp).resolve()
+            env = {**os.environ, "XDG_CONFIG_HOME": str(ROOT / "config")}
+            result = subprocess.run(
+                [
+                    claudius,
+                    "skills",
+                    "render",
+                    "--agent",
+                    agent,
+                    "--output",
+                    tmp,
+                    "--prune",
+                ],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if result.returncode != 0:
                 errors.append(
-                    (
-                        "codex render: missing "
-                        f"{relative_policy_path} for manual setup skill"
-                    ),
+                    f"{agent} skill render failed: "
+                    f"{result.stderr.strip() or result.stdout.strip()}",
                 )
                 continue
-            policy = policy_path.read_text(encoding="utf-8")
-            if "allow_implicit_invocation: false" not in policy:
-                errors.append(
-                    (
-                        "codex render: "
-                        f"{relative_policy_path} must disable implicit invocation"
-                    ),
+            _check_rendered_manifest(errors, agent, render_root, expected_skills)
+            for name in expected_skills:
+                _check_rendered_skill_metadata(
+                    errors,
+                    agent,
+                    render_root / name,
+                    source_flags[name],
                 )
+            _check_rendered_body_and_links(errors, agent, render_root, slash_skill_re)
 
 
 def check_git_hooks_skill(errors: list[str]) -> None:
@@ -2045,7 +2308,7 @@ def check_assurance_governance_skills(errors: list[str]) -> None:
     check_contains(
         errors,
         "config/claudius/skills/setup-repository-baseline/instructions.md",
-        "/setup-assurance-governance",
+        "`setup-assurance-governance`",
     )
 
 
@@ -2067,7 +2330,7 @@ def check_assurance_evidence_components(errors: list[str]) -> None:
             "It creates no Claim",
             "stays `TODO(user)`",
             "/claim",
-            "/decision-record",
+            "`decision-record`",
             "Never add entries to `docs/assurance/protected-inputs.sha256`",
             "never regenerate it to make a failing check pass",
             *(f"`{name}`" for name in components),
@@ -2245,7 +2508,7 @@ def check_assurance_record_skills(errors: list[str]) -> None:
             "A rename that keeps the id is a NOTICE naming both paths",
             "It does not compare row dates with commit dates",
             "that the person named holds the authority",
-            "`/setup-github-guardrails`",
+            "`setup-github-guardrails`",
         ],
         f"{claim}/assets/claim-record-check.py.template": [
             "sys.version_info < (3, 15)",
@@ -2265,14 +2528,14 @@ def check_assurance_record_skills(errors: list[str]) -> None:
             "that copy governs",
             "is a protected input",
             "It approves nothing",
-            "`/adr`",
+            "`adr`",
             "assets/decision.md.template",
             "assets/decision-record-check.py.template",
             "assets/decisions-README.md.template",
             "Python 3.15 or newer",
             "exactly (case-sensitive) as a holder",
             "cannot show that the person holds that authority in fact",
-            "`/setup-github-guardrails`",
+            "`setup-github-guardrails`",
         ],
         f"{claim}/references/statement-audit.md": ["cannot find"],
         template: [
@@ -2385,7 +2648,7 @@ def check_assurance_route_skills(errors: list[str]) -> None:
             "is not qualification",
             "never the reproduction by another person",
             "Never reuse a",
-            "/decision-record",
+            "`decision-record`",
             "references/verification-route.md",
             "Do not copy that checklist here",
             'Do not write "qualified"',
@@ -2414,11 +2677,11 @@ def check_assurance_route_skills(errors: list[str]) -> None:
             "`exact-source`",
             "`independent-reproduction`",
             "`release-binding`",
-            "/setup-lean-lint",
-            "/setup-kani",
-            "/setup-tlaplus-lint",
-            "/setup-tamarin-lint",
-            "/setup-rust-lint",
+            "`setup-lean-lint`",
+            "`setup-kani`",
+            "`setup-tlaplus-lint`",
+            "`setup-tamarin-lint`",
+            "`setup-rust-lint`",
             "None of these is a verdict",
         ],
         f"{expand}/instructions.md": [
@@ -2428,8 +2691,8 @@ def check_assurance_route_skills(errors: list[str]) -> None:
             "components=protected-inputs",
             "Do not merge manifests yourself",
             "assets/template-expand.sh.template",
-            "`/add-invariant`",
-            "`/check-tcb`",
+            "`add-invariant`",
+            "`check-tcb`",
             "its own `AGENTS.md`",
         ],
         f"{expand}/assets/template-expand.sh.template": [
@@ -2442,12 +2705,12 @@ def check_assurance_route_skills(errors: list[str]) -> None:
         ],
         f"{profile}/references/assured-rust-backend.md": [
             "scaffolding and gates, not an assured system",
-            "/setup-architecture-template",
+            "`setup-architecture-template ",
             "components=protected-inputs,effect-boundaries,assumptions",
-            "/setup-rust-lint components=deny,no-std,crate-deps",
-            "/setup-lean-lint proof_gate=true",
-            "/qualify-toolchain new-trial",
-            "/claim new",
+            "`setup-rust-lint components=deny,no-std,crate-deps",
+            "`setup-lean-lint proof_gate=true",
+            "`qualify-toolchain new-trial",
+            "`claim new",
             "Never add entries in the same change",
             "Updating a listed file",
             "## Empty Repository",
@@ -2457,9 +2720,9 @@ def check_assurance_route_skills(errors: list[str]) -> None:
             "Leave it open and unmerged",
             "`negative-controls-check` hook and, with",
             "This step creates no\n   workflow",
-            "`/setup-repository-baseline` again",
+            "`setup-repository-baseline` again",
             "components=deny,no-std,crate-deps,ci",
-            "/setup-kani components=ci",
+            "`setup-kani components=ci`",
         ],
         f"{profile}/instructions.md": ["references/assured-rust-backend.md"],
         f"{profile}/skill.yaml": ["assured-rust-backend"],
@@ -2624,7 +2887,7 @@ def check_release_provenance_skill(errors: list[str]) -> None:
         f"{skill}/instructions.md": [
             "authorizes no release",
             "not qualification of a toolchain and not a Claim",
-            "/decision-record",
+            "`decision-record`",
             "A release procedure the project already has",
             "they are protected inputs",
             "Do not write a SHA from memory.",
@@ -2661,7 +2924,7 @@ def check_release_provenance_skill(errors: list[str]) -> None:
             "## What an attestation does not show",
         ],
         f"{skill}/references/release-binding.md": [
-            "/decision-record",
+            "`decision-record`",
             "## What a pass does not show",
         ],
     }
@@ -2840,8 +3103,8 @@ def check_rust_extraction_skill(errors: list[str]) -> None:
             "`pre-push` stage, never at `pre-commit`",
             "records no approval, qualifies no tool, and changes no claim",
             "components=protected-inputs",
-            "/setup-lean-lint proof_gate=true",
-            "/qualify-toolchain",
+            "`setup-lean-lint proof_gate=true`",
+            "`qualify-toolchain`",
             "It does not show:",
             "Do NOT write or edit generated files by hand",
         ],
@@ -2961,7 +3224,7 @@ def check_added_toolchain_lint_skills(errors: list[str]) -> None:
         check_not_contains(errors, f"config/claudius/rules/{name}", "tla-format")
     profile = f"{skills}/setup-quality-profile/instructions.md"
     for name in expectations:
-        check_contains(errors, profile, f"/{name}")
+        check_contains(errors, profile, f"`{name}`")
 
 
 def check_python_lint_placeholders(errors: list[str]) -> None:
@@ -3240,7 +3503,7 @@ def check_repilot_fixes(errors: list[str]) -> None:
     check_contains(errors, lint, "runs-on: ubuntu-24.04")
     check_not_contains(errors, lint, "ubuntu-latest")
     # N13: release provenance comes before the trials it binds.
-    check_contains(errors, profile, "13. `/setup-release-provenance`")
+    check_contains(errors, profile, "13. `setup-release-provenance`")
     check_contains(errors, profile, "14. Start the records")
     # N14/N20/N21: hosted settings the release workflow relies on.
     for needle in (
@@ -3327,7 +3590,7 @@ def main() -> int:
     check_typed_eslint_profile_selection(errors)
     check_skill_catalog_inventory(errors)
     check_setup_skill_safety_policy(errors)
-    check_codex_rendered_setup_skill_policy(errors)
+    check_rendered_skills_all_agents(errors)
     check_git_hooks_skill(errors)
     check_ruby_lint_skill(errors)
     check_command_style_skills(errors)

@@ -2,14 +2,14 @@
 
 Add one security scanning hook, `trivy-config`, to the project's `flake.nix`.
 
-Component `security` of `/setup-tofu-project`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below. The policy behind
+Component `security` of `setup-tofu-project`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below. The policy behind
 this hook is `rules/linter-policy-terraform.md`.
 
 ## Prerequisites
 
 - `git-hooks.nix` is integrated in `flake.nix`. If not, stop and tell the user
-  to run `/setup-local-quality-loop components=git-hooks` first.
+  to run `setup-local-quality-loop components=git-hooks` first.
 
 ## Scanner choice
 
@@ -94,4 +94,4 @@ form can be checked for a reason.
   `trivy config --misconfig-scanners terraform --severity MEDIUM,LOW .` in the
   dev shell.
 - Secret detection is a separate gate:
-  `/setup-local-quality-loop components=secrets`.
+  `setup-local-quality-loop components=secrets`.

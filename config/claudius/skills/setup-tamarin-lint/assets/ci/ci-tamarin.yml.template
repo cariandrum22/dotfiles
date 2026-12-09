@@ -1,4 +1,4 @@
-# Component `ci` of /setup-tamarin-lint: the `CI - Tamarin` workflow with the
+# Component `ci` of setup-tamarin-lint: the `CI - Tamarin` workflow with the
 # job `Tamarin Prove`. Check-only; runs in the project's Nix dev shell, which
 # provides tamarin-prover, maude, and coreutils. Actions are pinned to full
 # commit SHAs; resolve the SHA of a newer tag with

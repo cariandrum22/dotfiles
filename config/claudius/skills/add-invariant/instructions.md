@@ -1,6 +1,6 @@
 # Add Invariant
 
-Turn the requirement in `$ARGUMENTS` into one invariant and record it in the
+Turn the user-supplied requirement into one invariant and record it in the
 project's invariant register.
 
 ## Authority and limits
@@ -27,7 +27,7 @@ project's invariant register.
 
 Find the register, usually `docs/invariants.md`. Read its column layout, its
 update rules, and whether its existing rows are illustrative or adopted. If
-the repository has no register, stop and report that; `/setup-assurance-governance`
+the repository has no register, stop and report that; `setup-assurance-governance`
 creates one.
 
 ## Steps

@@ -1,9 +1,9 @@
 # Shared Conventions: Package Manager, Gate Scripts, Hooks, CI
 
-Every component of `/setup-typescript-quality` follows the conventions in this
+Every component of `setup-typescript-quality` follows the conventions in this
 file. The component references name their scripts and hook ids and point here
 for how to wire them. The Existing Configuration Policy in the skill's
-`instructions.md` applies to every step below.
+`SKILL.md` applies to every step below.
 
 ## 1. Detect the package manager
 
@@ -70,7 +70,7 @@ Detect the backend:
 - `flake.nix` with `git-hooks.nix` (a `pre-commit-check` binding and the
   `mkHook` helper): use the component's `hooks.nix.template`. If `flake.nix`
   exists without that wiring, tell the user to run
-  `/setup-local-quality-loop components=git-hooks` first.
+  `setup-local-quality-loop components=git-hooks` first.
 - `.pre-commit-config.yaml` committed as a regular file: use the component's
   `pre-commit-hooks.yaml.template`.
 - Neither: do not invent a hook backend. Add the scripts, report that no hook
@@ -110,7 +110,7 @@ CI must run the same gate scripts after a frozen install.
   `<pm-run> lint`. Do not add third-party actions for this.
 - Never run a fixer in CI and never commit from CI.
 - Keep existing triggers, job names, and dependency setup. Workflow structure,
-  action pinning, and required checks belong to `/setup-github-guardrails`.
+  action pinning, and required checks belong to `setup-github-guardrails`.
 
 ## 5. Check that a gate is not vacuous
 

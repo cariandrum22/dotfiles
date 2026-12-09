@@ -50,7 +50,7 @@ wait for approval before editing any of them.
 
 Templates live in `assets/<component>/`.
 
-For a Rails application, the `rubocop` component of `/setup-rails-project`
+For a Rails application, the `rubocop` component of `setup-rails-project`
 replaces the `rubocop` component here. The `sorbet` component is the same for
 Rails and non-Rails projects.
 
@@ -58,7 +58,7 @@ Rails and non-Rails projects.
 
 ### 1. Select the components
 
-Every component is opt-in. Read `$ARGUMENTS`.
+Every component is opt-in. Read the skill arguments.
 
 If the user passed `components=...`, use that comma-separated list. Accept only
 the names in the table above. If a name is unknown, report it and ask.
@@ -69,7 +69,7 @@ the user confirms. Do NOT apply all components blindly.
 
 - `rubocop`: propose by default. In a Rails application (`rails` in the
   `Gemfile` and `config/application.rb`), do not apply it; tell the user to run
-  `/setup-rails-project components=rubocop` instead.
+  `setup-rails-project components=rubocop` instead.
 - `sorbet`: propose only when the project already uses Sorbet (`sorbet` in the
   `Gemfile` or a `sorbet/` directory) or the user asked for type checking. The
   policy leaves static typing to the project. If the project has a

@@ -5,7 +5,7 @@ read one `.golangci.yml`: `goimports` runs as a golangci-lint v2 formatter, so
 no standalone `goimports` binary is needed. This skill standardizes on an
 all-linters-on baseline with check-only hooks.
 
-**The argument `$ARGUMENTS` is optional** and may provide
+**Skill arguments are optional** and may provide
 `local_prefix=<module path>` to override the import grouping prefix. By default
 the prefix is the module path declared in `go.mod`.
 

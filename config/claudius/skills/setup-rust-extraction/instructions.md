@@ -122,7 +122,7 @@ Do NOT apply both paths.
 Add the hook from
 [pre-push-hooks.nix.template](assets/pre-push-hooks.nix.template) into the
 `hooks = { ... }` block inside `git-hooks.lib.${system}.run`. It needs
-`mkHookWithStages` from `/setup-local-quality-loop components=git-hooks`. Do
+`mkHookWithStages` from `setup-local-quality-loop components=git-hooks`. Do
 NOT duplicate it if it already exists.
 
 #### Path B: Pre-commit local hooks
@@ -134,7 +134,7 @@ Add the hook from
 
 #### CI
 
-The `ci` component of `/setup-lean-lint` creates `CI - Lean` with a
+The `ci` component of `setup-lean-lint` creates `CI - Lean` with a
 `Rust Extraction` job when `scripts/extraction-check.sh` exists; run it after
 this skill when the project has no Lean workflow yet. Otherwise propose
 [ci-steps.yml.template](assets/ci-steps.yml.template) as a step of the job
@@ -145,7 +145,7 @@ the user does not want one, tell the user the gate then runs only by hand.
 
 ### 4. Protected inputs
 
-List these as candidates for `/setup-assurance-governance
+List these as candidates for `setup-assurance-governance
 components=protected-inputs`, with their current digests, in the summary:
 
 - `verification/extraction.txt` (tool revisions, options, scope, accepted
@@ -196,9 +196,9 @@ It does not show:
 
 - that the translation is sound. Charon and Aeneas are trusted here; whether
   their output can be relied on is a qualification question
-  (`/qualify-toolchain`).
+  (`qualify-toolchain`).
 - that the proofs exist, are accepted, or depend on no unapproved axiom; that
-  is the proof gate of `/setup-lean-lint proof_gate=true`.
+  is the proof gate of `setup-lean-lint proof_gate=true`.
 - that theorems state the intended property, or that the hand-written models
   of external definitions are faithful. Both need a person's review.
 - anything about code outside `require_def`, about the excluded or opaque

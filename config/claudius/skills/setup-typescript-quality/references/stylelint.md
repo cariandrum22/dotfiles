@@ -3,8 +3,8 @@
 Add stylelint as the linter for hand-written CSS and SCSS, with a strict
 `.stylelintrc.yml`, the `lint:css` gate, and the `stylelint` hook.
 
-Component `stylelint` of `/setup-typescript-quality`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below. Package-manager
+Component `stylelint` of `setup-typescript-quality`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below. Package-manager
 detection, hook wiring, and CI follow [gates.md](gates.md).
 
 ## Responsibility split with Biome

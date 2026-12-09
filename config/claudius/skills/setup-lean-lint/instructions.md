@@ -217,7 +217,7 @@ else another workflow that already runs one of the Lean gate scripts.
   the gates that are set up. Ask before changing it, keep its project-specific
   triggers, runners, and steps, and report job names that differ from the
   ones below when a quality profile requires them. A later run, for example
-  after `/setup-rust-extraction` added `scripts/extraction-check.sh`, proposes
+  after `setup-rust-extraction` added `scripts/extraction-check.sh`, proposes
   the missing job the same way.
 - **No target, `ci` selected.** Create `.github/workflows/ci-lean.yml` from
   the template. Replace `__DEFAULT_BRANCH__` with the default branch

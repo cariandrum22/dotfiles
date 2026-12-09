@@ -50,7 +50,7 @@ that applies is never `n/a`.
 | Verifier bundle digests | TODO (one `sha256:` per bundle, or `-`) |
 
 `Verified configuration digest` is the digest of the release configuration
-file written with the values this run used, as `/setup-release-provenance`
+file written with the values this run used, as `setup-release-provenance`
 describes (`references/release-binding.md`); `-` when the project has no
 release binding. `Verifier bundle digests` lists each solver, backend, or
 library bundle that a verifier downloads or installs at run time (such as
@@ -173,7 +173,7 @@ operations outside its scope.
 
 ## Decision
 
-A qualification is recorded with `/decision-record`, not here.
+A qualification is recorded with `decision-record`, not here.
 
 | Field | Value |
 | --- | --- |

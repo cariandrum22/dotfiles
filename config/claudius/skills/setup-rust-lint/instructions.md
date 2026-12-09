@@ -55,7 +55,7 @@ wait for approval before editing any of them.
 - For Nix Flake projects: `git-hooks.nix` must be integrated in `flake.nix`,
   and the Rust toolchain in `devShells.default.packages` must expose the
   `rustfmt` and `clippy` components. If the hooks wiring is missing, tell the
-  user to run `/setup-local-quality-loop components=git-hooks` first. If the
+  user to run `setup-local-quality-loop components=git-hooks` first. If the
   flake has no Rust toolchain yet, the standard pattern is `rust-overlay`
   reading `rust-toolchain.toml`; see "Rust toolchain in a Nix flake" in
   [base.md](references/base.md).

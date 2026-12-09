@@ -165,25 +165,25 @@ checked formatter command.
 
 ### Python
 
-Use `/setup-python-lint`.
+Use `setup-python-lint`.
 
 ### Ruby
 
-Use `/setup-ruby-lint` for general Ruby surfaces.
+Use `setup-ruby-lint` for general Ruby surfaces.
 
 If the repository also uses typed Ruby, add the `sorbet` component:
-`/setup-ruby-lint components=rubocop,sorbet`.
+`setup-ruby-lint components=rubocop,sorbet`.
 
 ### Go, PureScript, C, and SQL
 
-Use `/setup-go-lint`, `/setup-purescript-lint`, `/setup-c-lint`, and
-`/setup-sql-lint`. Their rules are `linter-policy-go.md`,
+Use `setup-go-lint`, `setup-purescript-lint`, `setup-c-lint`, and
+`setup-sql-lint`. Their rules are `linter-policy-go.md`,
 `linter-policy-purescript.md`, `linter-policy-c.md`, and
 `linter-policy-sql.md`.
 
 ### Kani, TLA+, and Tamarin
 
-Use `/setup-kani`, `/setup-tlaplus-lint`, and `/setup-tamarin-lint`. Keep
+Use `setup-kani`, `setup-tlaplus-lint`, and `setup-tamarin-lint`. Keep
 Kani runs, TLC runs, and Tamarin proving out of commit hooks; the commit hooks
 check only manifests, parsing, and well-formedness. A passing run is a result
 about the harness or the model, not about the whole implementation.
@@ -191,11 +191,11 @@ about the harness or the model, not about the whole implementation.
 ### TypeScript
 
 For plain TS and JS packages, prefer
-`/setup-typescript-quality components=typecheck,biome`.
+`setup-typescript-quality components=typecheck,biome`.
 
 For framework-heavy, browser-extension, GraphQL, security-sensitive, or
 functional-rule-heavy surfaces, prefer
-`/setup-typescript-quality components=eslint`.
+`setup-typescript-quality components=eslint`.
 
 ## CI Policy
 
@@ -205,8 +205,8 @@ functional-rule-heavy surfaces, prefer
 - Keep hooks and CI check-only.
 - Split language-specific workflows only when their dependency boot cost or run
   time justifies a dedicated surface.
-- The `ci` component of `/setup-rust-lint`, `/setup-lean-lint`, `/setup-kani`,
-  `/setup-tlaplus-lint`, and `/setup-tamarin-lint` creates the workflow of
+- The `ci` component of `setup-rust-lint`, `setup-lean-lint`, `setup-kani`,
+  `setup-tlaplus-lint`, and `setup-tamarin-lint` creates the workflow of
   that stack with the names above (`.github/workflows/ci-rust.yml`,
   `ci-lean.yml`, `ci-kani.yml`, `ci-tlaplus.yml`, `ci-tamarin.yml`). Generate
   `CI - Lint` after the last stack skill that adds a hook.

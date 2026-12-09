@@ -1,6 +1,6 @@
 # Choosing the templater
 
-Part of `/setup-sql-lint`. SQLFluff renders each file with a templater before
+Part of `setup-sql-lint`. SQLFluff renders each file with a templater before
 it parses the result. The `templater` argument selects it. The default of this
 skill is `raw`; SQLFluff's own default is `jinja`.
 

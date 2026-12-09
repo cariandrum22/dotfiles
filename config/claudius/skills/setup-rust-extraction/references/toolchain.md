@@ -1,6 +1,6 @@
 # Obtaining Pinned Charon and Aeneas
 
-Part of `/setup-rust-extraction`. Tell the user these commands; do NOT run
+Part of `setup-rust-extraction`. Tell the user these commands; do NOT run
 installation commands for them. Both projects move quickly: read the README,
 `charon-pin`, and `flake.nix` of the Aeneas revision the user chooses before
 proposing commands, and check them against what is written here.

@@ -142,7 +142,7 @@ without one of the two sources above.
 
 ## What the release decision record cites
 
-The release decision is a decision record made with `/decision-record`,
+The release decision is a decision record made with `decision-record`,
 under the project's release authority. This skill does not draft its
 decision. The record cites, under "Evidence considered":
 

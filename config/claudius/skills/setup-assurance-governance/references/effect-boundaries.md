@@ -1,6 +1,6 @@
 # Effect boundary inventory
 
-The `effect-boundaries` component of `/setup-assurance-governance`. The
+The `effect-boundaries` component of `setup-assurance-governance`. The
 template is
 [effect-boundaries.md.template](../assets/effect-boundaries/effect-boundaries.md.template).
 

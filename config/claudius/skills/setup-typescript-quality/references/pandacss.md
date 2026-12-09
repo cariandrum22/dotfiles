@@ -14,8 +14,8 @@ The component enforces these practices:
   router mode expects.
 - No inline styles, raw colors, or stray CSS variables in application code.
 
-Component `pandacss` of `/setup-typescript-quality`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below. Package-manager
+Component `pandacss` of `setup-typescript-quality`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below. Package-manager
 detection, hook wiring, and CI follow [gates.md](gates.md).
 
 ## Prerequisites

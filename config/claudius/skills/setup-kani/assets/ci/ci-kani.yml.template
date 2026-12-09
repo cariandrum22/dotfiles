@@ -1,4 +1,4 @@
-# Component `ci` of /setup-kani: the `CI - Kani` workflow with the job
+# Component `ci` of setup-kani: the `CI - Kani` workflow with the job
 # `Kani Verify`. Check-only. Kani is not packaged in nixpkgs, so the job
 # installs the pinned version with the two upstream commands on the runner's
 # rustup and runs the gate outside the Nix dev shell; the gate compares the

@@ -1,6 +1,6 @@
 # Protected inputs identity check
 
-The `protected-inputs` component of `/setup-assurance-governance`. Templates
+The `protected-inputs` component of `setup-assurance-governance`. Templates
 are in `assets/protected-inputs/`.
 
 Accepted work is judged against inputs that a person fixed before the work
@@ -59,7 +59,7 @@ The user reviews the content of each file, decides which are approved, and
 adds the entries, for example with
 `sha256sum <files> >>docs/assurance/protected-inputs.sha256`. Recording the
 approval (who, when, under which authority) belongs in the project's
-decision record (`/decision-record`) or the Claim record (`/claim`); leave
+decision record (`decision-record`) or the Claim record (`claim`); leave
 those fields `TODO(user)`.
 
 ### The form of a proposal
@@ -107,7 +107,7 @@ sequence has two pull requests:
    repository variables, re-runs the job, and merges it. Until then the
    job fails closed.
 4. Only then is the job proposed as a required status check
-   (`/setup-github-guardrails`), as its own change.
+   (`setup-github-guardrails`), as its own change.
 
 A quality profile that numbers these steps (for example steps 15 and 15b of
 `assured-rust-backend`) describes the same sequence. A project whose
@@ -273,7 +273,7 @@ cannot alter in that change:
 2. **Required review.** CODEOWNERS entries for the manifest, the script, the
    declared directories, and `.github/workflows/`, with required code-owner
    review and the check as a required status check. Propose these through
-   `/setup-github-guardrails`.
+   `setup-github-guardrails`.
 
 ### Updating the anchored digests for an approved change
 
@@ -350,7 +350,7 @@ change as the work the inputs are used to accept.
 ## Hooks and CI
 
 - Path A (`git-hooks.nix`): [hooks.nix.template](../assets/protected-inputs/hooks.nix.template).
-  It needs the `mkHook` helper from `/setup-local-quality-loop components=git-hooks`.
+  It needs the `mkHook` helper from `setup-local-quality-loop components=git-hooks`.
 - Path B (pre-commit): [pre-commit-hooks.yaml.template](../assets/protected-inputs/pre-commit-hooks.yaml.template).
 - While the manifest has no entries the hook fails every commit. Do not
   wire it before the first entries are merged: propose it in the wiring

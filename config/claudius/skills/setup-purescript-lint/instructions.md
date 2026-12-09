@@ -5,7 +5,7 @@ has no separate linter: the `purs` compiler warnings are the lint surface. This
 skill standardizes on check-only formatting and a build step that treats
 compiler warnings as errors.
 
-**The argument `$ARGUMENTS` is optional** and may provide `build_tool=spago`
+**Skill arguments are optional** and may provide `build_tool=spago`
 (a `spago.yaml` project), `build_tool=spago-legacy` (a `spago.dhall` project),
 or `build_tool=auto` (default).
 

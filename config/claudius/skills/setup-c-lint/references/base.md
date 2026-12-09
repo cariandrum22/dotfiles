@@ -1,7 +1,7 @@
 # Base: pinned LLVM tools, formatting and static analysis gates
 
-The always-on part of `/setup-c-lint`. Templates are in `assets/`. The Existing
-Configuration Policy in the skill's `instructions.md` applies to every step.
+The always-on part of `setup-c-lint`. Templates are in `assets/`. The Existing
+Configuration Policy in the skill's `SKILL.md` applies to every step.
 
 ## What it sets up
 
@@ -132,7 +132,7 @@ reports that file as missing from the database.
 - Path A: add the hooks from [hooks.nix.template](../assets/hooks.nix.template)
   to the `hooks = { ... }` block inside `git-hooks.lib.${system}.run`. They use
   the `mkHook` and `mkHookWithStages` helpers from
-  `/setup-local-quality-loop components=git-hooks`.
+  `setup-local-quality-loop components=git-hooks`.
 - Path B: add the hooks from
   [pre-commit-hooks.yaml.template](../assets/pre-commit-hooks.yaml.template) to
   the `repos` list of `.pre-commit-config.yaml`. Create the file if it does not

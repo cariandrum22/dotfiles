@@ -2,13 +2,13 @@
 
 Add `shellcheck` and a check-only `shfmt` hook to the project's `flake.nix`.
 
-Component `shell` of `/setup-local-quality-loop`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `shell` of `setup-local-quality-loop`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 ## Prerequisites
 
 - `git-hooks.nix` is integrated in `flake.nix`. If not, tell the user to run
-  `/setup-local-quality-loop components=git-hooks` first.
+  `setup-local-quality-loop components=git-hooks` first.
 
 ## Steps
 

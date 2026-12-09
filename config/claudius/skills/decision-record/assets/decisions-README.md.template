@@ -42,7 +42,7 @@ here as a holder of the record's function. It cannot show that the person
 really holds that authority, or that the person named wrote or agreed to
 the record: someone else can type any name. That needs signed commits or
 required review of `docs/decisions/` by the holders (see
-`/setup-github-guardrails`). A change to this list is itself a decision of
+`setup-github-guardrails`). A change to this list is itself a decision of
 the function that adopts the project's governing rules.
 
 ## What a record states

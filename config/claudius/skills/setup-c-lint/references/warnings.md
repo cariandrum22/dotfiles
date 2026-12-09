@@ -1,8 +1,8 @@
 # Compiler warnings as a gate
 
-Part of `/setup-c-lint`. The build files belong to the project, so every change
+Part of `setup-c-lint`. The build files belong to the project, so every change
 here goes through the Existing Configuration Policy in the skill's
-`instructions.md`: show the plan and ask.
+`SKILL.md`: show the plan and ask.
 
 ## Flags
 

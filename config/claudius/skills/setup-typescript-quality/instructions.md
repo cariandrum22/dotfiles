@@ -46,7 +46,7 @@ wait for approval before editing any of them.
   run. [gates.md](references/gates.md) defines the detection.
 - Hooks need a hook backend. For Nix Flake projects, `git-hooks.nix` must be
   integrated in `flake.nix`; if it is not, tell the user to run
-  `/setup-local-quality-loop components=git-hooks` first.
+  `setup-local-quality-loop components=git-hooks` first.
 - Do NOT generate `tsconfig.json`. The `typecheck` component verifies an
   existing one.
 - Each reference lists the further prerequisites of its component.
@@ -71,7 +71,7 @@ templates; its supporting references live in `references/eslint/`.
 
 ## Arguments
 
-`$ARGUMENTS` is optional and may provide:
+Skill arguments are optional and may provide:
 
 - `components=...`: a comma-separated list of the component names above.
 - `profile=<rails-monorepo|polyglot-oss>`: the quality profile for the `eslint`
@@ -79,7 +79,7 @@ templates; its supporting references live in `references/eslint/`.
 - a comma-separated list of target surfaces for the `eslint` component, such as
   `web,addon` or `apps/web,packages/graphql-types`.
 
-Example: `/setup-typescript-quality components=eslint profile=polyglot-oss apps/web,packages/graphql-types`
+Example: `setup-typescript-quality components=eslint profile=polyglot-oss apps/web,packages/graphql-types`
 
 Pass `profile=...` and the surface list to the `eslint` component unchanged;
 [eslint.md](references/eslint.md) defines how to read them and what to infer
@@ -177,5 +177,5 @@ the user still has to run.
   verified, not duplicated.
 - This skill covers JavaScript, TypeScript, and stylesheet tooling. Hook
   infrastructure, CI workflow structure, and other languages belong to
-  `/setup-local-quality-loop`, `/setup-github-guardrails`, and the other
-  `/setup-*` skills.
+  `setup-local-quality-loop`, `setup-github-guardrails`, and the other
+  `setup-*` skills.

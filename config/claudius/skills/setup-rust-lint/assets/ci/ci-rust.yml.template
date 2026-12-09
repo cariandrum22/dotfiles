@@ -1,4 +1,4 @@
-# Component `ci` of /setup-rust-lint: the `CI - Rust` workflow with the job
+# Component `ci` of setup-rust-lint: the `CI - Rust` workflow with the job
 # `Rust Lint`. Every step is check-only and runs in the project's Nix dev
 # shell, which provides the toolchain of rust-toolchain.toml, Python 3.15,
 # and cargo-deny. Drop the steps of the optional components that are not set

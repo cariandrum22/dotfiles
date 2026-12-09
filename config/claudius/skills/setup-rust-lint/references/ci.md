@@ -1,6 +1,6 @@
 # CI and pre-push wiring
 
-Shared by all components of `/setup-rust-lint`. Two templates:
+Shared by all components of `setup-rust-lint`. Two templates:
 
 - [ci-rust.yml.template](../assets/ci/ci-rust.yml.template): the whole
   `CI - Rust` workflow for a Nix flake project, created by the `ci`
@@ -107,7 +107,7 @@ user also wants them before each push, add only the selected hooks at the
 `pre-push` stage, from `assets/<component>/`:
 
 - Path A: `pre-push-hooks.nix.template`, which needs the `mkHookWithStages`
-  helper from `/setup-local-quality-loop components=git-hooks`.
+  helper from `setup-local-quality-loop components=git-hooks`.
 - Path B: `pre-push-hooks.yaml.template`. Tell the user to run
   `pre-commit install --hook-type pre-push`.
 

@@ -3,15 +3,15 @@
 Add Sorbet type checking with Tapioca RBI generation, rubocop-sorbet, and the
 `ruby-typecheck` hook.
 
-Component `sorbet` of `/setup-ruby-lint`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below. The procedure is
+Component `sorbet` of `setup-ruby-lint`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below. The procedure is
 the same for a Rails application; run it from the Rails root.
 
 ## Prerequisites
 
 - A RuboCop configuration. If `.rubocop.yml` does not exist, tell the user to
   run the `rubocop` component first ([rubocop.md](rubocop.md)), or
-  `/setup-rails-project components=rubocop` in a Rails application.
+  `setup-rails-project components=rubocop` in a Rails application.
 - No other type checker. If the project has a `Steepfile`, stop and ask; do
   not set up two type checkers.
 
@@ -105,7 +105,7 @@ RBI files.
 - `sorbet-runtime` must be a production gem (not in `development, test` group) since `T::Struct`, `T.let`, etc. are used at runtime.
 - The gate is `bundle exec srb tc`, in the `ruby-typecheck` hook and, for a
   Rails application, in the workflow that the `ci` component of
-  `/setup-rails-project` generates.
+  `setup-rails-project` generates.
 - RBI files go stale when gems or models change. `bundle exec tapioca gem
   --verify` and `bundle exec tapioca dsl --verify` fail when they are out of
   date. `tapioca dsl` loads the application, so try the commands in the

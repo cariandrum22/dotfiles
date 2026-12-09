@@ -5,18 +5,18 @@ Enforce Conventional Commits with
 hook, a `pre-push` hook, and the CI steps for commit messages and the pull
 request title.
 
-In this file, `$ARGUMENTS` means the commitlint scope list in the skill
-arguments, without the profile name and the `components=...` token. It is
+The commitlint scope list in the skill arguments (without the profile name and
+the `components=...` token) is
 optional, for example `api,web,ci,deps,docs,nix,scripts,tooling`.
 
-Component `commitlint` of `/setup-local-quality-loop`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `commitlint` of `setup-local-quality-loop`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 ## Prerequisites
 
 - `git-hooks.nix` is integrated in `flake.nix`, with the `mkHookWithStages`
   helper. If not, tell the user to run
-  `/setup-local-quality-loop components=git-hooks` first.
+  `setup-local-quality-loop components=git-hooks` first.
 
 The hooks take `commitlint` from `pkgs.commitlint` by store path, and that
 package bundles `@commitlint/config-conventional`. The project needs no
@@ -50,7 +50,8 @@ the final scope list before writing any file.
 
 - If `commitlint.config.cjs` exists, its `scope-enum` is the continuity
   baseline.
-- If `$ARGUMENTS` is given, it is the desired baseline: normalize spelling
+- If an explicit scope list is given in the skill arguments, it is the desired
+  baseline: normalize spelling
   and duplicates, and warn about scopes that map to no repository area.
 - Otherwise infer the scopes from the repository structure as the taxonomy
   reference describes.
@@ -140,7 +141,7 @@ leaving an over-long subject on the default branch.
   linted. This also holds for a pull request title.
 
 This component does not create or edit workflows.
-`/setup-nix-flake components=ci-lint` inserts the steps into the lint
+`setup-nix-flake components=ci-lint` inserts the steps into the lint
 workflow when the commitlint hooks are present; tell the user to run it if
 this run does not. `pre-commit run --all-files` in CI runs only `pre-commit`
 stage hooks, so these steps are the only CI check of commit messages.
@@ -151,5 +152,5 @@ stage hooks, so these steps are the only CI check of commit messages.
   details. Prefer omitting a low-signal scope over adding an unstable one.
 - `scope-empty` is disabled, so a scope is optional.
 - Prefer continuity over churn: optimize an existing taxonomy incrementally.
-- `/setup-github-guardrails` checks that the commit message and pull request
+- `setup-github-guardrails` checks that the commit message and pull request
   title steps are still present. It does not write them.

@@ -1,6 +1,6 @@
 # Independent Proof Validation
 
-Opt-in component of `/setup-lean-lint`. Skip it unless the user asked for it. It
+Opt-in component of `setup-lean-lint`. Skip it unless the user asked for it. It
 is separate from the proof gate script. The user chooses the recipe; do NOT
 choose one for them and do NOT add one to CI without approval. In CI the
 recipe runs as the `Lean Independent Validation` job of the `ci` component;

@@ -3,8 +3,8 @@
 Add Brakeman (static analysis of the application) and bundler-audit (known
 vulnerabilities in the locked gems).
 
-Component `security` of `/setup-rails-project`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `security` of `setup-rails-project`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 ## Steps
 

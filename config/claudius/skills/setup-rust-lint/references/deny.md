@@ -1,6 +1,6 @@
 # Dependency policy with cargo-deny
 
-The `deny` component of `/setup-rust-lint`. Templates are in `assets/deny/`.
+The `deny` component of `setup-rust-lint`. Templates are in `assets/deny/`.
 
 `cargo deny --locked check` is the one owner of these findings: security
 advisories, yanked crates, unmaintained and unsound crates, duplicate

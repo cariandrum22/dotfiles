@@ -3,8 +3,8 @@
 Add strong_migrations (unsafe migration detection) and database_consistency
 (model validations against database constraints).
 
-Component `db-safety` of `/setup-rails-project`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `db-safety` of `setup-rails-project`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 ## Steps
 

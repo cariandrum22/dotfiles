@@ -1,10 +1,10 @@
 # Sanitizer builds (guidance only)
 
-Part of `/setup-c-lint`, on request. This reference adds no hook and no file.
+Part of `setup-c-lint`, on request. This reference adds no hook and no file.
 Sanitizers find defects only on the code paths that the tests execute, so they
 are a property of the test job, not a lint gate. Add a sanitizer build to the
 build files or to CI only when the user asks for it, and go through the
-Existing Configuration Policy in the skill's `instructions.md`.
+Existing Configuration Policy in the skill's `SKILL.md`.
 
 ## Flags
 

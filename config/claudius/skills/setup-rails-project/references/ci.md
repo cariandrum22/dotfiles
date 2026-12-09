@@ -3,8 +3,8 @@
 Generate `.github/workflows/ci.yml` with one step for every quality tool the
 application has installed.
 
-Component `ci` of `/setup-rails-project`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `ci` of `setup-rails-project`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 This component owns every step of the workflow. The other components install
 tools and write their configuration; they do not edit the workflow. Run this
@@ -194,4 +194,4 @@ can run before the server accepts connections.
   the gems from `Gemfile.lock`. The Ruby version must match the project source
   of truth; `.ruby-version` is common but not mandatory.
 - This workflow covers the Rails application. Repository-wide hooks run in the
-  `lint.yml` workflow that `/setup-nix-flake components=ci-lint` generates.
+  `lint.yml` workflow that `setup-nix-flake components=ci-lint` generates.

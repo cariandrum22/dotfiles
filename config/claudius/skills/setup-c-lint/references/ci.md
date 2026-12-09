@@ -1,6 +1,6 @@
 # CI wiring
 
-Part of `/setup-c-lint`. The template is
+Part of `setup-c-lint`. The template is
 [ci-steps.yml.template](../assets/ci-steps.yml.template).
 
 ## CI baseline

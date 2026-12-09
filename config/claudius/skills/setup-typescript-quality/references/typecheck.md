@@ -4,8 +4,8 @@ Add the `typecheck` gate: a package script that type-checks the whole surface,
 and the `tsc-noEmit` hook that runs it. Type checking is separate from
 linting; neither Biome nor ESLint replaces it.
 
-Component `typecheck` of `/setup-typescript-quality`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below. Package-manager
+Component `typecheck` of `setup-typescript-quality`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below. Package-manager
 detection, hook wiring, and CI follow [gates.md](gates.md).
 
 ## Prerequisites
@@ -84,7 +84,7 @@ allows it:
 
 Do not enable `noUnusedLocals` or `noUnusedParameters` for the gate. Unused
 code belongs to the linter (see the owner table in the skill's
-`instructions.md`).
+`SKILL.md`).
 
 ### 3. Check what the command covers
 

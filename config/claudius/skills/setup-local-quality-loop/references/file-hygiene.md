@@ -3,13 +3,13 @@
 Add repository-wide file checks to the project's `flake.nix`: whitespace,
 line endings, large files, file modes, data formats, Markdown, and spelling.
 
-Component `file-hygiene` of `/setup-local-quality-loop`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `file-hygiene` of `setup-local-quality-loop`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 ## Prerequisites
 
 - `git-hooks.nix` is integrated in `flake.nix`, with the `mkHook` helper. If
-  not, tell the user to run `/setup-local-quality-loop components=git-hooks`
+  not, tell the user to run `setup-local-quality-loop components=git-hooks`
   first.
 
 ## Steps
@@ -85,7 +85,7 @@ One known exception: the assurance and governance records keep each table
 row on one line, because their checkers read one row per line, and filled
 rows exceed 80 columns. They also hold complete tool output in code blocks,
 which is pasted as it is. This covers the records of
-`/setup-assurance-governance` (assumptions, effect boundaries,
+`setup-assurance-governance` (assumptions, effect boundaries,
 specification examples, the invariant register), which are the first to
 fail, and the claims, decisions, trials, and release bindings of the other
 assurance skills. When a project uses those records, propose a

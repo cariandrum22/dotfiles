@@ -4,16 +4,14 @@ Set up or normalize typed ESLint on the surfaces where Biome would lose
 framework, type-aware, security, or domain-specific checks. On every other
 surface use the `biome` component ([biome.md](biome.md)).
 
-Component `eslint` of `/setup-typescript-quality`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below. Package-manager
+Component `eslint` of `setup-typescript-quality`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below. Package-manager
 detection, hook wiring, and CI follow [gates.md](gates.md).
 
 ## Arguments
 
-In this file, `$ARGUMENTS` means the skill arguments without the
-`components=...` token.
-
-`$ARGUMENTS` is optional and may provide
+The skill arguments without the
+`components=...` token are optional and may provide
 `profile=<rails-monorepo|polyglot-oss>` plus a comma-separated list of target
 surfaces such as:
 
@@ -165,7 +163,7 @@ same names; report the difference and ask.
 - Do not add `--cache`, `--no-error-on-unmatched-pattern`,
   `--pass-on-no-patterns`, `--no-warn-ignored`, or `--quiet` to the gate.
 - `format:check` and `format` come from the surface's formatter, as assigned in
-  the owner table of the skill's `instructions.md`: Biome in formatter-only
+  the owner table of the skill's `SKILL.md`: Biome in formatter-only
   mode ([biome.md](biome.md) step 4), or `prettier --check .` and
   `prettier --write .` on a Prettier surface.
 - The `typecheck` script belongs to the `typecheck` component

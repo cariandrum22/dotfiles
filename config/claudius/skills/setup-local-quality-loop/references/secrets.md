@@ -3,13 +3,13 @@
 Scan for committed secrets with [gitleaks](https://github.com/gitleaks/gitleaks):
 staged changes in the hook, the full history in CI.
 
-Component `secrets` of `/setup-local-quality-loop`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `secrets` of `setup-local-quality-loop`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 ## Prerequisites
 
 - `git-hooks.nix` is integrated in `flake.nix`. If not, tell the user to run
-  `/setup-local-quality-loop components=git-hooks` first.
+  `setup-local-quality-loop components=git-hooks` first.
 
 ## Scope
 
@@ -66,7 +66,7 @@ user has confirmed to be a false positive.
 
 [ci-steps.yml.template](../assets/secrets/ci-steps.yml.template) is the full
 history scan. This component does not edit workflows.
-`/setup-nix-flake components=ci-lint` inserts the step when the `gitleaks`
+`setup-nix-flake components=ci-lint` inserts the step when the `gitleaks`
 hook is enabled; tell the user to run it if this run does not.
 
 The step fails on a shallow clone. A shallow clone hides the history from
