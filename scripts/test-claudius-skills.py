@@ -2743,11 +2743,12 @@ def run_record_steps(
                 (root / relative_path).parent.mkdir(parents=True, exist_ok=True)
                 (root / relative_path).write_text(text, encoding="utf-8")
             result = subprocess.run(
-                [python, str(ROOT / script), *args],
+                [python, "-B", str(ROOT / script), *args],
                 cwd=root,
                 capture_output=True,
                 text=True,
                 check=False,
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
             )
             found = needle in result.stdout + result.stderr
             if (result.returncode, found) != (want, True):
@@ -2876,10 +2877,11 @@ def check_assurance_route_skills(errors: list[str]) -> None:
         cases = (([], 1), (["missing-route"], 2)) if python else ()
         for args, expected in cases:
             result = subprocess.run(
-                [str(python), str(script), "--root", tmp, *args],
+                [str(python), "-B", str(script), "--root", tmp, *args],
                 capture_output=True,
                 text=True,
                 check=False,
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
             )
             if result.returncode != expected:
                 errors.append(
@@ -3198,10 +3200,11 @@ def check_credential_separation(errors: list[str]) -> None:
         (workflows / "ci.yml").write_text("on: push\njobs: {}\n", encoding="utf-8")
         shutil.copy(ROOT / template, Path(tmp) / ".github/credential-contexts.json")
         result = subprocess.run(
-            [python, str(ROOT / script), "--root", tmp],
+            [python, "-B", str(ROOT / script), "--root", tmp],
             capture_output=True,
             text=True,
             check=False,
+            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
         )
         if (
             result.returncode != nothing_checked

@@ -641,7 +641,7 @@ def run_case(
     for name, text in files.items():
         (workflows / name).write_text(text, encoding="utf-8")
     return subprocess.run(
-        [sys.executable, str(script), "--root", str(repo), "--yq", yq, *args],
+        [sys.executable, "-B", str(script), "--root", str(repo), "--yq", yq, *args],
         capture_output=True,
         text=True,
         check=False,
@@ -659,10 +659,11 @@ def check_unfilled_template(script: Path, tmp: Path, failures: list[str]) -> Non
         repo / ".github/credential-contexts.json",
     )
     result = subprocess.run(
-        [sys.executable, str(script), "--root", str(repo)],
+        [sys.executable, "-B", str(script), "--root", str(repo)],
         capture_output=True,
         text=True,
         check=False,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
     )
     if result.returncode != 2 or NOTHING not in result.stderr:  # noqa: PLR2004
         failures.append(
