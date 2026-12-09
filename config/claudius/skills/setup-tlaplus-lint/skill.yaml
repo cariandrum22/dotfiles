@@ -4,9 +4,12 @@ description: >-
   Set up SANY parse and semantic checks in hooks and a separate fail-closed TLC
   model-checking gate for a TLA+ project, and on request the CI - TLA+
   workflow. Use when adding TLA+ quality gates.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: "[components=ci]"
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

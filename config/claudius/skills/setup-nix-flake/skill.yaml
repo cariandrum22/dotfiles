@@ -9,6 +9,7 @@ description: >-
   minimal permissions, and local/CI parity). Use when bootstrapping a Nix
   development environment, adding Nix linting, or generating the lint
   workflow of a Nix flake project.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
@@ -17,3 +18,5 @@ targets:
       [project description, e.g. "Development environment for my-api"]
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

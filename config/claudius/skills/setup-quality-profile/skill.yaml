@@ -6,9 +6,12 @@ description: >-
   profiles: rails-monorepo, tofu-infra, polyglot-oss, and assured-rust-backend
   (assurance records, proof and bounded-check gates; scaffolding only, it
   qualifies and approves nothing).
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: '[profile][,<primary-owner>[,<security-contact>]]'
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

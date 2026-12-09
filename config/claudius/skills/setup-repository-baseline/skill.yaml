@@ -5,9 +5,12 @@ description: >-
   modern OSS project: CONTRIBUTING.md, SECURITY.md, CHANGELOG.md, release
   runbook, CODEOWNERS, and GitHub issue/PR templates. Use before CI or local
   hook automation.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: '[optional: "<primary-owner>[,<security-contact>]"]'
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

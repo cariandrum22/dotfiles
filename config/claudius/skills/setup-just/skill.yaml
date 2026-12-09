@@ -7,9 +7,12 @@ description: >-
   meta-format, and meta-evaluate recipes and check-only hooks that verify the
   formatting of every justfile and that the justfile compiles. Use when adding
   justfile quality checks to a project.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: '[components=lint] [project name, e.g. "my-project"]'
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

@@ -8,9 +8,12 @@ description: >-
   binds the attestation to the verified source revision and configuration
   digest; and a per-release binding record. Provenance is not qualification
   and not a claim; the skill authorizes no release and records no decision.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: "(no arguments required)"
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

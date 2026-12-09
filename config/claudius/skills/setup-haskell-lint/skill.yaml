@@ -4,9 +4,12 @@ description: >-
   Set up check-only Ormolu and HLint gates and a strict build that turns GHC
   warnings into errors for every local component, for Cabal and Stack
   projects. Use when adding Haskell formatting, lint, and warning gates.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: '[build_tool=auto|cabal|stack]'
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

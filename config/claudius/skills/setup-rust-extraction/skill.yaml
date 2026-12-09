@@ -6,9 +6,12 @@ description: >-
   generated files, tool drift, and unlisted axioms or sorry placeholders. Use
   when a project verifies Rust through Charon and Aeneas. Records nothing and
   decides nothing.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: "(no arguments required)"
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

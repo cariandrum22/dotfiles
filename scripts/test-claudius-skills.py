@@ -1832,6 +1832,8 @@ def check_setup_skill_safety_policy(errors: list[str]) -> None:
 
 RENDER_AGENTS = ("codex", "claude-code", "antigravity", "opencode")
 MARKDOWN_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+SETUP_EXPLICIT_REQUEST_NOTE = "Use only when the user explicitly requests this skill."
+MAX_SKILL_DESCRIPTION_LENGTH = 1024
 
 
 def parse_skill_frontmatter(text: str) -> tuple[dict[str, str], str] | None:
@@ -1852,14 +1854,28 @@ def parse_skill_frontmatter(text: str) -> tuple[dict[str, str], str] | None:
     return fields, "\n".join(lines[end + 1 :])
 
 
+def _target_block(raw: str, target: str) -> str:
+    """Return the indented YAML block under `targets.<target>:`, or ''."""
+    match = re.search(
+        rf"^  {re.escape(target)}:\n((?:    .*\n?)*)",
+        raw,
+        flags=re.MULTILINE,
+    )
+    return match.group(1) if match else ""
+
+
 def source_skill_target_flags(skill_dir: Path) -> dict[str, bool]:
     """Read target metadata flags declared in a skill's source skill.yaml."""
     raw = (skill_dir / "skill.yaml").read_text(encoding="utf-8")
+    claude = _target_block(raw, "claude-code")
+    codex = _target_block(raw, "codex")
+    opencode = _target_block(raw, "opencode")
     return {
-        "claude_manual": "invocation: manual" in raw,
-        "claude_arg_hint": "argument-hint:" in raw,
-        "codex_no_implicit": "allow-implicit-invocation: false" in raw,
-        "codex_interface": "\n    interface:\n" in raw,
+        "claude_manual": "invocation: manual" in claude,
+        "claude_arg_hint": "argument-hint:" in claude,
+        "codex_no_implicit": "allow-implicit-invocation: false" in codex,
+        "codex_interface": "interface:\n" in codex,
+        "opencode_manual": "invocation: manual" in opencode,
     }
 
 
@@ -1932,6 +1948,48 @@ def _check_claude_frontmatter(
         errors.append(f"claude-code render: {name}/SKILL.md has empty argument-hint")
 
 
+def _check_opencode_frontmatter(
+    errors: list[str],
+    name: str,
+    fields: dict[str, str],
+) -> None:
+    expected_manual = name.startswith("setup-")
+    expected_keys = {"name", "description"}
+    if expected_manual:
+        expected_keys.add("disable-model-invocation")
+    if set(fields) != expected_keys:
+        errors.append(
+            f"opencode render: {name}/SKILL.md frontmatter keys "
+            f"{sorted(fields)} != {sorted(expected_keys)}",
+        )
+    if expected_manual and fields.get("disable-model-invocation") != "true":
+        errors.append(
+            f"opencode render: {name}/SKILL.md must set disable-model-invocation: true",
+        )
+
+
+def _check_opencode_manual_skill_set(
+    errors: list[str],
+    render_root: Path,
+    expected_skills: list[str],
+) -> None:
+    expected_manual = {name for name in expected_skills if name.startswith("setup-")}
+    actual_manual: set[str] = set()
+    for name in expected_skills:
+        skill_md = render_root / name / "SKILL.md"
+        if not skill_md.is_file():
+            continue
+        parsed = parse_skill_frontmatter(skill_md.read_text(encoding="utf-8"))
+        if parsed is not None and "disable-model-invocation" in parsed[0]:
+            actual_manual.add(name)
+    if actual_manual != expected_manual:
+        errors.append(
+            "opencode render: disable-model-invocation skill set mismatch "
+            f"(missing={sorted(expected_manual - actual_manual)}, "
+            f"unexpected={sorted(actual_manual - expected_manual)})",
+        )
+
+
 def _check_setup_manual_flags(
     errors: list[str],
     name: str,
@@ -1947,6 +2005,37 @@ def _check_setup_manual_flags(
         errors.append(
             f"codex render: {name} must set allow-implicit-invocation: false",
         )
+    if not flags["opencode_manual"]:
+        errors.append(
+            f"opencode render: {name} must set invocation: manual in skill.yaml",
+        )
+
+
+def _unquote_yaml_scalar(value: str) -> str:
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:  # noqa: PLR2004
+        return value[1:-1]
+    return value
+
+
+def _check_setup_description(
+    errors: list[str],
+    agent: str,
+    name: str,
+    raw_description: str,
+) -> None:
+    if not name.startswith("setup-"):
+        return
+    description = _unquote_yaml_scalar(raw_description)
+    if SETUP_EXPLICIT_REQUEST_NOTE not in description:
+        errors.append(
+            f"{agent} render: {name}/SKILL.md description must include "
+            f"{SETUP_EXPLICIT_REQUEST_NOTE!r}",
+        )
+    if len(description) > MAX_SKILL_DESCRIPTION_LENGTH:
+        errors.append(
+            f"{agent} render: {name}/SKILL.md description exceeds "
+            f"{MAX_SKILL_DESCRIPTION_LENGTH} chars ({len(description)})",
+        )
 
 
 def _check_non_claude_metadata(
@@ -1958,6 +2047,11 @@ def _check_non_claude_metadata(
 ) -> None:
     name = skill_dir.name
     openai_yaml = skill_dir / "agents/openai.yaml"
+    if agent == "opencode":
+        _check_opencode_frontmatter(errors, name, fields)
+        if openai_yaml.exists():
+            errors.append(f"{agent} render: unexpected {name}/agents/openai.yaml")
+        return
     if set(fields) != {"name", "description"}:
         errors.append(
             f"{agent} render: {name}/SKILL.md unexpected frontmatter keys "
@@ -1987,6 +2081,7 @@ def _check_rendered_skill_metadata(
     fields, _body = parsed
     if fields.get("name") != name or not fields.get("description"):
         errors.append(f"{agent} render: {name}/SKILL.md missing name or description")
+    _check_setup_description(errors, agent, name, fields.get("description", ""))
 
     _check_setup_manual_flags(errors, name, flags)
     if agent == "claude-code":
@@ -2092,6 +2187,27 @@ def _check_rendered_template_leak_detection(
         )
 
 
+def _check_opencode_manual_set_negative_control(errors: list[str]) -> None:
+    """Negative control: a non-setup skill marked manual in OpenCode must fail."""
+    with tempfile.TemporaryDirectory(prefix="claudius-opencode-manual-") as tmp:
+        root = Path(tmp).resolve()
+        for name in ("setup-demo", "suggest-commit"):
+            skill_md = root / name / "SKILL.md"
+            skill_md.parent.mkdir(parents=True)
+            skill_md.write_text(
+                f"---\nname: {name}\ndescription: demo\n"
+                "disable-model-invocation: true\n---\n\n# Demo\n",
+                encoding="utf-8",
+            )
+        caught: list[str] = []
+        _check_opencode_manual_skill_set(caught, root, ["setup-demo", "suggest-commit"])
+        if not any("suggest-commit" in entry for entry in caught):
+            errors.append(
+                "opencode manual-set negative control missed non-setup skill: "
+                f"{caught}",
+            )
+
+
 def check_rendered_skills_all_agents(errors: list[str]) -> None:
     claudius = os.environ.get("CLAUDIUS_BIN", "claudius")
     source_root = ROOT / "config/claudius/skills"
@@ -2104,6 +2220,7 @@ def check_rendered_skills_all_agents(errors: list[str]) -> None:
         + r")\b",
     )
     _check_rendered_template_leak_detection(errors, slash_skill_re)
+    _check_opencode_manual_set_negative_control(errors)
 
     for agent in RENDER_AGENTS:
         with tempfile.TemporaryDirectory(prefix=f"claudius-{agent}-render-") as tmp:
@@ -2140,6 +2257,8 @@ def check_rendered_skills_all_agents(errors: list[str]) -> None:
                     render_root / name,
                     source_flags[name],
                 )
+            if agent == "opencode":
+                _check_opencode_manual_skill_set(errors, render_root, expected_skills)
             _check_rendered_body_and_links(errors, agent, render_root, slash_skill_re)
 
 

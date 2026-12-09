@@ -4,9 +4,12 @@ description: >-
   Set up a check-only SQLFluff gate for SQL files, with an explicit dialect, a
   pinned release, and a script that fails when a file was skipped instead of
   linted. Use when adding SQL lint and layout gates.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: '[dialect=postgres templater=raw max_line_length=100]'
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

@@ -5,9 +5,12 @@ description: >-
   model-checking gate with a required-harness manifest for a Cargo project,
   and on request the CI - Kani workflow. Use when adding Kani verification
   gates.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: "[components=ci]"
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual
