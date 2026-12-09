@@ -51,6 +51,13 @@ let
         ${claudiusSource + "/bin/sync-codex-config.py"} "$@"
     '';
   };
+  retireLegacyAntigravitySkills = pkgs.writeShellApplication {
+    name = "claudius-retire-legacy-antigravity-skills";
+    text = ''
+      exec ${pkgs.python3}/bin/python3 -B \
+        ${claudiusSource + "/bin/retire-legacy-antigravity-skills.py"} "$@"
+    '';
+  };
   jsonFormat = pkgs.formats.json { };
   tomlFormat = pkgs.formats.toml { };
   baseMcpServers = builtins.fromJSON (builtins.readFile (claudiusSource + "/mcpServers.json"));
@@ -228,7 +235,7 @@ in
         fi
       '';
 
-      syncClaudiusManagedSkills = lib.hm.dag.entryAfter [ "ensureClaudiusStateDirs" ] ''
+      syncClaudiusManagedSkills = lib.hm.dag.entryAfter [ "linkGeneration" "ensureClaudiusStateDirs" ] ''
         # ~/.config/claudius/skills is the declarative source tree.
         # Agent-native skill directories remain generated artifacts.
         for relative_dir in ${lib.concatStringsSep " " (map lib.escapeShellArg managedSkillTargetRelativeDirs)}; do
@@ -241,6 +248,13 @@ in
         for agent in ${lib.concatStringsSep " " (map lib.escapeShellArg managedSkillSyncAgents)}; do
           ${claudiusExe} skills sync --global --agent "$agent" --prune
         done
+      '';
+
+      retireLegacyAntigravitySkills = lib.hm.dag.entryAfter [ "syncClaudiusManagedSkills" ] ''
+        run ${lib.getExe retireLegacyAntigravitySkills} \
+          --legacy-dir "$HOME/.gemini/skills" \
+          --current-dir "$HOME/.gemini/config/skills" \
+          --archive-root "$HOME/.local/state/claudius/retired-antigravity-skills"
       '';
 
       syncClaudiusOpenCodeMcp = lib.hm.dag.entryAfter [ "syncClaudiusManagedSkills" ] ''

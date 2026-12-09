@@ -872,5 +872,326 @@ class CodexConfigSyncTests(unittest.TestCase):
         self.assertEqual(list(self.root.glob(".claudius-codex.*")), [])
 
 
+class LegacyAntigravitySkillRetirementTests(unittest.TestCase):
+    MANIFEST = ".claudius-managed-files.json"
+    CLAUDIUS_NIX = (
+        Path(__file__).resolve().parents[1]
+        / "config/home-manager/programs/claudius.nix"
+    )
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory(prefix="antigravity-retire-")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.legacy = self.root / ".gemini/skills"
+        self.current = self.root / ".gemini/config/skills"
+        self.archive = self.root / ".local/state/claudius/retired-antigravity-skills"
+
+    @staticmethod
+    def _write_manifest(directory: Path, managed_files: list[str]) -> None:
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / LegacyAntigravitySkillRetirementTests.MANIFEST).write_text(
+            json.dumps({"version": 1, "managed_files": managed_files}),
+            encoding="utf-8",
+        )
+
+    @staticmethod
+    def _write_file(root: Path, relative: str, content: str) -> Path:
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        return path
+
+    def _run_retire(
+        self,
+        *,
+        legacy: Path | None = None,
+        current: Path | None = None,
+        archive: Path | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(SOURCE / "bin/retire-legacy-antigravity-skills.py"),
+                "--legacy-dir",
+                str(legacy or self.legacy),
+                "--current-dir",
+                str(current or self.current),
+                "--archive-root",
+                str(archive or self.archive),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+
+    def _seed_mixed_legacy_tree(self) -> tuple[list[str], dict[str, str]]:
+        managed = [
+            "setup-biome/SKILL.md",
+            "setup-biome/assets/biome.json.template",
+            "setup-haskell-lint/SKILL.md",
+            "setup-haskell-lint/assets/.hlint.yaml.template",
+            "setup-tofu-project/SKILL.md",
+        ]
+        for rel in managed:
+            self._write_file(self.legacy, rel, f"legacy:{rel}\n")
+        (self.legacy / "setup-tofu-project/SKILL.md").chmod(0o444)
+        self._write_manifest(self.legacy, managed)
+
+        unmanaged = {
+            "README.local.md": "keep top-level\n",
+            "custom-skill/SKILL.md": "keep custom skill\n",
+            "setup-biome/local-note.md": "keep note inside managed dir\n",
+        }
+        for rel, body in unmanaged.items():
+            self._write_file(self.legacy, rel, body)
+
+        self._write_file(self.current, "setup-tofu-project/SKILL.md", "current\n")
+        self._write_manifest(self.current, ["setup-tofu-project/SKILL.md"])
+        return managed, unmanaged
+
+    def test_retires_only_managed_files_preserves_unmanaged_and_is_idempotent(
+        self,
+    ) -> None:
+        managed, unmanaged = self._seed_mixed_legacy_tree()
+        codex_skill = self._write_file(
+            self.root / ".codex/skills",
+            "playwright/SKILL.md",
+            "keep codex\n",
+        )
+        prior_retired = self._write_file(
+            self.archive,
+            "retired-prior/setup-biome/SKILL.md",
+            "previous retired content\n",
+        )
+
+        self._run_retire()
+
+        for rel in managed:
+            self.assertFalse((self.legacy / rel).exists())
+        self.assertFalse((self.legacy / self.MANIFEST).exists())
+        self.assertFalse((self.legacy / "setup-haskell-lint").exists())
+        self.assertFalse((self.legacy / "setup-tofu-project").exists())
+        self.assertFalse((self.legacy / "setup-biome/assets").exists())
+        for rel, body in unmanaged.items():
+            self.assertEqual((self.legacy / rel).read_text(encoding="utf-8"), body)
+        self.assertEqual(codex_skill.read_text(encoding="utf-8"), "keep codex\n")
+        self.assertEqual(
+            prior_retired.read_text(encoding="utf-8"),
+            "previous retired content\n",
+        )
+
+        batches = [p for p in self.archive.iterdir() if p.name != "retired-prior"]
+        self.assertEqual(len(batches), 1)
+        batch = batches[0]
+        for rel in managed:
+            self.assertEqual(
+                (batch / rel).read_text(encoding="utf-8"),
+                f"legacy:{rel}\n",
+            )
+        archived_manifest = json.loads((batch / self.MANIFEST).read_text("utf-8"))
+        self.assertEqual(archived_manifest["managed_files"], managed)
+
+        # Second activation moves nothing and creates no new archive batch.
+        self._run_retire()
+        self.assertEqual(
+            sorted(p.name for p in self.archive.iterdir()),
+            sorted(["retired-prior", batch.name]),
+        )
+
+    def test_reappearing_legacy_manifest_does_not_overwrite_prior_archive(
+        self,
+    ) -> None:
+        self._write_file(self.current, "a/SKILL.md", "current\n")
+        self._write_manifest(self.current, ["a/SKILL.md"])
+
+        for content in ("first legacy\n", "second legacy\n"):
+            self._write_file(self.legacy, "old/SKILL.md", content)
+            self._write_manifest(self.legacy, ["old/SKILL.md"])
+            self._run_retire()
+            self.assertFalse(self.legacy.exists())
+
+        batches = sorted(self.archive.iterdir())
+        self.assertEqual(len(batches), 2)
+        contents = sorted(
+            (batch / "old/SKILL.md").read_text(encoding="utf-8") for batch in batches
+        )
+        self.assertEqual(contents, ["first legacy\n", "second legacy\n"])
+
+    def _run_retire_failing_after_first_move(self) -> subprocess.CompletedProcess[str]:
+        runner = (
+            "import importlib.util, shutil, sys\n"
+            "from pathlib import Path\n"
+            "spec = importlib.util.spec_from_file_location('retire', sys.argv[1])\n"
+            "mod = importlib.util.module_from_spec(spec)\n"
+            "spec.loader.exec_module(mod)\n"
+            "real_move = shutil.move\n"
+            "calls = 0\n"
+            "def flaky_move(src, dst):\n"
+            "    global calls\n"
+            "    calls += 1\n"
+            "    if calls == 2:\n"
+            "        raise OSError('simulated failure after first file')\n"
+            "    return real_move(src, dst)\n"
+            "mod.shutil.move = flaky_move\n"
+            "mod.retire_legacy_skills("
+            "Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]))\n"
+        )
+        return subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                "-c",
+                runner,
+                str(SOURCE / "bin/retire-legacy-antigravity-skills.py"),
+                str(self.legacy),
+                str(self.current),
+                str(self.archive),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        )
+
+    def test_resumes_interrupted_batch_after_mid_move_failure(self) -> None:
+        self._write_file(self.current, "a/SKILL.md", "current\n")
+        self._write_manifest(self.current, ["a/SKILL.md"])
+        self._write_file(self.legacy, "a/SKILL.md", "legacy-a\n")
+        self._write_file(self.legacy, "b/SKILL.md", "legacy-b\n")
+        self._write_manifest(self.legacy, ["a/SKILL.md", "b/SKILL.md"])
+        unmanaged = self._write_file(self.legacy, "custom/SKILL.md", "keep\n")
+        prior = self._write_file(
+            self.archive,
+            "retired-prior/a/SKILL.md",
+            "prior archive\n",
+        )
+
+        failed = self._run_retire_failing_after_first_move()
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertFalse((self.legacy / "a/SKILL.md").exists())
+        self.assertTrue((self.legacy / "b/SKILL.md").is_file())
+        self.assertTrue((self.legacy / self.MANIFEST).is_file())
+        self.assertEqual(len(list(self.archive.glob("in-progress-*"))), 1)
+
+        # Retry resumes the interrupted batch so both files and manifest stay together.
+        self._run_retire()
+        self.assertEqual(list(self.archive.glob("in-progress-*")), [])
+        batches = [p for p in self.archive.iterdir() if p.name != "retired-prior"]
+        self.assertEqual(len(batches), 1)
+        batch = batches[0]
+        self.assertTrue(batch.name.startswith("retired-"))
+        self.assertEqual((batch / "a/SKILL.md").read_text("utf-8"), "legacy-a\n")
+        self.assertEqual((batch / "b/SKILL.md").read_text("utf-8"), "legacy-b\n")
+        self.assertEqual(
+            json.loads((batch / self.MANIFEST).read_text("utf-8"))["managed_files"],
+            ["a/SKILL.md", "b/SKILL.md"],
+        )
+        self.assertEqual(unmanaged.read_text("utf-8"), "keep\n")
+        self.assertEqual(prior.read_text("utf-8"), "prior archive\n")
+
+        # Another run after recovery changes nothing.
+        self._run_retire()
+        self.assertEqual(
+            sorted(p.name for p in self.archive.iterdir()),
+            sorted(["retired-prior", batch.name]),
+        )
+
+    def test_finalizes_batch_interrupted_after_manifest_move(self) -> None:
+        self._write_file(self.current, "a/SKILL.md", "current\n")
+        self._write_manifest(self.current, ["a/SKILL.md"])
+        staged = self.archive / "in-progress-20261209T000000Z-abcd"
+        self._write_file(staged, "a/SKILL.md", "legacy-a\n")
+        self._write_manifest(staged, ["a/SKILL.md"])
+        self.legacy.mkdir(parents=True)
+
+        self._run_retire()
+        self.assertFalse(self.legacy.exists())
+        self.assertEqual(list(self.archive.glob("in-progress-*")), [])
+        batches = sorted(self.archive.iterdir())
+        self.assertEqual(len(batches), 1)
+        self.assertEqual(
+            (batches[0] / "a/SKILL.md").read_text("utf-8"),
+            "legacy-a\n",
+        )
+        self._run_retire()
+        self.assertEqual(sorted(self.archive.iterdir()), batches)
+
+    def test_noop_without_legacy_dir_or_manifest(self) -> None:
+        self._run_retire()
+        self.assertFalse(self.archive.exists())
+
+        unmanaged = self._write_file(self.legacy, "local/SKILL.md", "manual\n")
+        self._run_retire()
+        self.assertEqual(unmanaged.read_text(encoding="utf-8"), "manual\n")
+        self.assertFalse(self.archive.exists())
+
+    def test_refuses_retirement_when_current_sync_manifest_missing(self) -> None:
+        legacy_file = self._write_file(self.legacy, "old/SKILL.md", "legacy\n")
+        self._write_manifest(self.legacy, ["old/SKILL.md"])
+        with self.assertRaises(subprocess.CalledProcessError):
+            self._run_retire()
+        self.assertEqual(legacy_file.read_text(encoding="utf-8"), "legacy\n")
+        self.assertTrue((self.legacy / self.MANIFEST).is_file())
+        self.assertFalse(self.archive.exists())
+
+    def test_rejects_unsafe_manifest_paths_and_symlink_traversal(self) -> None:
+        self._write_file(self.current, "a/SKILL.md", "current\n")
+        self._write_manifest(self.current, ["a/SKILL.md"])
+        valid_file = self._write_file(self.legacy, "good/SKILL.md", "keep on error\n")
+
+        for bad_entry in (
+            "../outside.txt",
+            "/etc/passwd",
+            "good//SKILL.md",
+            "good/./SKILL.md",
+            self.MANIFEST,
+        ):
+            with self.subTest(bad_entry=bad_entry):
+                self._write_manifest(self.legacy, ["good/SKILL.md", bad_entry])
+                with self.assertRaises(subprocess.CalledProcessError):
+                    self._run_retire()
+                self.assertTrue(valid_file.exists())
+                self.assertFalse(self.archive.exists())
+
+        outside = self.root / "outside"
+        outside_file = self._write_file(outside, "SKILL.md", "secret\n")
+        (self.legacy / "linked").symlink_to(outside)
+        self._write_manifest(self.legacy, ["good/SKILL.md", "linked/SKILL.md"])
+        with self.assertRaises(subprocess.CalledProcessError):
+            self._run_retire()
+        self.assertTrue(valid_file.exists())
+        self.assertTrue(outside_file.exists())
+        self.assertFalse(self.archive.exists())
+
+        (self.legacy / "linked").unlink()
+        self._write_manifest(self.legacy, ["good/SKILL.md"])
+        for bad_archive in (self.legacy / "retired", self.current / "retired"):
+            with (
+                self.subTest(bad_archive=bad_archive),
+                self.assertRaises(subprocess.CalledProcessError),
+            ):
+                self._run_retire(archive=bad_archive)
+            self.assertTrue(valid_file.exists())
+
+    def test_claudius_nix_orders_skill_sync_and_legacy_retirement(self) -> None:
+        nix = self.CLAUDIUS_NIX.read_text(encoding="utf-8")
+        self.assertIn(
+            'entryAfter [ "linkGeneration" "ensureClaudiusStateDirs" ]',
+            nix,
+        )
+        self.assertIn(
+            "retireLegacyAntigravitySkills = "
+            'lib.hm.dag.entryAfter [ "syncClaudiusManagedSkills" ]',
+            nix,
+        )
+        self.assertIn('--legacy-dir "$HOME/.gemini/skills"', nix)
+        self.assertIn('--current-dir "$HOME/.gemini/config/skills"', nix)
+        self.assertNotIn(".codex/skills", nix)
+
+
 if __name__ == "__main__":
     unittest.main()
