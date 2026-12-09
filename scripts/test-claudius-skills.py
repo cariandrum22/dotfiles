@@ -2061,13 +2061,35 @@ def _check_rendered_body_and_links(
             errors.append(
                 f"{agent} render: {relative} contains slash-command skill syntax",
             )
-        if path.suffix != ".md":
-            continue
         if "instructions.md" in text:
             errors.append(f"{agent} render: {relative} references instructions.md")
         if "$ARGUMENTS" in text:
             errors.append(f"{agent} render: {relative} contains $ARGUMENTS")
+        if path.suffix != ".md":
+            continue
         _check_rendered_md_links(errors, agent, render_resolved, path, text)
+
+
+def _check_rendered_template_leak_detection(
+    errors: list[str],
+    slash_skill_re: re.Pattern[str],
+) -> None:
+    """Negative control: .template leaks of instructions.md/$ARGUMENTS must fail."""
+    with tempfile.TemporaryDirectory(prefix="claudius-template-leak-") as tmp:
+        root = Path(tmp).resolve()
+        sample = root / "demo/assets/example.md.template"
+        sample.parent.mkdir(parents=True)
+        sample.write_text(
+            "See `instructions.md` and pass `$ARGUMENTS`.\n",
+            encoding="utf-8",
+        )
+        caught: list[str] = []
+        _check_rendered_body_and_links(caught, "fixture", root, slash_skill_re)
+        errors.extend(
+            f"rendered template leak negative control missed {needle!r}: {caught}"
+            for needle in ("references instructions.md", "contains $ARGUMENTS")
+            if not any(needle in entry for entry in caught)
+        )
 
 
 def check_rendered_skills_all_agents(errors: list[str]) -> None:
@@ -2081,6 +2103,7 @@ def check_rendered_skills_all_agents(errors: list[str]) -> None:
         + "|".join(re.escape(name) for name in expected_skills)
         + r")\b",
     )
+    _check_rendered_template_leak_detection(errors, slash_skill_re)
 
     for agent in RENDER_AGENTS:
         with tempfile.TemporaryDirectory(prefix=f"claudius-{agent}-render-") as tmp:
