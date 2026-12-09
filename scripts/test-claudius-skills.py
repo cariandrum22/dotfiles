@@ -1952,19 +1952,41 @@ def _check_opencode_frontmatter(
     errors: list[str],
     name: str,
     fields: dict[str, str],
-    flags: dict[str, bool],
 ) -> None:
+    expected_manual = name.startswith("setup-")
     expected_keys = {"name", "description"}
-    if flags["opencode_manual"]:
+    if expected_manual:
         expected_keys.add("disable-model-invocation")
     if set(fields) != expected_keys:
         errors.append(
             f"opencode render: {name}/SKILL.md frontmatter keys "
             f"{sorted(fields)} != {sorted(expected_keys)}",
         )
-    if flags["opencode_manual"] and fields.get("disable-model-invocation") != "true":
+    if expected_manual and fields.get("disable-model-invocation") != "true":
         errors.append(
             f"opencode render: {name}/SKILL.md must set disable-model-invocation: true",
+        )
+
+
+def _check_opencode_manual_skill_set(
+    errors: list[str],
+    render_root: Path,
+    expected_skills: list[str],
+) -> None:
+    expected_manual = {name for name in expected_skills if name.startswith("setup-")}
+    actual_manual: set[str] = set()
+    for name in expected_skills:
+        skill_md = render_root / name / "SKILL.md"
+        if not skill_md.is_file():
+            continue
+        parsed = parse_skill_frontmatter(skill_md.read_text(encoding="utf-8"))
+        if parsed is not None and "disable-model-invocation" in parsed[0]:
+            actual_manual.add(name)
+    if actual_manual != expected_manual:
+        errors.append(
+            "opencode render: disable-model-invocation skill set mismatch "
+            f"(missing={sorted(expected_manual - actual_manual)}, "
+            f"unexpected={sorted(actual_manual - expected_manual)})",
         )
 
 
@@ -2026,7 +2048,7 @@ def _check_non_claude_metadata(
     name = skill_dir.name
     openai_yaml = skill_dir / "agents/openai.yaml"
     if agent == "opencode":
-        _check_opencode_frontmatter(errors, name, fields, flags)
+        _check_opencode_frontmatter(errors, name, fields)
         if openai_yaml.exists():
             errors.append(f"{agent} render: unexpected {name}/agents/openai.yaml")
         return
@@ -2165,6 +2187,27 @@ def _check_rendered_template_leak_detection(
         )
 
 
+def _check_opencode_manual_set_negative_control(errors: list[str]) -> None:
+    """Negative control: a non-setup skill marked manual in OpenCode must fail."""
+    with tempfile.TemporaryDirectory(prefix="claudius-opencode-manual-") as tmp:
+        root = Path(tmp).resolve()
+        for name in ("setup-demo", "suggest-commit"):
+            skill_md = root / name / "SKILL.md"
+            skill_md.parent.mkdir(parents=True)
+            skill_md.write_text(
+                f"---\nname: {name}\ndescription: demo\n"
+                "disable-model-invocation: true\n---\n\n# Demo\n",
+                encoding="utf-8",
+            )
+        caught: list[str] = []
+        _check_opencode_manual_skill_set(caught, root, ["setup-demo", "suggest-commit"])
+        if not any("suggest-commit" in entry for entry in caught):
+            errors.append(
+                "opencode manual-set negative control missed non-setup skill: "
+                f"{caught}",
+            )
+
+
 def check_rendered_skills_all_agents(errors: list[str]) -> None:
     claudius = os.environ.get("CLAUDIUS_BIN", "claudius")
     source_root = ROOT / "config/claudius/skills"
@@ -2177,6 +2220,7 @@ def check_rendered_skills_all_agents(errors: list[str]) -> None:
         + r")\b",
     )
     _check_rendered_template_leak_detection(errors, slash_skill_re)
+    _check_opencode_manual_set_negative_control(errors)
 
     for agent in RENDER_AGENTS:
         with tempfile.TemporaryDirectory(prefix=f"claudius-{agent}-render-") as tmp:
@@ -2213,6 +2257,8 @@ def check_rendered_skills_all_agents(errors: list[str]) -> None:
                     render_root / name,
                     source_flags[name],
                 )
+            if agent == "opencode":
+                _check_opencode_manual_skill_set(errors, render_root, expected_skills)
             _check_rendered_body_and_links(errors, agent, render_root, slash_skill_re)
 
 
