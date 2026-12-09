@@ -8,6 +8,7 @@ description: >-
   without Terragrunt; and a Google Workspace and Cloud Identity structure with
   provider selection, state boundaries, credential policy, group-management
   modes, and AWS federation separation.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
@@ -16,3 +17,5 @@ targets:
       [optional target clouds/regions] [optional domain/customer]
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

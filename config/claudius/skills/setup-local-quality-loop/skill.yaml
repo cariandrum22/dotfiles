@@ -13,6 +13,7 @@ description: >-
   them together with the profile hook packs and the repo-wide lint workflow.
   Use when adding local hooks or one of these hook sets to a Nix flake
   project.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
@@ -22,3 +23,5 @@ targets:
       [comma-separated commitlint scopes]
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

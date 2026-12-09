@@ -4,9 +4,12 @@ description: >-
   Set up a goimports format check and a strict golangci-lint gate, both run
   by golangci-lint v2, for a Go module with check-only hooks. Use when adding
   Go formatting and lint gates.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: '[local_prefix=<module path>]'
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

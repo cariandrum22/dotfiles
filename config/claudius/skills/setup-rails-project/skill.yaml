@@ -7,9 +7,12 @@ description: >-
   database_consistency database safety, SimpleCov test coverage, and a GitHub
   Actions Rails CI workflow. Use when adding Rails linting, security,
   database, coverage, or CI gates.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: '[components=rubocop,erb,i18n,capybara,security,db-safety,testing,ci]'
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

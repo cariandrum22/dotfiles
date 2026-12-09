@@ -7,6 +7,7 @@ description: >-
   formatting, stylelint for CSS/SCSS, and PandaCSS setup or hardening for
   React, React Router 7, Vite, and Storybook projects. Use when adding JS/TS
   lint, format, type-check, stylesheet, or PandaCSS gates.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
@@ -16,3 +17,5 @@ targets:
       [surfaces: "web,addon,packages/foo"]
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

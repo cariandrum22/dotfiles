@@ -5,9 +5,12 @@ description: >-
   hooks, and Sorbet type checking with Tapioca and rubocop-sorbet. Use when
   adding Ruby lint or type-check gates to any Ruby project, including the
   Sorbet setup of a Rails application.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: '[components=rubocop,sorbet]'
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

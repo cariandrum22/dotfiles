@@ -184,3 +184,23 @@ Open follow-ups:
 5. `rules/architecture-ddd-hexagonal.md` defers to a project's own
    architecture conventions, such as an expanded architecture template
    (done).
+
+## Manual invocation across agents
+
+All `setup-*` skills are intended for explicit invocation only because they
+scaffold or modify repository configuration, hooks, and CI workflows:
+
+- **Claude Code** (`targets.claude-code.invocation: manual` ->
+  `disable-model-invocation: true`), **Codex**
+  (`targets.codex.allow-implicit-invocation: false` -> `agents/openai.yaml`),
+  and **OpenCode** (`targets.opencode.invocation: manual` ->
+  `disable-model-invocation: true`) enforce manual-only invocation through
+  target-specific metadata so these skills stay out of implicit model
+  selection while remaining explicitly callable.
+- **Antigravity** documents only `name` and `description` in skill frontmatter
+  and provides no documented field to disable automatic invocation. All
+  `setup-*` skills therefore include `Use only when the user explicitly
+  requests this skill.` in their shared `description`. This wording is
+  guidance to the model, not a guarantee that implicit invocation is
+  prevented; each skill's Existing Configuration Policy remains a second
+  safeguard before modifying existing files.

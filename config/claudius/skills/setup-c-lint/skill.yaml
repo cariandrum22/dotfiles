@@ -5,9 +5,12 @@ description: >-
   with a pinned LLVM release, a required compilation database, and compiler
   warnings as errors in the build, plus opt-in sanitizer guidance. Use when
   adding C or C++ formatting, static analysis, and warning gates.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: '[build_dir=build language=c|c++]'
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

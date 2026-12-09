@@ -7,9 +7,12 @@ description: >-
   dynamic-analysis guidance (Miri, Loom, proptest, cargo-fuzz), and the
   CI - Rust workflow. Use when adding Rust formatting, lint, and dependency
   gates.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: '[components=deny,no-std,crate-deps,dynamic-analysis,ci]'
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

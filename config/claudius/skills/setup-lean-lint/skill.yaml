@@ -5,9 +5,12 @@ description: >-
   Lake project with check-only hooks, plus an opt-in proof acceptance gate
   (required theorems, axiom audit), independent proof validation, and the
   CI - Lean workflow. Use when adding Lean quality gates.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: "[proof_gate=true] [components=ci]"
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

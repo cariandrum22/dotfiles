@@ -5,9 +5,12 @@ description: >-
   the project's own environment (uv, Poetry, or an activated environment),
   with a rule set that encourages functional style. Use when adding lint,
   format, and type gates to a Python project.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: '[lowest supported Python version, e.g. "3.12"]'
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual

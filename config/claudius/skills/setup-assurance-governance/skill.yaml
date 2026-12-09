@@ -12,9 +12,12 @@ description: >-
   for those gates. It produces formats,
   candidates, and open items; it decides nothing and records no approval.
   Use after setup-repository-baseline.
+  Use only when the user explicitly requests this skill.
 targets:
   claude-code:
     invocation: manual
     argument-hint: '[components=protected-inputs,effect-boundaries,assumptions,spec-examples,negative-controls,ci]'
   codex:
     allow-implicit-invocation: false
+  opencode:
+    invocation: manual
