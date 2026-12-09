@@ -3,8 +3,8 @@
 Add SimpleCov with line and branch coverage thresholds, so that the test
 command is also the coverage gate.
 
-Component `testing` of `/setup-rails-project`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `testing` of `setup-rails-project`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 ## Steps
 

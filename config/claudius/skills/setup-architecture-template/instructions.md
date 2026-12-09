@@ -3,7 +3,7 @@
 Expand an approved architecture template into a new or existing repository and
 verify that every file arrived unchanged.
 
-`$ARGUMENTS`:
+Skill arguments:
 
 - `source=<path>`: the approved template directory (required)
 - `manifest=<path>`: the SHA-256 manifest that records the approved identity
@@ -31,7 +31,7 @@ is not stored in this skill.
 - Never overwrite an existing file. A conflict stops the run before anything
   is copied.
 - The identity manifest of protected inputs belongs to
-  `/setup-assurance-governance components=protected-inputs`. This skill only
+  `setup-assurance-governance components=protected-inputs`. This skill only
   proposes lines for it.
 
 ## Existing Configuration Policy
@@ -142,7 +142,7 @@ created if any copy or check fails. On success it prints one
 Show the printed lines to the user as candidates for
 `docs/assurance/protected-inputs.sha256`. That file and
 `scripts/protected-inputs-check.sh` are set up by
-`/setup-assurance-governance components=protected-inputs`. Do not create or
+`setup-assurance-governance components=protected-inputs`. Do not create or
 edit them here. Adding the lines is a separate, clearly labeled change for
 human review, and belongs after the project's gates exist.
 
@@ -154,11 +154,11 @@ Summarize:
 - the files copied, or the failures that stopped the run
 - the candidate identity lines
 - follow-ups:
-  - `/setup-assurance-governance` for the record formats and the
+  - `setup-assurance-governance` for the record formats and the
     protected-input manifest
-  - `/adr` for decisions that depart from the template
-  - `/add-invariant` for the project's first invariants
-  - `/check-tcb` before each pull request that touches protected inputs
+  - `adr` for decisions that depart from the template
+  - `add-invariant` for the project's first invariants
+  - `check-tcb` before each pull request that touches protected inputs
 - that the template's design rules may conflict with generic rules in an
   agent's configuration. Inside the target project, its own `AGENTS.md` and
   design principles govern; report each conflict you notice instead of

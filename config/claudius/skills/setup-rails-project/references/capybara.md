@@ -2,13 +2,13 @@
 
 Add rubocop-capybara so that RuboCop checks system and feature tests.
 
-Component `capybara` of `/setup-rails-project`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `capybara` of `setup-rails-project`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 ## Prerequisites
 
 - A RuboCop configuration. If `.rubocop.yml` does not exist, tell the user to
-  run `/setup-rails-project components=rubocop` first ([rubocop.md](rubocop.md)).
+  run `setup-rails-project components=rubocop` first ([rubocop.md](rubocop.md)).
 
 ## Steps
 

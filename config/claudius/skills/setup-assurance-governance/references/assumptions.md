@@ -1,6 +1,6 @@
 # Assumption and connection map
 
-The `assumptions` component of `/setup-assurance-governance`. The template is
+The `assumptions` component of `setup-assurance-governance`. The template is
 [assumptions.md.template](../assets/assumptions/assumptions.md.template).
 
 ## Create the record

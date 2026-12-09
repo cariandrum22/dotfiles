@@ -3,11 +3,11 @@
 Add RuboCop with the performance and thread-safety plugins, a `.rubocop.yml`,
 and the `ruby-lint` hook.
 
-Component `rubocop` of `/setup-ruby-lint`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `rubocop` of `setup-ruby-lint`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 Do NOT add the Rails plugins here. They belong to the `rubocop` component of
-`/setup-rails-project`, which extends this configuration.
+`setup-rails-project`, which extends this configuration.
 
 ## Steps
 

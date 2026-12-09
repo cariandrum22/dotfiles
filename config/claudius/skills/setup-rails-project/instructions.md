@@ -38,7 +38,7 @@ wait for approval before editing any of them.
 - A Rails application: `rails` in the `Gemfile` and `config/application.rb`.
   Run every step from the Rails root. In a monorepo that is the application
   directory, not the repository root.
-- For a Ruby project that is not a Rails application, use `/setup-ruby-lint`.
+- For a Ruby project that is not a Rails application, use `setup-ruby-lint`.
 - Do NOT run `bundle install` or any other installation command. Tell the user
   which commands to run.
 
@@ -57,7 +57,7 @@ wait for approval before editing any of them.
 
 Templates live in `assets/<component>/`.
 
-Type checking is not a component here. `/setup-ruby-lint components=sorbet`
+Type checking is not a component here. `setup-ruby-lint components=sorbet`
 owns Sorbet for Rails and non-Rails projects alike. The `ci` component adds the
 Sorbet steps when the `Gemfile` contains `sorbet`.
 
@@ -70,23 +70,23 @@ note which shared baselines are missing. Do NOT run these skills from here;
 list the missing ones in the completion summary.
 
 - Repository baseline (`CONTRIBUTING.md`, `SECURITY.md`, `CODEOWNERS`, PR and
-  issue templates): `/setup-repository-baseline`
+  issue templates): `setup-repository-baseline`
 - Local quality loop (git hooks, commitlint, repo-wide lint CI):
-  `/setup-local-quality-loop rails-monorepo`
+  `setup-local-quality-loop rails-monorepo`
 - GitHub guardrails (workflow names, permissions, Action pinning):
-  `/setup-github-guardrails rails-monorepo`
+  `setup-github-guardrails rails-monorepo`
 
-Skip this step when `/setup-quality-profile` invoked this skill. That skill
+Skip this step when `setup-quality-profile` invoked this skill. That skill
 applies the shared baselines itself.
 
 ### 2. Select the components
 
-Every component is opt-in. Read `$ARGUMENTS`.
+Every component is opt-in. Read the skill arguments.
 
 If the user passed `components=...`, use that comma-separated list. Accept only
 the names in the table above. If a name is unknown, report it and ask. If the
 name is `sorbet`, do not guess: tell the user to run
-`/setup-ruby-lint components=sorbet` and continue with the other names.
+`setup-ruby-lint components=sorbet` and continue with the other names.
 
 Otherwise inspect the repository, tell the user which components look
 applicable and why, and ask which ones to set up. Set up only the components
@@ -102,7 +102,7 @@ the user confirms. Do NOT apply all components blindly.
   has `test/system`, `spec/system`, or `spec/features`.
 
 When the project already uses Sorbet (`sorbet` in the `Gemfile` or a
-`sorbet/` directory), also suggest `/setup-ruby-lint components=sorbet`. Do not
+`sorbet/` directory), also suggest `setup-ruby-lint components=sorbet`. Do not
 suggest it otherwise; the policy leaves static typing to the project.
 
 If the user explicitly requested applying all changes without confirmation, do

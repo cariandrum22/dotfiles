@@ -30,11 +30,11 @@ for verification evidence.
   are used to check.
 - Installing a format or passing a check is not evidence that a property
   holds and is not a qualification of a toolchain.
-- Generic collaboration policy belongs in `/setup-repository-baseline`.
-  Hosted enforcement belongs in `/setup-github-guardrails`. Claim records
-  belong to `/claim` (`docs/claims/`), decision records to
-  `/decision-record` (`docs/decisions/`). Use `/adr`, `/add-invariant`, and
-  `/check-tcb` for the day-to-day work that these formats support.
+- Generic collaboration policy belongs in `setup-repository-baseline`.
+  Hosted enforcement belongs in `setup-github-guardrails`. Claim records
+  belong to `claim` (`docs/claims/`), decision records to
+  `decision-record` (`docs/decisions/`). Use `adr`, `add-invariant`, and
+  `check-tcb` for the day-to-day work that these formats support.
 
 ## Existing Configuration Policy
 
@@ -83,7 +83,7 @@ Templates of `base` are in `assets/`; those of the other components are in
 
 Check that the baseline exists: `CONTRIBUTING.md` and
 `.github/pull_request_template.md`. If either is missing, stop and recommend
-`/setup-repository-baseline` first.
+`setup-repository-baseline` first.
 
 Inspect before editing:
 
@@ -92,7 +92,7 @@ Inspect before editing:
 - an existing ADR directory (`docs/adr/`, `docs/adrs/`, `adr/`, or
   `docs/decisions/`) and its conventions. `docs/decisions/` is not an ADR
   directory when it holds a `DEC-*.md` file or a `README.md` with an
-  `## Authority functions` section: it belongs to `/decision-record`.
+  `## Authority functions` section: it belongs to `decision-record`.
 - an existing invariant or property register
 - existing assurance records, manifests of protected or approved inputs, and
   negative-control lists
@@ -143,7 +143,7 @@ repository, confirm that the user wants these records in public issues.
 
 ### 4. Add the ADR directory
 
-If no ADR directory exists (a `docs/decisions/` of `/decision-record` does
+If no ADR directory exists (a `docs/decisions/` of `decision-record` does
 not count; see Step 1), create `docs/adr/README.md` from
 [adr-README.md.template](assets/adr-README.md.template).
 
@@ -184,7 +184,7 @@ what would make its failure block other work:
 | --- | --- | --- |
 | `protected-inputs` | the manifest has entries and the repository variables are set | the local hook and the CI job (a pull request after the first entries are merged), then the required status check ([protected-inputs.md](references/protected-inputs.md)) |
 | `negative-controls` | the list has at least one approved control | the pre-push hook and the CI job (the change that adds the first approved controls), then the required status check ([negative-controls.md](references/negative-controls.md)) |
-| Bounded checks and model checks with per-harness or per-model assumption records (`/setup-kani`, `/setup-tlaplus-lint`) | no record contains `TODO(user)` | the required status check |
+| Bounded checks and model checks with per-harness or per-model assumption records (`setup-kani`, `setup-tlaplus-lint`) | no record contains `TODO(user)` | the required status check |
 
 A CI job that already runs such a gate (an existing workflow, or a Kani or
 TLA+ job whose assumption records are still open) fails until then; report
@@ -204,7 +204,7 @@ Summarize:
 - every open item: `TODO(user)` fields, candidates awaiting review, gaps the
   component procedures reported, and checks that fail pending user input
 - which follow-up remains: CODEOWNERS entries for protected paths, required
-  checks, and branch protection belong to `/setup-github-guardrails`
+  checks, and branch protection belong to `setup-github-guardrails`
 
 ## Important Notes
 

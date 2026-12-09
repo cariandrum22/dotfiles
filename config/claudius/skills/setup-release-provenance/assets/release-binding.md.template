@@ -9,7 +9,7 @@ decision: leave it for the person who holds the authority, never infer it.
 
 This record is evidence for the release decision. It records no release
 authorization, no Claim status, and no qualification. The release decision
-is recorded with /decision-record and cites this record.
+is recorded with decision-record and cites this record.
 -->
 
 ## Release
@@ -30,7 +30,7 @@ four fields.
 The tag must point at the verified source revision. If commits landed
 between the verification and the tag, re-run the verification at the
 release commit and record it, in a commit after the tag, before writing
-this record (references/release-binding.md of /setup-release-provenance);
+this record (references/release-binding.md of setup-release-provenance);
 never copy an older revision here. -->
 
 - Source record: TODO
@@ -40,7 +40,7 @@ never copy an older revision here. -->
   <!-- sha256:<64 hex>: the source record's "Verified configuration digest"
   when it equals the release one; otherwise the release digest named by the
   person who recorded the basis below ("When the configuration differs" in
-  references/release-binding.md of /setup-release-provenance). -->
+  references/release-binding.md of setup-release-provenance). -->
 
 - Configuration difference basis: TODO(user)
   <!-- "none: identical" when the two digests are equal. Otherwise the
@@ -79,4 +79,4 @@ TODO: output of scripts/release-binding-check.sh
 - Limits of independence: TODO(user)
   <!-- who produced, directed, reviewed, decides -->
 - Release decision record: TODO(user)
-  <!-- DEC-YYYY-MM-DD-<slug>, recorded with /decision-record -->
+  <!-- DEC-YYYY-MM-DD-<slug>, recorded with decision-record -->

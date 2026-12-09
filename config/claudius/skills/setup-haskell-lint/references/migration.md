@@ -1,7 +1,7 @@
 # Migrating from the earlier setup
 
-Part of `/setup-haskell-lint`. The Existing Configuration Policy in the
-skill's `instructions.md` applies to every step below.
+Part of `setup-haskell-lint`. The Existing Configuration Policy in the
+skill's `SKILL.md` applies to every step below.
 
 Earlier versions of this setup used Fourmolu, the hook id `fourmolu-check`,
 and a strict-check script that carried the warning flags itself. Present this

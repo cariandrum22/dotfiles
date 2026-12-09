@@ -1,6 +1,6 @@
 # Specification example records
 
-The `spec-examples` component of `/setup-assurance-governance`. The template
+The `spec-examples` component of `setup-assurance-governance`. The template
 is [spec-examples.md.template](../assets/spec-examples/spec-examples.md.template).
 
 ## Create the records

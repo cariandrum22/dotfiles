@@ -4,10 +4,10 @@ Create or migrate an infrastructure repository into a standard layout for AWS,
 Azure, and GCP, with one state per stack and an explicit split between global
 and regional resources.
 
-Component `multicloud` of `/setup-iac-structure`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `multicloud` of `setup-iac-structure`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
-In this file, `$ARGUMENTS` means the skill arguments without the
+In this file, "the skill arguments" means the remaining arguments without the
 `components=...` token.
 
 ## Core Principles
@@ -219,7 +219,7 @@ Validate a stack without touching its backend:
 3. Run a plan only with the intended backend, after the user has confirmed the credentials and the
    state ownership.
 
-`/setup-tofu-project` turns steps 1 and 2 into hooks, together with linting and security scanning.
+`setup-tofu-project` turns steps 1 and 2 into hooks, together with linting and security scanning.
 Its `tofu-validate-no-backend` hook validates the stacks listed in `.tofu-root-modules`, so add
 each executable stack to that file. If the hooks are already installed, run them instead of the
 commands above.
@@ -261,7 +261,7 @@ commands above.
 
 For a new repository:
 
-1. Determine the target clouds from `$ARGUMENTS` or the user's request. If the target clouds are
+1. Determine the target clouds from the skill arguments or the user's request. If the target clouds are
    unclear, ask before creating cloud-specific directories. Do not create `stacks/aws`,
    `stacks/azure`, or `stacks/gcp` for clouds outside the confirmed scope.
 2. Choose the orchestration mode. Use `plain` unless the user asked for Terragrunt.
@@ -272,7 +272,7 @@ For a new repository:
 6. Add region catalog files only for governed regions in the selected clouds.
 7. Add a short `docs/infrastructure-as-code/directory-structure.md` describing the orchestration
    mode, the state boundary, and the global/regional rules.
-8. Tell the user to run `/setup-tofu-project` for the quality gates, and to list each executable
+8. Tell the user to run `setup-tofu-project` for the quality gates, and to list each executable
    stack in `.tofu-root-modules`.
 
 ## Safety Rules

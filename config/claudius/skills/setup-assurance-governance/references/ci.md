@@ -1,6 +1,6 @@
 # CI workflow
 
-Opt-in component `ci` of `/setup-assurance-governance`. It wires the gates of
+Opt-in component `ci` of `setup-assurance-governance`. It wires the gates of
 the `protected-inputs` and `negative-controls` components into the
 `CI - Assurance` workflow, `.github/workflows/ci-assurance.yml`:
 

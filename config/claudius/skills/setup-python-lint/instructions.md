@@ -8,7 +8,7 @@ favors a functional style: immutability, comprehensions, explicit types, and
 small functions. This implements the Python linter policy rule
 (`linter-policy-python.md`).
 
-**The argument `$ARGUMENTS` is optional**: the lowest Python version the
+**The skill argument is optional**: the lowest Python version the
 project supports (e.g. `3.12`). If it is not given, take the lower bound of
 `requires-python` in `[project]` of `pyproject.toml`, then `.python-version`.
 If none can be detected, ask the user.
@@ -48,7 +48,7 @@ wait for approval before editing any of them.
   from another environment cannot see those dependencies.
 - For Nix Flake projects: `git-hooks.nix` must be integrated in `flake.nix`.
   If not, tell the user to run
-  `/setup-local-quality-loop components=git-hooks` first.
+  `setup-local-quality-loop components=git-hooks` first.
 - For non-Nix projects: `pre-commit` must be installed, or the user handles
   hook integration manually.
 - Do NOT run installation commands automatically. Tell the user which

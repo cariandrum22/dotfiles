@@ -3,8 +3,8 @@
 Add check-only Nix lint hooks and the `nix fmt` formatter output to the
 project's `flake.nix`.
 
-Component `lint` of `/setup-nix-flake`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `lint` of `setup-nix-flake`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 The policy behind these hooks is the Nix linter policy rule
 (`linter-policy-nix.md`).
@@ -12,7 +12,7 @@ The policy behind these hooks is the Nix linter policy rule
 ## Prerequisites
 
 - `git-hooks.nix` is integrated in `flake.nix`. If not, tell the user to run
-  `/setup-local-quality-loop components=git-hooks` first.
+  `setup-local-quality-loop components=git-hooks` first.
 
 ## Steps
 
@@ -73,4 +73,4 @@ cannot run, say that the hooks were not executed.
 
 - Do NOT remove or change other hooks.
 - These hooks cover Nix files only. Shell, file hygiene, and secret hooks
-  belong to `/setup-local-quality-loop`.
+  belong to `setup-local-quality-loop`.

@@ -7,7 +7,7 @@ AWS, Azure, and GCP infrastructure, and `google-workspace` for Google Workspace
 and Cloud Identity.
 
 The scope is repository architecture. Formatting, linting, validation, and
-security scanning belong to `/setup-tofu-project`, which runs after the
+security scanning belong to `setup-tofu-project`, which runs after the
 structure is in place. The layout works the same for Terraform.
 
 ## Existing Configuration Policy
@@ -59,7 +59,7 @@ Neither component has templates. The layouts are defined in the references.
 
 ## Arguments
 
-`$ARGUMENTS` is optional and may provide:
+Skill arguments are optional and may provide:
 
 - `components=...`: a comma-separated list of the component names above.
 - `new` or `migrate`: whether to create the structure in a new repository or
@@ -69,7 +69,7 @@ Neither component has templates. The layouts are defined in the references.
 - the domain or customer for the `google-workspace` component, such as
   `example.com`.
 
-Example: `/setup-iac-structure components=multicloud new aws,gcp`
+Example: `setup-iac-structure components=multicloud new aws,gcp`
 
 A bare comma-separated list is never a component list. It is the target clouds
 of the `multicloud` component.
@@ -85,7 +85,7 @@ belongs to, report it and ask.
 
 ### 1. Select the components
 
-Every component is opt-in. Read `$ARGUMENTS`.
+Every component is opt-in. Read the skill arguments.
 
 If the user passed `components=...`, use that comma-separated list. Accept only
 the names in the table above. If a name is unknown, report it and ask.
@@ -120,20 +120,20 @@ were not selected.
 
 Read [multicloud.md](references/multicloud.md). Create or migrate the
 multi-cloud, multi-region layout, using `new|migrate` and the target clouds and
-regions from `$ARGUMENTS` when given.
+regions from the skill arguments when given.
 
 #### 2.2 `google-workspace`
 
 Read [google-workspace.md](references/google-workspace.md). Define the Google
 Workspace and Cloud Identity layout, state boundaries, and management modes,
-using `new|migrate` and the domain or customer from `$ARGUMENTS` when given.
+using `new|migrate` and the domain or customer from the skill arguments when given.
 
 ## After Completion
 
 Give the Completion Summary that each applied component's reference defines.
 Also say which components were applied and which were skipped.
 
-Then tell the user the next step: run `/setup-tofu-project` for the quality
+Then tell the user the next step: run `setup-tofu-project` for the quality
 gates, and list every executable stack in `.tofu-root-modules`. Its validation
 hook checks only the stacks in that file.
 

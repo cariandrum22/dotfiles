@@ -4,10 +4,10 @@ Establish the source-of-truth repository policy surface for a modern
 collaborative OSS repository before adding hosted enforcement or local hook
 automation.
 
-**The argument `$ARGUMENTS` is optional** and may provide
+**Skill arguments are optional** and may provide
 `<primary-owner>[,<security-contact>]`.
 
-If `$ARGUMENTS` is omitted:
+If no arguments are provided:
 
 - infer the repository name from the current directory or git remote
 - infer the default branch from `origin/HEAD` when possible, otherwise assume
@@ -45,13 +45,13 @@ Create or fill gaps in the following baseline files:
 ## Principles
 
 - Repository documents are the primary source of truth.
-- Hosted enforcement belongs in `/setup-github-guardrails`, not here.
-- Local hooks and developer feedback loops belong in `/setup-local-quality-loop`,
+- Hosted enforcement belongs in `setup-github-guardrails`, not here.
+- Local hooks and developer feedback loops belong in `setup-local-quality-loop`,
   not here.
-- Use `/setup-quality-profile` when bootstrapping a repository to the shared
+- Use `setup-quality-profile` when bootstrapping a repository to the shared
   house style end to end.
 - Assurance-oriented pull-request fields, issue forms, the ADR directory, and
-  the invariant register belong in `/setup-assurance-governance`, not here.
+  the invariant register belong in `setup-assurance-governance`, not here.
 - Keep policy concise, contributor-readable, and stack-agnostic.
 - Preserve existing project-specific content. Merge missing sections instead of
   overwriting files wholesale.
@@ -161,11 +161,11 @@ On a later run, `CONTRIBUTING.md` no longer has the placeholder. Find the
 list this step wrote (the text after the paragraph about
 `.github/workflows/`), compare it with the workflows that exist now, and
 propose replacing only that list, under the Existing Configuration Policy.
-`/setup-quality-profile` runs this step again as its last step for that
+`setup-quality-profile` runs this step again as its last step for that
 reason.
 
-This skill only describes the checks. `/setup-nix-flake components=ci-lint`
-generates the lint workflow, and `/setup-github-guardrails` verifies workflow
+This skill only describes the checks. `setup-nix-flake components=ci-lint`
+generates the lint workflow, and `setup-github-guardrails` verifies workflow
 names, permissions, and required checks.
 
 Do NOT hard-code language-specific commands or local tooling instructions here.
@@ -287,11 +287,11 @@ that work through pull requests start after it. The first commit reaches the
 default branch without review: ask the user before committing and pushing it.
 
 If the repository still lacks CI, branch protection, PR-title lint, release
-automation, or local hooks, recommend `/setup-quality-profile` for a one-shot
-bootstrap. For finer control: `/setup-local-quality-loop` for the hooks,
-`/setup-nix-flake components=ci-lint` for the lint workflow that checks commit
+automation, or local hooks, recommend `setup-quality-profile` for a one-shot
+bootstrap. For finer control: `setup-local-quality-loop` for the hooks,
+`setup-nix-flake components=ci-lint` for the lint workflow that checks commit
 messages, the pull request title, and the git history, and
-`/setup-github-guardrails` to verify names, permissions, and required checks.
+`setup-github-guardrails` to verify names, permissions, and required checks.
 After one of them changes the workflows, run this skill again so that
 `CONTRIBUTING.md` lists the current checks.
 

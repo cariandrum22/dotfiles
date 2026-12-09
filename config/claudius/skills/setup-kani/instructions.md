@@ -13,7 +13,7 @@ The hook/CI split is explicit:
 - `./scripts/kani-check.sh verify` runs Kani. It can take minutes or hours, so
   it is NOT a hook. Run it in CI or manually.
 
-`$ARGUMENTS` may contain `components=ci`, the only opt-in component: the
+The skill arguments may contain `components=ci`, the only opt-in component: the
 `CI - Kani` workflow of step 6. Report any other component name and ask.
 
 ## Existing Configuration Policy
@@ -65,7 +65,7 @@ wait for approval before editing any of them.
   needs nothing from the dev shell. The verification run needs `rustup`,
   which `cargo kani setup` uses for Kani's own nightly toolchain. A dev
   shell that takes the Rust toolchain from `rust-overlay` (the standard
-  pattern of `/setup-rust-lint`) has no `rustup`; do not add one there,
+  pattern of `setup-rust-lint`) has no `rustup`; do not add one there,
   because its `cargo` would compete with the overlay's. Run
   `./scripts/kani-check.sh verify` outside the dev shell instead, with a
   `rustup` installed on the system, coreutils, and `gcc`, as the `ci`
@@ -356,7 +356,7 @@ every one must be reflected in the harness's assumptions record.
   exclude more than intended; point them out to the user.
 - Kani recommends declaring `cfg(kani)` under `unexpected_cfgs` in `Cargo.toml`
   to avoid warnings. Put it in `[workspace.lints.rust]` when the workspace
-  inherits lints (`lints.workspace = true`, as `/setup-rust-lint` sets up): a
+  inherits lints (`lints.workspace = true`, as `setup-rust-lint` sets up): a
   member cannot add its own entry there, and under a `-D warnings` gate an
   undeclared `cfg(kani)` is an error. Use `[lints.rust]` only in a package
   without workspace lints. Either way it is a `Cargo.toml` change and follows

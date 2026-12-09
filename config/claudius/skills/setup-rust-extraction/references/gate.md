@@ -1,6 +1,6 @@
 # The Extraction Gate
 
-Part of `/setup-rust-extraction`. The existing configuration policy and the
+Part of `setup-rust-extraction`. The existing configuration policy and the
 rules of the main instructions apply here.
 
 ## Manifest format

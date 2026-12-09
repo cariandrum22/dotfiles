@@ -92,7 +92,7 @@ a human decision; until it is recorded, the Claim is treated as critical. -->
   needs evidence for the release configuration instead. -->
 - Verified configuration digest: TODO
   <!-- sha256:<64 hex> of the release configuration file written with the
-  values the verification ran under (/setup-release-provenance,
+  values the verification ran under (setup-release-provenance,
   references/release-binding.md), or "n/a: <reason>" when releases are not
   bound. The release binding record copies it; the release must be built
   from the Source revision above (see that reference). -->

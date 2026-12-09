@@ -26,7 +26,7 @@ templates. The `commitlint` component has a supporting reference in
 
 This skill is the git-hooks.nix path. It has no other backend.
 
-- A repository without a root `flake.nix`: run `/setup-nix-flake` first. If
+- A repository without a root `flake.nix`: run `setup-nix-flake` first. If
   the repository will not use Nix, stop. The language skills carry a
   "Path B: pre-commit local hooks" procedure for such repositories; the five
   components here are not available there.
@@ -80,7 +80,7 @@ they pass.
 
 ## Arguments
 
-`$ARGUMENTS` takes one of two forms:
+The skill arguments take one of two forms:
 
 - `<profile>`: `rails-monorepo`, `tofu-infra`, `polyglot-oss`, or
   `assured-rust-backend`. This is a profile run: all Steps below.
@@ -94,9 +94,9 @@ they pass.
 
 Examples:
 
-- `/setup-local-quality-loop tofu-infra`
-- `/setup-local-quality-loop components=git-hooks`
-- `/setup-local-quality-loop components=commitlint api,web,ci,deps,docs`
+- `setup-local-quality-loop tofu-infra`
+- `setup-local-quality-loop components=git-hooks`
+- `setup-local-quality-loop components=commitlint api,web,ci,deps,docs`
 
 A bare word that equals one of the four profile names is the profile. Any
 other bare comma-separated list is a commitlint scope list, never a
@@ -152,7 +152,7 @@ components and then goes to Step 6.
 Apply in this order:
 
 1. `git-hooks` component: [git-hooks.md](references/git-hooks.md)
-2. `/setup-nix-flake components=lint`
+2. `setup-nix-flake components=lint`
 3. `shell` component: [shell.md](references/shell.md)
 4. `file-hygiene` component: [file-hygiene.md](references/file-hygiene.md)
 5. `secrets` component: [secrets.md](references/secrets.md)
@@ -161,19 +161,19 @@ Apply in this order:
 
 #### `rails-monorepo`
 
-Do NOT force `/setup-typescript-quality components=biome`. Frontend or
+Do NOT force `setup-typescript-quality components=biome`. Frontend or
 extension surfaces that need Vue, GraphQL, browser-extension, security, or
-functional linting belong to `/setup-typescript-quality components=eslint` and
+functional linting belong to `setup-typescript-quality components=eslint` and
 keep the domain-oriented root hook names of the profile reference.
 
 #### `tofu-infra`
 
-1. `/setup-tofu-project components=lint`
-2. `/setup-tofu-project components=security`
+1. `setup-tofu-project components=lint`
+2. `setup-tofu-project components=security`
 
 #### `polyglot-oss` and `assured-rust-backend`
 
-Do NOT add language hook packs here. `/setup-quality-profile` applies the
+Do NOT add language hook packs here. `setup-quality-profile` applies the
 language and model skills after it has scanned the repository: the list in
 its step 4 for `polyglot-oss` (Rust, Kani, Haskell, Lean, Python, Ruby, Go,
 PureScript, TLA+, Tamarin, C, SQL, TypeScript), and the composition order of
@@ -194,24 +194,24 @@ Apply the `commitlint` component: [commitlint.md](references/commitlint.md).
 
 ### 4. Generate the repo-wide lint workflow
 
-Run `/setup-nix-flake components=ci-lint` after all hooks are in place. It is
+Run `setup-nix-flake components=ci-lint` after all hooks are in place. It is
 the only writer of the lint workflow. It reads the final hook configuration
 and inserts the CI steps that the `commitlint` and `secrets` components
 define.
 
 In a `rails-monorepo`, `polyglot-oss`, or `assured-rust-backend` run, the
-stack skills add hooks after this skill. When `/setup-quality-profile` runs
-this skill, skip this step and report it as deferred; `/setup-quality-profile`
-runs `/setup-nix-flake components=ci-lint` after the last stack skill, and
+stack skills add hooks after this skill. When `setup-quality-profile` runs
+this skill, skip this step and report it as deferred; `setup-quality-profile`
+runs `setup-nix-flake components=ci-lint` after the last stack skill, and
 first checks that the hook IDs its reference expects exist (the
 `assured-rust-backend` reference lists them). In a
 standalone run, generate the workflow now and tell the user to run
-`/setup-nix-flake components=ci-lint` again after adding stack hooks.
+`setup-nix-flake components=ci-lint` again after adding stack hooks.
 
 ### 5. Check the naming surface
 
 Confirm that the result matches the profile reference. Report a mismatch and
-ask before changing a name; `/setup-github-guardrails` owns renames of
+ask before changing a name; `setup-github-guardrails` owns renames of
 workflows and jobs. When Step 4 was deferred, report the workflow items below
 as not checked yet.
 
@@ -246,13 +246,13 @@ Summarize:
 ## Important Notes
 
 - Stack-specific hooks are layered on top of this skill by
-  `/setup-quality-profile`.
+  `setup-quality-profile`.
 - Hook ids are part of the repository contract. Keep them stable even when
   the command behind them changes.
 - One owner per responsibility: this skill owns the hooks and the content of
   the commit message, pull request title, and secret scan CI steps;
-  `/setup-nix-flake components=ci-lint` owns the lint workflow file;
-  `/setup-github-guardrails` owns workflow and job names, permissions, and
+  `setup-nix-flake components=ci-lint` owns the lint workflow file;
+  `setup-github-guardrails` owns workflow and job names, permissions, and
   branch protection.
 - After a component-only run, summarize only what the applied components
   changed. Step 5 belongs to a profile run.

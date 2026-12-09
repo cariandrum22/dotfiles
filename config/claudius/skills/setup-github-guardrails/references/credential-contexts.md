@@ -1,6 +1,6 @@
 # Credentials per execution context
 
-Step 7 of `/setup-github-guardrails`. Work in a repository runs in three
+Step 7 of `setup-github-guardrails`. Work in a repository runs in three
 kinds of context:
 
 - **evidence**: jobs and workers that build, test, prove, or scan the change.
@@ -154,7 +154,7 @@ the check accepts. Propose it, and every change to it, as a separate change
 for human review, never in the change that edits a workflow it judges. The
 user fills in the environment names and patterns; do not infer them from the
 workflows and present them as decided. Record its identity with
-`/setup-assurance-governance components=protected-inputs`, together with the
+`setup-assurance-governance components=protected-inputs`, together with the
 script itself.
 
 ## Wiring it as a gate

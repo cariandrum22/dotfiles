@@ -1,6 +1,6 @@
 # Core crate `no_std` build check
 
-The `no-std` component of `/setup-rust-lint`. Templates are in
+The `no-std` component of `setup-rust-lint`. Templates are in
 `assets/no-std/`.
 
 The check builds the crates the project declares as its dependency-free core

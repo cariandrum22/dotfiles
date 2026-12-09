@@ -4,23 +4,23 @@ Generate the repo-wide lint workflow: `.github/workflows/lint.yml`, named
 `CI - Lint`, with one job named `Lint` that runs the hooks of `flake.nix` in
 the project dev shell.
 
-Component `ci-lint` of `/setup-nix-flake`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `ci-lint` of `setup-nix-flake`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 This component is the only writer of the lint workflow. Other components own
 the content of the steps it inserts:
 
 | Step content | Owner |
 |---|---|
-| Commit message and pull request title steps | `commitlint` component of `/setup-local-quality-loop` |
-| Full-history secret scan step | `secrets` component of `/setup-local-quality-loop` |
-| Workflow and job names, permissions, Action pinning, required checks | `/setup-github-guardrails` verifies them |
+| Commit message and pull request title steps | `commitlint` component of `setup-local-quality-loop` |
+| Full-history secret scan step | `secrets` component of `setup-local-quality-loop` |
+| Workflow and job names, permissions, Action pinning, required checks | `setup-github-guardrails` verifies them |
 
 The stack workflows are not written here: `CI - Rust`, `CI - Lean`,
 `CI - Kani`, `CI - TLA+`, `CI - Tamarin`, and `CI - Assurance` belong to the
-`ci` component of `/setup-rust-lint`, `/setup-lean-lint`, `/setup-kani`,
-`/setup-tlaplus-lint`, `/setup-tamarin-lint`, and
-`/setup-assurance-governance`.
+`ci` component of `setup-rust-lint`, `setup-lean-lint`, `setup-kani`,
+`setup-tlaplus-lint`, `setup-tamarin-lint`, and
+`setup-assurance-governance`.
 
 ## Steps
 
@@ -61,7 +61,7 @@ section).
 
 Report every expected pre-commit hook that is missing, with the evidence that
 implies it, and ask the user before generating the workflow: add the hook
-first (with the skill that owns it, for example `/setup-kani`), or record
+first (with the skill that owns it, for example `setup-kani`), or record
 that it is left out on purpose. List missing pre-push hooks as information
 only. Do NOT add hooks to `flake.nix` in this component, and do NOT generate
 the workflow silently while an expected hook is missing.
@@ -146,7 +146,7 @@ Insert these after "Run pre-commit hooks". They are needed because
 staged changes to scan.
 
 - If the commitlint hooks are present, add the steps of the `commitlint`
-  component of `/setup-local-quality-loop`: read the
+  component of `setup-local-quality-loop`: read the
   `setup-local-quality-loop` skill asset
   `assets/commitlint/ci-steps.yml.template`.
 - If the `gitleaks` hook is present, add the step of the `secrets`

@@ -5,8 +5,8 @@ Identity: domains, groups, organizational units, admin roles, SAML/OIDC
 applications, and workspace security settings. Google Cloud platform resources
 belong to the GCP section of the `multicloud` component, not here.
 
-Component `google-workspace` of `/setup-iac-structure`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `google-workspace` of `setup-iac-structure`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 ## Core Principles
 
@@ -229,7 +229,7 @@ For each root module:
 3. Run a plan only with approved credentials and the intended state backend.
 
 Linting and security scanning are not repeated here. Tell the user to run
-`/setup-tofu-project` for those gates, and to list each root module in
+`setup-tofu-project` for those gates, and to list each root module in
 `.tofu-root-modules` so that its `tofu-validate-no-backend` hook covers steps 1
 and 2. If the hooks are already installed, run them instead.
 

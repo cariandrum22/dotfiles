@@ -4,13 +4,13 @@ Add a check-only hook that renders every `.tftpl` file with `templatefile()` in
 the OpenTofu console. It catches template syntax errors and variables that the
 template uses but the variables file does not define.
 
-Component `tftpl` of `/setup-tofu-project`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `tftpl` of `setup-tofu-project`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 ## Argument
 
-In this file, `$ARGUMENTS` means the `key=value` pairs in the skill arguments
-other than `components=...`. The component reads one pair:
+The skill arguments other than `components=...` may include `key=value` pairs.
+This component reads one pair:
 
 - `vars_file=<path>`: the shared variables file, relative to the repository
   root. Default: `tftpl.vars.json`.

@@ -17,7 +17,7 @@ for, and a per-release binding record that the release decision cites.
   commit has a property.
 - Every human decision field stays `TODO(user)`: who reviewed the binding,
   the limits of their independence, and the release decision. The release
-  decision is recorded with `/decision-record`, never by this skill.
+  decision is recorded with `decision-record`, never by this skill.
 - Work by a tool or an AI system, including this skill and the check it
   installs, is evidence. It is not a human review and not a decision.
 - A release procedure the project already has (under `.agents/skills/`,
@@ -106,7 +106,7 @@ meaning of the built code. Resolve every `uses:` SHA again with
 writing it. Do not write a SHA from memory. Run `actionlint` on the result.
 
 Then report the repository settings this workflow relies on, which belong to
-`/setup-github-guardrails` (its step "Propose the release environment and
+`setup-github-guardrails` (its step "Propose the release environment and
 tag ruleset"): a `release` environment with required reviewers
 and deployment limited to `v*` tags, and a tag ruleset that restricts who can
 create those tags.
@@ -162,7 +162,7 @@ Summarize:
   reviewers)
 - every open item: `TODO(user)` fields, missing verified identities, and
   check failures
-- that the release decision is recorded with `/decision-record`, citing the
+- that the release decision is recorded with `decision-record`, citing the
   binding record, the Claim records, and any exception
 
 ## Important Notes

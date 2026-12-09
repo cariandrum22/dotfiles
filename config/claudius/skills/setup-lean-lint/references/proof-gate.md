@@ -1,6 +1,6 @@
 # Proof Acceptance Gate
 
-Opt-in component of `/setup-lean-lint`. Apply it only when the user asked for
+Opt-in component of `setup-lean-lint`. Apply it only when the user asked for
 it, for example with `proof_gate=true`. The existing configuration policy and
 the protected files rule in the main instructions apply here.
 
@@ -36,7 +36,7 @@ set `LEAN_PROOF_AUDIT_SCRIPT`.
 The audit script matches Lean's `.thmInfo` constructor, and the `typos`
 spelling hook reports its first word as a misspelling. Lean 4.27.0 has no
 other way to test for a theorem, so the token stays. If the project runs
-`typos` (for example the hook of `/setup-local-quality-loop`), propose this
+`typos` (for example the hook of `setup-local-quality-loop`), propose this
 entry for the project's typos configuration (`_typos.toml`, `.typos.toml`, or
 `typos.toml`), following the existing configuration policy:
 

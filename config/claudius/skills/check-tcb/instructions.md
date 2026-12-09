@@ -4,7 +4,7 @@ Inspect a change for effects on the trusted computing base (TCB), on approved
 specifications and acceptance criteria, and on the conditions under which
 verification runs. Report what needs a human decision.
 
-`$ARGUMENTS` may give `<base>..<head>`. Without it, use the pull request's
+The skill arguments may give `<base>..<head>`. Without it, use the pull request's
 target branch and submitted head, or the baseline named in the request.
 
 ## Authority and limits

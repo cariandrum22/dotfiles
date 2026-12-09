@@ -2,7 +2,7 @@
 
 This file holds measurements and links to evidence. It selects no route,
 qualifies neither, and establishes no claim. The choice is recorded in an ADR
-(`/adr new`), which answers the verification-route checklist of `/adr` and
+(`adr new`), which answers the verification-route checklist of `adr` and
 cites this file.
 
 | Field | Value |

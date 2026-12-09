@@ -1,4 +1,4 @@
-# Component `ci` of /setup-lean-lint: the `CI - Lean` workflow. Every job is
+# Component `ci` of setup-lean-lint: the `CI - Lean` workflow. Every job is
 # check-only and runs in the project's Nix dev shell, which provides elan (or
 # the Lean release that lean-toolchain pins) and coreutils.
 #
@@ -7,7 +7,7 @@
 # - `Lean Proof Gate`: when the proof acceptance gate is set up.
 # - `Lean Independent Validation`: when the user chose a recipe of
 #   references/independent-validation.md.
-# - `Rust Extraction`: when /setup-rust-extraction created
+# - `Rust Extraction`: when setup-rust-extraction created
 #   scripts/extraction-check.sh.
 #
 # Actions are pinned to full commit SHAs; resolve the SHA of a newer tag with

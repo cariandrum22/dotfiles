@@ -4,8 +4,8 @@ Check the formatting of every justfile and check that the justfile compiles,
 locally and in CI. `just` has its own formatter and parser; no third-party
 tool is involved.
 
-Component `lint` of `/setup-just`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `lint` of `setup-just`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 The policy behind these checks is the just linter policy rule
 (`linter-policy-just.md`).
@@ -15,10 +15,10 @@ The policy behind these checks is the just linter policy rule
 - `just` 1.50.0 or later. `just --fmt` is stable from that release; older
   releases need `--unstable`, which this component does not use.
 - A `justfile` in the project root. If there is none, tell the user to run
-  `/setup-just` first.
+  `setup-just` first.
 - Nix flake projects: git-hooks.nix is integrated in `flake.nix`, with the
   `mkHook` helper. If not, tell the user to run
-  `/setup-local-quality-loop components=git-hooks` first.
+  `setup-local-quality-loop components=git-hooks` first.
 - Other projects: `pre-commit` is installed.
 
 ## What the checks do

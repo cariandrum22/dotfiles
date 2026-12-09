@@ -5,7 +5,7 @@ backs. A Claim names a piece of software or a model, a property it is said
 to have, and the conditions and configuration under which it is said to
 have it.
 
-`$ARGUMENTS` selects the mode:
+The skill arguments select the mode:
 
 - `new "<statement>"` drafts `docs/claims/CLM-NNN-<slug>.md`.
 - `check [CLM-NNN | <base>..<head>]` checks one record, all records, or all
@@ -19,7 +19,7 @@ have it.
   never records a criticality determination, an approval of acceptance
   inputs, an exception, or a release, and never fills a `TODO(user)` field
   from inference. Those are decisions of the person who holds the authority,
-  recorded with `/decision-record`.
+  recorded with `decision-record`.
 - What you produce, including a review, is evidence. It is not a human
   review and not independent of the person who directed the work. Record
   yourself under "Produced by".
@@ -29,7 +29,7 @@ have it.
   evidence supports it, that a status was decided correctly, that the person
   named holds the authority, or that they wrote the decision record. Anyone
   can type a name; tying a record to its decider needs signed commits or
-  required review by the holders (`/setup-github-guardrails`).
+  required review by the holders (`setup-github-guardrails`).
 - If the repository carries its own claim procedure (`.agents/skills/`,
   `.claude/skills/`, or `docs/claims/README.md`), that copy governs. Follow
   it and do not edit it.
@@ -61,7 +61,7 @@ have it.
    `docs/claims/CLM-NNN-<slug>.md`.
 4. Fill what the repository shows: scope, governing specification, route,
    obligations and their locations, verified identity (with the
-   `Verified configuration digest` that `/setup-release-provenance`
+   `Verified configuration digest` that `setup-release-provenance`
    describes, or `n/a: <reason>` when releases are not bound), the chain of
    connections with an honest basis for each link, assumptions, protected
    inputs with their SHA-256, negative controls, watch paths.
@@ -83,7 +83,7 @@ have it.
    python3 <script> [CLM-NNN | <base>..<head>]
    ```
 
-   The template is in `assets/` of the directory this `instructions.md` was
+   The template is in `assets/` of the directory this `SKILL.md` was
    loaded from. If you cannot read or run files there (a sandbox limited to
    the workspace), do not work around it: print the command, with that
    path, for the user to run, or propose copying the script to

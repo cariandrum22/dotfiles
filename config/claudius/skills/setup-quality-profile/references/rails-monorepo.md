@@ -96,7 +96,7 @@ The backend baseline should include:
 
 - RuboCop with Rails, performance, rake, and thread-safety plugins, plus the
   plugins for the test framework in use (Minitest or RSpec)
-- Sorbet when the repo uses static typing (`/setup-ruby-lint components=sorbet`)
+- Sorbet when the repo uses static typing (`setup-ruby-lint components=sorbet`)
 - Brakeman
 - bundler-audit
 - Zeitwerk validation when it is a Rails application
@@ -113,7 +113,7 @@ Prefer typed ESLint when the repo needs any of the following:
 - security plugins
 - functional-programming rules that Biome cannot express precisely
 
-Use `/setup-typescript-quality components=eslint` for those richer surfaces.
+Use `setup-typescript-quality components=eslint` for those richer surfaces.
 
 Use Biome selectively for plain JS or TS packages that do not need those specialized checks.
 

@@ -3,11 +3,11 @@
 Add RuboCop with the Rails plugin set, a `.rubocop.yml`, and the `ruby-lint`
 hook.
 
-Component `rubocop` of `/setup-rails-project`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below.
+Component `rubocop` of `setup-rails-project`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below.
 
 The part of the configuration that is not Rails-specific is owned by the
-`rubocop` component of `/setup-ruby-lint`. Outside the Rails additions, this
+`rubocop` component of `setup-ruby-lint`. Outside the Rails additions, this
 template and
 [its template](../../setup-ruby-lint/assets/rubocop/rubocop.yml.template) stay
 identical.
@@ -86,9 +86,9 @@ Report these two findings in the change plan when they apply:
 Add the hook only when the repository already has a hook framework: a
 `git-hooks` or `pre-commit-hooks` input in `flake.nix`, or a
 `.pre-commit-config.yaml`. Otherwise report that
-`/setup-local-quality-loop components=git-hooks` is missing and skip this step.
+`setup-local-quality-loop components=git-hooks` is missing and skip this step.
 
-The hook is the one that the `rubocop` component of `/setup-ruby-lint` defines.
+The hook is the one that the `rubocop` component of `setup-ruby-lint` defines.
 Use its template: [hooks.nix.template](../../setup-ruby-lint/assets/rubocop/hooks.nix.template)
 for git-hooks.nix, or
 [pre-commit-hooks.yaml.template](../../setup-ruby-lint/assets/rubocop/pre-commit-hooks.yaml.template)
@@ -132,4 +132,4 @@ that wrapper. Do not create the wrapper.
   therefore fail the gate without a code change; fix the offenses in the same
   change as the update.
 - `rubocop-capybara`, `rubocop-i18n`, and `rubocop-sorbet` belong to the
-  `capybara` and `i18n` components and to `/setup-ruby-lint components=sorbet`.
+  `capybara` and `i18n` components and to `setup-ruby-lint components=sorbet`.

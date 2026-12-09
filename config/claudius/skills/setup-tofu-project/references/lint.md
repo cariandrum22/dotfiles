@@ -2,14 +2,14 @@
 
 Add check-only OpenTofu code quality hooks to the project's `flake.nix`.
 
-Component `lint` of `/setup-tofu-project`. The Existing Configuration Policy in
-the skill's `instructions.md` applies to every step below. The policy behind
+Component `lint` of `setup-tofu-project`. The Existing Configuration Policy in
+the skill's `SKILL.md` applies to every step below. The policy behind
 these hooks is `rules/linter-policy-terraform.md`.
 
 ## Prerequisites
 
 - `git-hooks.nix` is integrated in `flake.nix`. If not, stop and tell the user
-  to run `/setup-local-quality-loop components=git-hooks` first.
+  to run `setup-local-quality-loop components=git-hooks` first.
 - Each root module to validate has a committed `.terraform.lock.hcl`
   (step 3 explains how to create one).
 

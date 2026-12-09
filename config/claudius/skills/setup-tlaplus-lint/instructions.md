@@ -13,7 +13,7 @@ The hook/CI split is explicit:
   models listed in `tla-models.txt`). Model checking can be expensive and does
   NOT belong in a commit hook.
 
-`$ARGUMENTS` may contain `components=ci`, the only opt-in component: the
+The skill arguments may contain `components=ci`, the only opt-in component: the
 `CI - TLA+` workflow of step 5. Report any other component name and ask.
 
 ## Existing Configuration Policy

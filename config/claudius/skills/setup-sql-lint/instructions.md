@@ -9,7 +9,7 @@ Passing the gate means that each file parses in the configured dialect and
 follows the enabled layout and convention rules. It says nothing about whether
 a query is correct, fast, or safe to run as a migration.
 
-**The argument `$ARGUMENTS` is an optional list of `key=value` pairs**:
+**Skill arguments are an optional list of `key=value` pairs**:
 
 - `dialect`: SQLFluff dialect (default: `postgres`)
 - `templater`: SQLFluff templater (default: `raw`); see
@@ -57,7 +57,7 @@ wait for approval before editing any of them.
   - Nix Flake projects: `pkgs.sqlfluff` and `pkgs.python315` in
     `devShells.default.packages`; `flake.lock` is the pin. `git-hooks.nix`
     must be integrated in `flake.nix`. If the hooks wiring is missing, tell
-    the user to run `/setup-local-quality-loop components=git-hooks` first.
+    the user to run `setup-local-quality-loop components=git-hooks` first.
   - Non-Nix projects: an exact version, for example `sqlfluff==4.5.0`, in the
     project's Python development dependencies, installed into the project's
     virtual environment. `pre-commit` must be installed, or the user handles
@@ -145,7 +145,7 @@ does not hide parse or templating errors.
 
 - Path A: add the hook from [hooks.nix.template](assets/hooks.nix.template) to
   the `hooks = { ... }` block inside `git-hooks.lib.${system}.run`. It uses the
-  `mkHook` helper from `/setup-local-quality-loop components=git-hooks`.
+  `mkHook` helper from `setup-local-quality-loop components=git-hooks`.
 - Path B: add the hook from
   [pre-commit-hooks.yaml.template](assets/pre-commit-hooks.yaml.template) to
   the `repos` list of `.pre-commit-config.yaml`. Create the file if it does not
@@ -206,7 +206,7 @@ run, say so; do NOT describe the gate as verified.
 - Keep one explicit dialect. A directory with SQL for another database gets
   its own `.sqlfluff` with that dialect; do NOT loosen the root configuration.
 - The gate does not check whether a migration is safe to run. For a Rails
-  application, the `db-safety` component of `/setup-rails-project` adds
+  application, the `db-safety` component of `setup-rails-project` adds
   detection of unsafe migrations. For other stacks, tell the user that no gate
   from this skill covers it.
 - Do NOT add a second SQL linter or formatter next to SQLFluff. One tool owns

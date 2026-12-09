@@ -1,6 +1,6 @@
 # Base: toolchain pin, lint levels, formatting and Clippy gates
 
-The `base` component of `/setup-rust-lint`. It is always set up. Templates are
+The `base` component of `setup-rust-lint`. It is always set up. Templates are
 in `assets/base/`.
 
 ## What it sets up

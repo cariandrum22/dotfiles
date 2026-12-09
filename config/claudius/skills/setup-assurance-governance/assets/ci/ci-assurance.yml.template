@@ -1,4 +1,4 @@
-# Component `ci` of /setup-assurance-governance: the `CI - Assurance`
+# Component `ci` of setup-assurance-governance: the `CI - Assurance`
 # workflow. Keep only the jobs of the components that are set up:
 # - `Protected Inputs` (component `protected-inputs`): fails until the
 #   manifest has entries and the acceptance authority has set both repository

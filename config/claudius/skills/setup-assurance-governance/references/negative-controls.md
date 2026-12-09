@@ -1,6 +1,6 @@
 # Negative controls for acceptance checkers
 
-The `negative-controls` component of `/setup-assurance-governance`. Templates
+The `negative-controls` component of `setup-assurance-governance`. Templates
 are in `assets/negative-controls/`.
 
 A checker that has never been seen to reject anything may accept everything.
@@ -103,7 +103,7 @@ fails while its manifest has no entries. Treat it the same way:
   green; a control the user did not approve is not a control.
 
 - Path A: [pre-push-hooks.nix.template](../assets/negative-controls/pre-push-hooks.nix.template),
-  which needs `mkHookWithStages` from `/setup-local-quality-loop components=git-hooks`.
+  which needs `mkHookWithStages` from `setup-local-quality-loop components=git-hooks`.
 - Path B: [pre-push-hooks.yaml.template](../assets/negative-controls/pre-push-hooks.yaml.template).
   Tell the user to run `pre-commit install --hook-type pre-push`.
 - CI: the `ci` component creates or merges the `Negative Controls` job of

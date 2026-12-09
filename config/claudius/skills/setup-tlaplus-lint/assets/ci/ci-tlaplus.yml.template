@@ -1,4 +1,4 @@
-# Component `ci` of /setup-tlaplus-lint: the `CI - TLA+` workflow with the
+# Component `ci` of setup-tlaplus-lint: the `CI - TLA+` workflow with the
 # job `TLA+ Model Check`. Check-only; runs in the project's Nix dev shell,
 # which provides the TLA+ tools (tlasany, tlc) and coreutils. Actions are
 # pinned to full commit SHAs; resolve the SHA of a newer tag with

@@ -12,7 +12,7 @@ and fails closed.
 Passing these gates is not a proof of any property of the code. Each gate
 detects one named class of defect, in the one build configuration it was given.
 
-**The argument `$ARGUMENTS` is an optional list of `key=value` pairs**:
+**Skill arguments are an optional list of `key=value` pairs**:
 
 - `build_dir`: Directory that contains `compile_commands.json` (default: `build`)
 - `language`: `c` or `c++`; selects the `.clang-tidy` template (default: `c++`
@@ -57,7 +57,7 @@ wait for approval before editing any of them.
 - For Nix Flake projects: `git-hooks.nix` must be integrated in `flake.nix`,
   and `devShells.default.packages` must contain the LLVM tools from a versioned
   attribute such as `pkgs.llvmPackages_21.clang-tools`. If the hooks wiring is
-  missing, tell the user to run `/setup-local-quality-loop components=git-hooks`
+  missing, tell the user to run `setup-local-quality-loop components=git-hooks`
   first.
 - For non-Nix projects: `pre-commit` must be installed, or the user handles
   hook integration manually.

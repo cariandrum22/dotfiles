@@ -6,7 +6,7 @@ component of the local packages. The warning set lives in the project file
 (`cabal.project` or `stack.yaml`); the gate adds only `-Werror`. This
 implements the Haskell linter policy rule (`linter-policy-haskell.md`).
 
-**The argument `$ARGUMENTS` is optional** and may provide `build_tool=cabal`,
+**Skill arguments are optional** and may provide `build_tool=cabal`,
 `build_tool=stack`, or `build_tool=auto` (default).
 
 ## Existing Configuration Policy
@@ -44,7 +44,7 @@ wait for approval before editing any of them.
 - For Nix Flake projects: `git-hooks.nix` must be integrated in `flake.nix`,
   and `devShells.default.packages` must expose `ormolu`, `hlint`, GHC, and the
   build tool. If the hooks wiring is missing, tell the user to run
-  `/setup-local-quality-loop components=git-hooks` first.
+  `setup-local-quality-loop components=git-hooks` first.
 - For non-Nix projects: `pre-commit` must be installed, or the user handles
   hook integration manually.
 - GHC, Ormolu, and HLint should be pinned (flake lock, `with-compiler` in
@@ -78,7 +78,7 @@ Do NOT apply both paths.
 
 ### 2. Determine the build tool
 
-Use `build_tool` from `$ARGUMENTS` when given. Otherwise: `stack.yaml` means
+Use `build_tool` from the skill arguments when given. Otherwise: `stack.yaml` means
 Stack, `cabal.project` or a `.cabal` file without `stack.yaml` means Cabal. If
 both `stack.yaml` and `cabal.project` exist, ask the user which tool the gate
 uses; the script then needs `HASKELL_BUILD_TOOL=cabal` or

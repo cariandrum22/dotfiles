@@ -38,7 +38,7 @@ works:
 
 1. **A first commit on the default branch.** Pull requests need a base, so
    step 1 is the exception: the baseline files of
-   `/setup-repository-baseline` form the first commit, pushed to the default
+   `setup-repository-baseline` form the first commit, pushed to the default
    branch directly. Ask the user before pushing it. Every later step goes
    through a pull request.
 2. **Minimal code before the steps that need it.** Steps 5 to 11 inspect
@@ -70,25 +70,25 @@ reference: `ci-rust.yml` (`CI - Rust`), `ci-lean.yml` (`CI - Lean`),
 `ci-kani.yml` (`CI - Kani`), `ci-tlaplus.yml` (`CI - TLA+`), and
 `ci-tamarin.yml` (`CI - Tamarin`). `.github/workflows/ci-assurance.yml`
 (`CI - Assurance`) comes later, from the `ci` component of
-`/setup-assurance-governance`, one job at a time: see step 5.
+`setup-assurance-governance`, one job at a time: see step 5.
 
-1. `/setup-repository-baseline`, with the owner and security-contact values
+1. `setup-repository-baseline`, with the owner and security-contact values
    of the profile argument. Without a security contact, `SECURITY.md` keeps
    a `TODO(user)` marker; report it.
-2. `/setup-architecture-template source=<dir> manifest=<file>`: only when the
+2. `setup-architecture-template source=<dir> manifest=<file>`: only when the
    user has an approved template and supplies both paths. Run it before step
    5 so that the template's own ADR conventions, invariant register, and agent
-   procedures are in place; `/setup-assurance-governance` then keeps them as
+   procedures are in place; `setup-assurance-governance` then keeps them as
    project-owned.
-3. `/setup-nix-flake`, when the repository has no root `flake.nix`.
-   `/setup-local-quality-loop` stops without one. The dev shell of this
+3. `setup-nix-flake`, when the repository has no root `flake.nix`.
+   `setup-local-quality-loop` stops without one. The dev shell of this
    profile includes `pkgs.python315`, which the record and gate scripts
    need, and `pkgs.yq-go`, which the credential separation check of step 16
    needs.
-4. `/setup-local-quality-loop assured-rust-backend`: the shared hooks and
+4. `setup-local-quality-loop assured-rust-backend`: the shared hooks and
    commitlint with the scopes of this reference. It defers the lint workflow
    to step 12, because steps 5 to 11 still add hooks.
-5. `/setup-assurance-governance
+5. `setup-assurance-governance
    components=protected-inputs,effect-boundaries,assumptions,spec-examples,negative-controls`.
    Its hooks need the git-hooks.nix wiring of step 4. This step creates no
    workflow and wires no hook of the two gates below: each fails while its
@@ -97,7 +97,7 @@ reference: `ci-rust.yml` (`CI - Rust`), `ci-lean.yml` (`CI - Lean`),
    - Negative controls: create `docs/assurance/negative-controls.txt` and
      its gate here. The change that adds the first controls the user
      approved also adds the `negative-controls-check` hook and, with
-     `/setup-assurance-governance components=ci`, the `Negative Controls`
+     `setup-assurance-governance components=ci`, the `Negative Controls`
      job; that change creates `CI - Assurance`. Make the job a required
      check only after it has passed.
    - Protected inputs: create the manifest and its check here, but leave the
@@ -115,31 +115,31 @@ reference: `ci-rust.yml` (`CI - Rust`), `ci-lean.yml` (`CI - Lean`),
    requests and in the summary, naming the records. Do not fill a decision
    field to make it pass, and do not make that job a required check before
    it passes.
-6. `/setup-rust-lint components=deny,no-std,crate-deps,ci`, and
+6. `setup-rust-lint components=deny,no-std,crate-deps,ci`, and
    `dynamic-analysis` when the code has `unsafe`, custom synchronization, or
    parsers of untrusted input. The user names the core crates and the
    dependency allow-list.
-7. `/setup-lean-lint proof_gate=true components=ci`. Offer the independent
+7. `setup-lean-lint proof_gate=true components=ci`. Offer the independent
    validation component as well; it runs only on Linux.
-8. `/setup-rust-extraction`: only for a project that extracts a Lean model
-   from Rust with Charon and Aeneas. Run it after `/setup-lean-lint`, because
+8. `setup-rust-extraction`: only for a project that extracts a Lean model
+   from Rust with Charon and Aeneas. Run it after `setup-lean-lint`, because
    the gate checks the Lean project's `lake-manifest.json`. The user pins the
    tool revisions and names the functions in scope and the accepted axioms.
-9. `/setup-kani components=ci`. Kani runs under its own pinned nightly
+9. `setup-kani components=ci`. Kani runs under its own pinned nightly
    toolchain and the `dev` profile, so the configuration digest of a Kani
    run never equals the release configuration's; see step 13.
-10. `/setup-tlaplus-lint components=ci`: only for a project with `.tla`
+10. `setup-tlaplus-lint components=ci`: only for a project with `.tla`
     models of concurrency, failure, or recovery.
-11. `/setup-tamarin-lint components=ci`: only for a project with `.spthy`
+11. `setup-tamarin-lint components=ci`: only for a project with `.spthy`
     protocol models.
-12. `/setup-nix-flake components=ci-lint`: the `CI - Lint` workflow, generated
+12. `setup-nix-flake components=ci-lint`: the `CI - Lint` workflow, generated
     from the final hook configuration, after the last hook that needs a
     preparation step. Before it, check that `flake.nix` has every hook of
     "Hooks Expected Before Step 12"; report a missing one and add it through
     its skill first. The deferred hooks (`negative-controls-check` with the
     first controls, `protected-inputs-check` in step 15b) need no
     preparation step, so the workflow stays valid after them.
-13. `/setup-release-provenance`: when the project publishes an artifact.
+13. `setup-release-provenance`: when the project publishes an artifact.
     Check the "Hosting Prerequisites" first. Its release workflow and
     `scripts/release-binding-check.sh` are protected inputs; include them in
     the identities of step 15. It comes before the trials of step 14,
@@ -154,8 +154,8 @@ reference: `ci-rust.yml` (`CI - Rust`), `ci-lean.yml` (`CI - Lean`),
     of the two paths of "When the configuration differs" in that reference:
     a configuration-difference basis a person records, or evidence produced
     under the release configuration. Report which routes need one.
-14. Start the records: `/qualify-toolchain new-trial <route>` for each
-    verification route the project intends to rely on, and `/claim new` for
+14. Start the records: `qualify-toolchain new-trial <route>` for each
+    verification route the project intends to rely on, and `claim new` for
     each critical property. Both stay drafts until a person decides. A trial
     that a release will cite is run at the commit to be tagged.
 15. Propose the protected-input identities: the specifications, the theorem,
@@ -167,16 +167,16 @@ reference: `ci-rust.yml` (`CI - Rust`), `ci-lean.yml` (`CI - Lean`),
     open and unmerged: the acceptance authority reviews each file, decides,
     and merges it. The agent never merges it.
     - 15b. After that merge, add the `protected-inputs-check` hook and the
-      `Protected Inputs` job (`/setup-assurance-governance components=ci`,
+      `Protected Inputs` job (`setup-assurance-governance components=ci`,
       which merges the job into `CI - Assurance`, or creates that workflow
       if no controls exist yet) in a pull request of their own. They change
       listed files such as `flake.nix` and a workflow, so the same pull
       request updates their digests in the manifest (see Order
       Constraints). The acceptance authority then sets the anchored
       repository variables from the reviewed head of that pull request, as
-      the protected-inputs reference of `/setup-assurance-governance`
+      the protected-inputs reference of `setup-assurance-governance`
       describes, and merges it. Until then the job fails closed.
-16. `/setup-github-guardrails assured-rust-backend`: the naming and required
+16. `setup-github-guardrails assured-rust-backend`: the naming and required
     checks of this reference. Check the "Hosting Prerequisites" first for
     required reviewers on the `release` environment and for a merge queue.
     When step 13 ran, it proposes the `release` environment and the tag
@@ -184,12 +184,12 @@ reference: `ci-rust.yml` (`CI - Rust`), `ci-lean.yml` (`CI - Lean`),
     first release tag. Its credential separation check needs `yq-go` and
     `python315` in the dev shell; add them to `flake.nix` when this step
     proposes the check.
-17. Run the automated-checks part of step 2 of `/setup-repository-baseline`
+17. Run the automated-checks part of step 2 of `setup-repository-baseline`
     again (the `__AUTOMATED_CHECKS__` list in `CONTRIBUTING.md`), now that
     every workflow exists. In step 1 the list could only name the workflows
     that existed then.
 
-`/setup-local-quality-loop` and `/setup-github-guardrails` accept
+`setup-local-quality-loop` and `setup-github-guardrails` accept
 `assured-rust-backend` as a profile. They treat it as `polyglot-oss` plus the
 scopes, names, and required checks of this reference.
 
@@ -221,7 +221,7 @@ approved controls) and `protected-inputs-check` (step 15b).
 - In a repository without commits, the baseline is the first commit of the
   default branch. Start the steps that work through pull requests only after
   it.
-- Create `flake.nix` before `/setup-local-quality-loop`, and add hooks only
+- Create `flake.nix` before `setup-local-quality-loop`, and add hooks only
   after its git-hooks.nix wiring exists. Generate `CI - Lint` after the last
   hook that needs a preparation step.
 - Adding entries: propose the first protected-input manifest entries after
@@ -231,7 +231,7 @@ approved controls) and `protected-inputs-check` (step 15b).
   digest in the manifest in the same change, or the protected-inputs hook
   fails. That also changes the digest of the manifest, so the acceptance
   authority updates the anchored repository variables as the protected-inputs
-  reference of `/setup-assurance-governance` describes. The first rule is
+  reference of `setup-assurance-governance` describes. The first rule is
   about adding an entry; this one is about keeping a listed entry current.
 - Keep specification changes (Lean specifications, theorem statements and the
   definitions they use, TLA+ and Tamarin models, the theorem, harness, and
@@ -293,7 +293,7 @@ name.
 | Workflow | Job | Runs |
 | --- | --- | --- |
 | `CI - Lint` | `Lint` | all hooks |
-| `CI - Rust` | `Rust Lint` | the `base`, `deny`, `no-std`, and `crate-deps` gates of `/setup-rust-lint` |
+| `CI - Rust` | `Rust Lint` | the `base`, `deny`, `no-std`, and `crate-deps` gates of `setup-rust-lint` |
 | `CI - Lean` | `Lean Lint` | `./scripts/lean-lint-check.sh` |
 | `CI - Lean` | `Lean Proof Gate` | `./scripts/lean-proof-gate.sh` |
 | `CI - Lean` | `Lean Independent Validation` | the recipe the user chose, on Linux |
@@ -338,8 +338,8 @@ hooks.
 - Keep every gate check-only and fail-closed; a timeout or an unknown result
   is a failure.
 - Run the protected-input check with the manifest digest anchored outside the
-  pull request, as `/setup-assurance-governance` describes.
-- Run record checks (`/claim check`, `/qualify-toolchain check`) on request
+  pull request, as `setup-assurance-governance` describes.
+- Run record checks (`claim check`, `qualify-toolchain check`) on request
   or on a schedule. They report missing fields of draft records and are not
   required checks by default.
 
@@ -367,7 +367,7 @@ and one run on the actual runner has succeeded. The list of required checks
 is itself a protected input: change it in its own pull request.
 
 Release jobs are not required checks. A release proceeds only on a recorded
-release decision that cites the binding record of `/setup-release-provenance`.
+release decision that cites the binding record of `setup-release-provenance`.
 
 A green set of required checks shows that the gates ran and passed. It does
 not qualify a toolchain, activate a claim, or authorize a release.

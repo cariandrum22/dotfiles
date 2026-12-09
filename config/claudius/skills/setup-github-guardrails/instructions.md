@@ -5,7 +5,7 @@ shared quality profile: workflow and job names, token permissions, Action
 pinning, triggers, the separation of credentials between execution contexts,
 required checks, and the branch-protection assumptions behind them.
 
-**The argument `$ARGUMENTS` is required** and must be one of:
+**A profile argument is required** and must be one of:
 
 - `rails-monorepo`
 - `tofu-infra`
@@ -20,13 +20,13 @@ generate a workflow and it does not write CI steps.
 
 | Surface | Owner |
 |---|---|
-| `.github/workflows/lint.yml` (`CI - Lint`) | `/setup-nix-flake components=ci-lint`, the only writer of the lint workflow |
-| Commit message and pull request title steps | `commitlint` component of `/setup-local-quality-loop` |
-| Git history secret scan step | `secrets` component of `/setup-local-quality-loop` |
-| Stack workflows such as `CI - Rails`, `CI - Rust`, `CI - Lean`, `CI - Kani`, `CI - TLA+`, `CI - Tamarin`, `CI - Assurance` | the stack skill's `ci` component, for example `/setup-rails-project components=ci` or `/setup-kani components=ci` |
+| `.github/workflows/lint.yml` (`CI - Lint`) | `setup-nix-flake components=ci-lint`, the only writer of the lint workflow |
+| Commit message and pull request title steps | `commitlint` component of `setup-local-quality-loop` |
+| Git history secret scan step | `secrets` component of `setup-local-quality-loop` |
+| Stack workflows such as `CI - Rails`, `CI - Rust`, `CI - Lean`, `CI - Kani`, `CI - TLA+`, `CI - Tamarin`, `CI - Assurance` | the stack skill's `ci` component, for example `setup-rails-project components=ci` or `setup-kani components=ci` |
 | Workflow and job names, `permissions`, Action pinning, triggers, required checks, branch protection | this skill |
 | Credential separation check (`scripts/workflow-credentials-check.py`, `.github/credential-contexts.json`) | this skill proposes; the user approves both as protected inputs |
-| The `release` environment and the release tag ruleset that `/setup-release-provenance` relies on | this skill proposes; the user decides the reviewers and who may bypass |
+| The `release` environment and the release tag ruleset that `setup-release-provenance` relies on | this skill proposes; the user decides the reviewers and who may bypass |
 
 When a step that another skill owns is missing or weaker than its template,
 report it and name the command that fixes it. Do NOT write the step here.
@@ -151,7 +151,7 @@ at workflow level.
 
 - Set `persist-credentials: false` on `actions/checkout` unless a later step
   of the same job pushes or fetches with the token. The lint workflow of
-  `/setup-nix-flake components=ci-lint` and the Rails workflow need no token
+  `setup-nix-flake components=ci-lint` and the Rails workflow need no token
   after the checkout.
 - Give every job `timeout-minutes`. Without it a hung job runs until the
   runner limit.
@@ -213,7 +213,7 @@ full before this step.
    evidence and acceptance step patterns the user gives. It selects what the
    check accepts, so it is a protected input: never change it in the same
    change as a workflow it judges, and record its identity with
-   `/setup-assurance-governance components=protected-inputs`.
+   `setup-assurance-governance components=protected-inputs`.
 3. Run `python3 scripts/workflow-credentials-check.py --repo OWNER/REPO`
    (this repository's name, so that calls to its own reusable workflows by
    full name are followed) and report every `ERROR` and `NOTE`. Exit 2
@@ -293,11 +293,11 @@ Check that the repo-wide lint workflow (`CI - Lint`,
   secrets" step
 - the job name `Lint`
 
-`/setup-nix-flake components=ci-lint` is the generator of this workflow. When
+`setup-nix-flake components=ci-lint` is the generator of this workflow. When
 the workflow or one of these steps is missing, or a step is weaker than the
 template of its owner (a `HEAD~1` range, a commitlint call without `--config`,
 a title linted with `--edit`, a history scan on a shallow clone), report it
-and tell the user to run `/setup-nix-flake components=ci-lint`. Do NOT add or
+and tell the user to run `setup-nix-flake components=ci-lint`. Do NOT add or
 rewrite these steps from this skill.
 
 ### 10. Recommend or apply branch protection carefully
@@ -320,7 +320,7 @@ say so, and do not describe branch protection as configured.
 ### 11. Propose the release environment and tag ruleset
 
 Only when the repository has a release workflow that uses a `release`
-environment, such as the one of `/setup-release-provenance`. The workflow
+environment, such as the one of `setup-release-provenance`. The workflow
 relies on two hosted settings that no file in the repository can create:
 
 1. **The `release` environment.** Read it with the call of step 7. If it is
@@ -406,7 +406,7 @@ Summarize:
   the old required check never reports and blocks every pull request until
   the hosted setting is updated; say so in the summary.
 - Prefer a few stable workflows over many overlapping ones.
-- This skill handles hosted GitHub policy. Use `/setup-local-quality-loop` for
-  local hooks and `/setup-nix-flake components=ci-lint` for the lint workflow.
+- This skill handles hosted GitHub policy. Use `setup-local-quality-loop` for
+  local hooks and `setup-nix-flake components=ci-lint` for the lint workflow.
 - The general CI policy is `ci-policy-common.md` and
   `ci-policy-github-actions.md`.

@@ -41,13 +41,13 @@ wait for approval before editing any of them.
 
 ## Arguments
 
-`$ARGUMENTS` is optional and may provide:
+Skill arguments are optional and may provide:
 
 - `components=...`: a comma-separated list of the component names above.
 - the project name for the justfile metadata, such as `my-project`. Without
   one, use the name of the current directory.
 
-Example: `/setup-just components=lint`
+Example: `setup-just components=lint`
 
 Everything other than the `components=...` token is the project name, never a
 component list. The component takes no arguments.
@@ -64,7 +64,7 @@ steps are not part of that run and ask.
 
 ## Component Selection
 
-Every component is opt-in. Read `$ARGUMENTS`.
+Every component is opt-in. Read the skill arguments.
 
 If the user passed `components=...`, use that comma-separated list. Accept only
 the names in the table above. If a name is unknown, report it and ask.
@@ -82,7 +82,7 @@ through `components=...`, and mention the others as a next step.
   Step 6 has to run.
 - The `lint` component adds hooks. In a Nix flake project, git-hooks.nix must
   be integrated in `flake.nix`; if it is not, tell the user to run
-  `/setup-local-quality-loop components=git-hooks` first. In other projects,
+  `setup-local-quality-loop components=git-hooks` first. In other projects,
   `pre-commit` must be installed.
 
 ## Steps

@@ -41,14 +41,14 @@ wait for approval before editing any of them.
 
 ## Arguments
 
-`$ARGUMENTS` is optional and may provide:
+Skill arguments are optional and may provide:
 
 - `components=...`: a comma-separated list of the component names above.
 - a short project description for the flake's `description` field, such as
   `Development environment for my-api`. Without one, use
   `Development environment for <directory name>`.
 
-Example: `/setup-nix-flake components=lint,ci-lint`
+Example: `setup-nix-flake components=lint,ci-lint`
 
 Everything other than the `components=...` token is the project description,
 never a component list. The components take no arguments.
@@ -65,7 +65,7 @@ skeleton steps are not part of that run and ask.
 
 ## Component Selection
 
-Every component is opt-in. Read `$ARGUMENTS`.
+Every component is opt-in. Read the skill arguments.
 
 If the user passed `components=...`, use that comma-separated list. Accept only
 the names in the table above. If a name is unknown, report it and ask.
@@ -79,8 +79,8 @@ through `components=...`, and list the others under Downstream Skills.
 | Run | Needs |
 |---|---|
 | Skeleton | `nix` with `nix-command` and `flakes` enabled. Without it, create the files and report that Steps 5 and 6 were not run. `direnv` is optional; without it, warn and continue. |
-| `lint` | git-hooks.nix integrated in `flake.nix`. If it is not, tell the user to run `/setup-local-quality-loop components=git-hooks` first. |
-| `ci-lint` | A `flake.nix` with a hook configuration. It only reads `flake.nix` and writes YAML, so it needs no local `nix`. If `flake.nix` is missing, tell the user to run `/setup-nix-flake` without `components=...` first. |
+| `lint` | git-hooks.nix integrated in `flake.nix`. If it is not, tell the user to run `setup-local-quality-loop components=git-hooks` first. |
+| `ci-lint` | A `flake.nix` with a hook configuration. It only reads `flake.nix` and writes YAML, so it needs no local `nix`. If `flake.nix` is missing, tell the user to run `setup-nix-flake` without `components=...` first. |
 
 ## Steps
 
@@ -107,7 +107,7 @@ The skeleton has:
 The skeleton has no other output and no language-specific input, package,
 overlay, `nixConfig`, or binary cache setting. Components and downstream
 skills add what they own: `lint` adds `formatter`, and
-`/setup-local-quality-loop components=git-hooks` may add `checks`.
+`setup-local-quality-loop components=git-hooks` may add `checks`.
 
 Do not use `eachDefaultSystem`. Its list contains `x86_64-darwin`, which
 current nixpkgs and git-hooks.nix no longer support, so a flake that uses it
@@ -180,11 +180,11 @@ Summarize which components were applied and which were skipped.
 
 After the skeleton, apply in this order:
 
-1. `/setup-local-quality-loop components=git-hooks`: the git-hooks.nix input
+1. `setup-local-quality-loop components=git-hooks`: the git-hooks.nix input
    and dev shell wiring
-2. `/setup-nix-flake components=lint`: Nix lint hooks
+2. `setup-nix-flake components=lint`: Nix lint hooks
 3. Language-specific lint skills: packages and hooks
-4. `/setup-nix-flake components=ci-lint`: the lint workflow, generated from
+4. `setup-nix-flake components=ci-lint`: the lint workflow, generated from
    the final hook configuration
 
 ## Dev Shell Packages Added Later
@@ -193,10 +193,10 @@ The skeleton adds no package. When a downstream skill needs one of these, it
 proposes the addition to `devShells.default.packages`, following the existing
 configuration policy:
 
-- **Python 3.15.** The record and gate checkers of `/qualify-toolchain`,
-  `/claim`, `/decision-record`, and `/setup-github-guardrails` (the
-  credential-separation check), and the Python scripts of `/setup-rust-lint`
-  and `/setup-sql-lint`, refuse to run on a Python older than 3.15. When the
+- **Python 3.15.** The record and gate checkers of `qualify-toolchain`,
+  `claim`, `decision-record`, and `setup-github-guardrails` (the
+  credential-separation check), and the Python scripts of `setup-rust-lint`
+  and `setup-sql-lint`, refuse to run on a Python older than 3.15. When the
   project uses any of them, the dev shell must provide `pkgs.python315`.
   Confirm the attribute in the pinned nixpkgs
   (`nix shell --inputs-from . nixpkgs#python315 -c python3 --version`) and report

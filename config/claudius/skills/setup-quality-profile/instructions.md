@@ -3,7 +3,7 @@
 Apply a shared quality profile by composing the existing repository-baseline, local-quality-loop,
 and GitHub-guardrails layers with profile-specific stack guidance.
 
-**The argument `$ARGUMENTS` is required** and must begin with one of:
+**A profile argument is required** and must begin with one of:
 
 - `rails-monorepo`
 - `tofu-infra`
@@ -97,24 +97,24 @@ minimal build files they need, in a pull request of their own. Do not invent
 code, specifications, or models.
 
 For `assured-rust-backend`, follow the composition order in its reference
-instead of steps 2 to 5 below. It runs `/setup-local-quality-loop` and
-`/setup-github-guardrails` with `assured-rust-backend`, which both treat as
+instead of steps 2 to 5 below. It runs `setup-local-quality-loop` and
+`setup-github-guardrails` with `assured-rust-backend`, which both treat as
 `polyglot-oss` plus the scopes and naming of its reference. It
 produces scaffolding and gates, not an assured system: say so in the summary.
 
 ### 2. Apply the repository policy baseline
 
-Run `/setup-repository-baseline` first.
+Run `setup-repository-baseline` first.
 
 Pass through any inferred or user-provided owner and security-contact values so the baseline
 documents, `CODEOWNERS`, and templates match the profile rollout.
 
 ### 3. Apply the shared local quality loop
 
-If the repository has no root `flake.nix`, run `/setup-nix-flake` first:
-`/setup-local-quality-loop` stops without one.
+If the repository has no root `flake.nix`, run `setup-nix-flake` first:
+`setup-local-quality-loop` stops without one.
 
-Run `/setup-local-quality-loop <profile>`.
+Run `setup-local-quality-loop <profile>`.
 
 This establishes the shared Nix hook foundation, commitlint, and the stable naming surface for the
 core `CI - Lint` workflow. For `tofu-infra` it also generates the lint workflow. For
@@ -125,16 +125,16 @@ workflow to the end of step 4.
 
 #### `rails-monorepo`
 
-Run `/setup-rails-project`.
+Run `setup-rails-project`.
 
-If the application uses Sorbet, run `/setup-ruby-lint components=sorbet` first so
-that the `ci` component of `/setup-rails-project` picks up the type-check step.
+If the application uses Sorbet, run `setup-ruby-lint components=sorbet` first so
+that the `ci` component of `setup-rails-project` picks up the type-check step.
 
-Then run `/setup-typescript-quality components=eslint` for the frontend and package surfaces that need
+Then run `setup-typescript-quality components=eslint` for the frontend and package surfaces that need
 more than Biome, passing `profile=rails-monorepo`.
 
 If the repo also has plain TypeScript packages without framework-specific linting needs, use
-`/setup-typescript-quality components=typecheck`, optionally adding the `biome` component,
+`setup-typescript-quality components=typecheck`, optionally adding the `biome` component,
 selectively for those simpler surfaces.
 
 #### `tofu-infra`
@@ -152,47 +152,47 @@ every language-specific skill.
 Apply the matching skills only for real surfaces:
 
 - Rust (`Cargo.toml`, `crates/`, or a Cargo workspace):
-  `/setup-rust-lint`
+  `setup-rust-lint`
 - Kani (`#[kani::proof]` harnesses or a stated need for bounded model checking):
-  `/setup-kani`
+  `setup-kani`
 - Haskell (`.cabal`, `cabal.project`, `stack.yaml`):
-  `/setup-haskell-lint`
+  `setup-haskell-lint`
 - Lean (`lean-toolchain` and `lakefile.lean` or `lakefile.toml`):
-  `/setup-lean-lint`
+  `setup-lean-lint`
 - Python (`pyproject.toml`, `.python-version`, or clear Python package surface):
-  `/setup-python-lint`
+  `setup-python-lint`
 - Generic Ruby (`Gemfile` or `gems.rb`, outside Rails-monorepo scope):
-  `/setup-ruby-lint`
+  `setup-ruby-lint`
 - Go (`go.mod`):
-  `/setup-go-lint`
+  `setup-go-lint`
 - PureScript (`spago.yaml` or `spago.dhall`):
-  `/setup-purescript-lint`
+  `setup-purescript-lint`
 - TLA+ (`.tla` specifications):
-  `/setup-tlaplus-lint`
+  `setup-tlaplus-lint`
 - Tamarin (`.spthy` theories):
-  `/setup-tamarin-lint`
+  `setup-tamarin-lint`
 - C or C++ (`.c`, `.h`, `.cc`, `.cpp` sources with a build that can emit
   `compile_commands.json`):
-  `/setup-c-lint`
+  `setup-c-lint`
 - SQL (`.sql` files such as migrations or queries):
-  `/setup-sql-lint`
+  `setup-sql-lint`
 - Rust verified through a Lean model extracted with Charon and Aeneas:
-  `/setup-rust-extraction`, after `/setup-lean-lint`
+  `setup-rust-extraction`, after `setup-lean-lint`
 - TypeScript:
-  use `/setup-typescript-quality components=eslint profile=polyglot-oss` for framework-heavy,
+  use `setup-typescript-quality components=eslint profile=polyglot-oss` for framework-heavy,
   browser-extension, GraphQL, security-sensitive, or functional-rule-heavy
-  surfaces; otherwise use `/setup-typescript-quality components=typecheck`, optionally
+  surfaces; otherwise use `setup-typescript-quality components=typecheck`, optionally
   adding the `biome` component
 
-`/setup-rust-lint`, `/setup-lean-lint`, `/setup-kani`, `/setup-tlaplus-lint`,
-and `/setup-tamarin-lint` create their stack workflow (`CI - Rust`,
+`setup-rust-lint`, `setup-lean-lint`, `setup-kani`, `setup-tlaplus-lint`,
+and `setup-tamarin-lint` create their stack workflow (`CI - Rust`,
 `CI - Lean`, `CI - Kani`, `CI - TLA+`, `CI - Tamarin`) only through their `ci`
 component. Include `ci` in their component list when the repository has no
 workflow for that stack yet; when it has one, the Existing Configuration
 Policy of that skill applies.
 
 If the Ruby surface also uses Sorbet, run
-`/setup-ruby-lint components=rubocop,sorbet` instead of plain `/setup-ruby-lint`.
+`setup-ruby-lint components=rubocop,sorbet` instead of plain `setup-ruby-lint`.
 
 If the repository actually contains a Rails API plus additional app surfaces
 under one root, stop and switch to `rails-monorepo` instead of partially
@@ -200,20 +200,20 @@ simulating it under `polyglot-oss`.
 
 #### Generate the lint workflow last
 
-For `rails-monorepo` and `polyglot-oss`, run `/setup-nix-flake components=ci-lint` after the last
+For `rails-monorepo` and `polyglot-oss`, run `setup-nix-flake components=ci-lint` after the last
 stack skill. It reads the final hook configuration and adds the preparation steps those hooks need,
 such as dependency installation.
 
 ### 5. Align the GitHub-hosted guardrails
 
-Run `/setup-github-guardrails <profile>`.
+Run `setup-github-guardrails <profile>`.
 
 This keeps workflow names, check names, PR-title enforcement, and optional branch-protection
 recommendations aligned with the same profile reference.
 
 ### 6. Finish cleanly
 
-Run the automated-checks part of step 2 of `/setup-repository-baseline` again
+Run the automated-checks part of step 2 of `setup-repository-baseline` again
 (the `__AUTOMATED_CHECKS__` list in `CONTRIBUTING.md`). In step 2 of this
 skill the list could only name the workflows that existed then. For
 `assured-rust-backend`, the last step of its composition order does this.

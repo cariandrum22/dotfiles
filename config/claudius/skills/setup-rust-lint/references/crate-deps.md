@@ -1,6 +1,6 @@
 # Crate dependency-direction check
 
-The `crate-deps` component of `/setup-rust-lint`. Templates are in
+The `crate-deps` component of `setup-rust-lint`. Templates are in
 `assets/crate-deps/`.
 
 The check reads `cargo metadata --format-version 1 --no-deps` and fails when a

@@ -3,7 +3,7 @@
 Draft a record of a decision made by a person who holds an authority, or
 check that existing decision records are complete.
 
-`$ARGUMENTS` selects the mode:
+The skill arguments select the mode:
 
 - `new "<title>"` drafts `docs/decisions/DEC-YYYY-MM-DD-<slug>.md`.
 - `check [DEC-YYYY-MM-DD-<slug>]` checks one record or all of them.
@@ -27,7 +27,7 @@ check that existing decision records are complete.
   holds that authority in fact, or that they wrote or agreed to the record;
   anyone can type a name. That needs signed commits or required review of
   `docs/decisions/` by the holders; propose it with
-  `/setup-github-guardrails`.
+  `setup-github-guardrails`.
 - If the repository carries its own decision procedure
   (`.agents/skills/`, `.claude/skills/`, or `docs/decisions/README.md`),
   that copy governs. Follow it and do not edit it.
@@ -36,7 +36,7 @@ check that existing decision records are complete.
 
 ## Decision record or ADR
 
-An ADR (`/adr`, `docs/adr/`) explains why a design was chosen and which
+An ADR (`adr`, `docs/adr/`) explains why a design was chosen and which
 alternatives were rejected. It approves nothing. A decision record states
 that a person, exercising one named authority, decided something about an
 identified subject. A decision may cite an ADR as evidence. When the user
@@ -53,7 +53,7 @@ does not make it clear.
    section (for example, numbered ADRs), it is the project's ADR directory:
    stop and report the conflict. The check scripts read only
    `docs/decisions/`, so moving either set of records is the user's
-   decision. `/adr` and `/setup-assurance-governance` apply the same rule.
+   decision. `adr` and `setup-assurance-governance` apply the same rule.
 2. The README lists the project's authority functions under
    `## Authority functions`, one line each: `- <function>: <holder>[, <holder>]`,
    and marks the function that changes Claim statuses with
@@ -99,7 +99,7 @@ does not make it clear.
      [DEC-YYYY-MM-DD-<slug> | <base>..<head>]
    ```
 
-   The template is in `assets/` of the directory this `instructions.md` was
+   The template is in `assets/` of the directory this `SKILL.md` was
    loaded from. If you cannot read or run files there (a sandbox limited to
    the workspace), do not work around it: print the command, with that
    path, for the user to run, or propose copying the script to
