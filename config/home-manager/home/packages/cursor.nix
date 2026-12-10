@@ -1,14 +1,14 @@
 { pkgs, ... }:
 let
   pname = "cursor";
-  version = "3.33.23";
+  version = "3.33.38";
 
   # Fixed download URL - update this with update-cursor.py script
-  downloadUrl = "https://downloads.cursor.com/production/2e11a4762cfadb754c867325465bb36973a214ed/linux/x64/Cursor-3.33.23-x86_64.AppImage";
+  downloadUrl = "https://downloads.cursor.com/production/a8bfc87b85413db79ee7568771c0de26b85f5150/linux/x64/Cursor-3.33.38-x86_64.AppImage";
 
   src = pkgs.fetchurl {
     url = downloadUrl;
-    hash = "sha256-OUxFphI3ihFnW5zZQ0wxkWMbFzQhNcIPOaEMjmSuBDw=";
+    hash = "sha256-mipKhW/vOxfTy8Nthg4YRwVVoHcONJbw0HL2eiTlgZw=";
   };
   appimageContents = pkgs.appimageTools.extract { inherit pname version src; };
 in
