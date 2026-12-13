@@ -111,10 +111,10 @@ let
   # cargo vendor utility. codex-utils-cargo-bin is only used by test helpers,
   # and tests are disabled for this package, so the stub is sufficient.
   cargoHashes = {
-    x86_64-linux = "sha256-JaVzzsDU2Jk+80ClH7Oet9O0kEcrZIG9BKbXrpQNTA0=";
-    aarch64-linux = "sha256-JaVzzsDU2Jk+80ClH7Oet9O0kEcrZIG9BKbXrpQNTA0=";
-    x86_64-darwin = "sha256-JaVzzsDU2Jk+80ClH7Oet9O0kEcrZIG9BKbXrpQNTA0=";
-    aarch64-darwin = "sha256-JaVzzsDU2Jk+80ClH7Oet9O0kEcrZIG9BKbXrpQNTA0=";
+    x86_64-linux = "sha256-ogVguefvj9uVs2kFcPMOwlzdTDSR44kY/nt0Cisgnos=";
+    aarch64-linux = "sha256-ogVguefvj9uVs2kFcPMOwlzdTDSR44kY/nt0Cisgnos=";
+    x86_64-darwin = "sha256-ogVguefvj9uVs2kFcPMOwlzdTDSR44kY/nt0Cisgnos=";
+    aarch64-darwin = "sha256-ogVguefvj9uVs2kFcPMOwlzdTDSR44kY/nt0Cisgnos=";
   };
 
   rustyV8Version = "152.2.0";
@@ -212,13 +212,13 @@ let
   codex = rustPlatform.buildRustPackage (
     rec {
       pname = "codex-cli";
-      version = "rust-v0.174.0";
+      version = "rust-v0.177.3";
 
       src = pkgs.fetchFromGitHub {
         owner = "openai";
         repo = "codex";
         rev = "${version}";
-        hash = "sha256-JkvW9yFohZqonbZNXoyEdsf7Sg1fEH7s1EmZZTN+l90=";
+        hash = "sha256-+F6+o65JDjYEDPFZ0GNbDdnQuarpK1mVULhpjVS+3P0=";
       };
 
       sourceRoot = "source/codex-rs";

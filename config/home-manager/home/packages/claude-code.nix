@@ -2,16 +2,16 @@
 
 let
   pname = "claude-code";
-  version = "2.1.339";
+  version = "2.1.346";
 
   sources = {
     aarch64-darwin = {
       url = "https://registry.npmjs.org/@anthropic-ai/claude-code-darwin-arm64/-/claude-code-darwin-arm64-${version}.tgz";
-      hash = "sha256-PkInpB91JTiwK3p180QqqRns0i0yN5V+bbUUTIYIXLM=";
+      hash = "sha256-drMNr8iXBM9QnTs2k8k8GGj6Z8oHBi++p8+sc6cpI6s=";
     };
     x86_64-linux = {
       url = "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-${version}.tgz";
-      hash = "sha256-oqPcHMx92mJwr7r4zYM0XcMs6RX4F8EbuqFyfROUFMk=";
+      hash = "sha256-P6OZxb9uEMtbNFtnzHDqdM1cA4lQNohWBB1Ir5OU6KQ=";
     };
   };
 
