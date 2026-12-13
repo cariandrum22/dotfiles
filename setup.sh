@@ -130,10 +130,8 @@ main() {
     echo
   fi
 
-  # Run only on non-NixOS
-  if ! type -t nixos-version >/dev/null 2>&1; then
-    dotfiles+=(config/nix)
-  fi
+  # Bootstrap flakes before Home Manager installs the user's nix.conf.
+  export NIX_CONFIG="${NIX_CONFIG:+${NIX_CONFIG}$'\n'}extra-experimental-features = nix-command flakes"
 
   # Install Nix
   install::nix

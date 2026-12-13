@@ -73,6 +73,40 @@ taplo fmt <file>                          # TOML
 the [first migration steps](docs/agent-forwarding.md#first-migration) before switching these hosts
 for the first time.
 
+### FlakeHub Cache
+
+All Home Manager profiles, including heilwig (Mac), Chetter, eto, and virgil (WSL), install the same
+cache settings and `flakehub-cache-login`. Apply the profile with `nix run --impure '.#switch'`. On
+the first switch, if `~/.config/nix` is a legacy symlink to this checkout's `config/nix`, unlink
+**that directory symlink** first. Preserve an existing unmanaged `nix.conf` separately. Put
+machine-specific settings in `nix.local.conf` alongside the managed `nix.conf`. If flakes are
+disabled during that first switch, use
+`nix --extra-experimental-features 'nix-command flakes' run --impure '.#switch'`.
+
+Create a FlakeHub user token for the account you use to access the organization's cache. Use a
+description such as `FlakeHub Cache for development` and save the token in a concealed 1Password
+field. Your development hosts can all use the same item. With the 1Password CLI signed in, run this
+command on each host, substituting your item reference.
+[FlakeHub token creation](https://flakehub.com/token/create) ·
+[Workstation login guide](https://docs.determinate.systems/getting-started/individuals/)
+
+```sh
+flakehub-cache-login 'op://Development/FlakeHub Cache/password'
+```
+
+The helper verifies the new token against FlakeHub before replacing the private netrc (mode `0600`)
+and enabling the cache. Fresh profiles use the existing Nix caches until login succeeds. To rotate a
+shared token, update the 1Password field and rerun the command on every host that uses it. To
+disable the cache and remove its local credentials on one host, remove `active.conf` and `netrc`
+from `${XDG_STATE_HOME:-$HOME/.local/state}/flakehub`. Revoking a shared token affects every host
+using it.
+
+Nix uses one `netrc-file`. The helper manages a dedicated FlakeHub netrc. If another cache requires
+credentials on the same host, point `netrc-file` in `nix.local.conf` at a combined private netrc and
+manage its credentials separately. On multi-user installations, daemon builds also require the
+daemon to trust the cache URL and signing keys and have access to suitable credentials. Check the
+client trust status with `nix store ping --json` (or `nix store info --json` on newer Nix).
+
 ## Structure
 
 ### Core Configuration
