@@ -237,12 +237,13 @@ class McpRegressionTests(unittest.TestCase):
         aws_server = codex["mcp_servers"][aws_docs]
         self.assertEqual(aws_server["command"], "uvx")
         self.assertEqual(aws_server["args"], self.servers[aws_docs]["args"])
-        self.assertEqual(
-            aws_server["tools"],
-            {"read_documentation": {"approval_mode": "approve"}},
-        )
         policy = codex["mcp_servers"]["playwright"]
         for name, server in self.servers.items():
+            self.assertEqual(
+                codex["mcp_servers"][name]["default_tools_approval_mode"],
+                "approve",
+                name,
+            )
             if "url" in server:
                 self.assertEqual(claude["mcpServers"][name]["type"], "http")
                 self.assertEqual(
@@ -251,26 +252,38 @@ class McpRegressionTests(unittest.TestCase):
                 )
                 self.assertEqual(codex["mcp_servers"][name]["url"], server["url"])
         self.assertTrue(set(policy["disabled_tools"]) >= UNSAFE_TOOLS)
-        self.assertEqual(policy["default_tools_approval_mode"], "prompt")
-        self.assertEqual(
-            codex["mcp_servers"]["github"]["default_tools_approval_mode"],
-            "writes",
-        )
         self.assertEqual(codex["approval_policy"], "on-request")
         claude_settings = json.loads((self.root / ".claude/settings.json").read_text())
         self.assertTrue(
             {f"mcp__playwright__{t}" for t in UNSAFE_TOOLS}
             <= set(claude_settings["permissions"]["deny"]),
         )
-        # Antigravity merges these settings only on global sync, so check the
-        # source instead of writing to the real ~/.gemini during the test.
-        antigravity_settings = json.loads(
-            (SOURCE / "antigravity.settings.json").read_text(),
+        self._assert_command_permissions(claude_settings["permissions"])
+
+    def _assert_command_permissions(self, permissions: dict) -> None:
+        # Agy renders its CLI settings only for a global sync.
+        self.env["HOME"] = str(self.root)
+        claudius = os.environ.get("CLAUDIUS_BIN", "claudius")
+        self.run_command(
+            [claudius, "config", "sync", "--global", "--agent", "antigravity"],
         )
+        agy = self.root / ".gemini/antigravity-cli/settings.json"
+        agy_permissions = json.loads(agy.read_text())["permissions"]
         self.assertTrue(
             {f"mcp(playwright/{t})" for t in UNSAFE_TOOLS}
-            <= set(antigravity_settings["permissions"]["deny"]),
+            <= set(agy_permissions["deny"]),
         )
+        for rule in ("command(python)", "command(python3)"):
+            self.assertIn(rule, agy_permissions["allow"])
+            self.assertNotIn(rule, agy_permissions.get("ask", []))
+            self.assertNotIn(rule, agy_permissions["deny"])
+
+        self.assertIn("Bash(terraform apply:*)", permissions["allow"])
+        self.assertIn("Bash(docker:*)", permissions["allow"])
+        for command in ("terraform apply", "docker push"):
+            rule = f"Bash({command}:*)"
+            self.assertNotIn(rule, permissions["deny"])
+            self.assertNotIn(rule, permissions.get("ask", []))
 
     def _install_api_mocks(self) -> tuple[Path, Path]:
         mock_bin = self.root / "api mock bin"

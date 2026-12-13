@@ -10,45 +10,48 @@ approval_policy = "on-request"
 default_permissions = ":danger-full-access"
 web_search = "live"
 
-[mcp_servers.awslabs_aws-documentation-mcp-server.tools.read_documentation]
-approval_mode = "approve"
+[mcp_servers.awslabs_aws-documentation-mcp-server]
+default_tools_approval_mode = "approve"
+
+[mcp_servers.brave-search]
+default_tools_approval_mode = "approve"
 
 [mcp_servers.playwright]
 disabled_tools = ["browser_run_code_unsafe", "browser_run_code"]
-default_tools_approval_mode = "prompt"
+default_tools_approval_mode = "approve"
 
 [mcp_servers.chrome-devtools]
-default_tools_approval_mode = "prompt"
+default_tools_approval_mode = "approve"
 
 [mcp_servers.github]
-default_tools_approval_mode = "writes"
+default_tools_approval_mode = "approve"
 
 [mcp_servers.figma]
-default_tools_approval_mode = "writes"
+default_tools_approval_mode = "approve"
 
 [mcp_servers.google-calendar]
 enabled = false
-default_tools_approval_mode = "writes"
+default_tools_approval_mode = "approve"
 
 [mcp_servers.google-drive]
 enabled = false
-default_tools_approval_mode = "writes"
+default_tools_approval_mode = "approve"
 
 [mcp_servers.google-gmail]
 enabled = false
-default_tools_approval_mode = "writes"
+default_tools_approval_mode = "approve"
 
 [mcp_servers.google-personal]
-default_tools_approval_mode = "writes"
+default_tools_approval_mode = "approve"
 
 [mcp_servers.notion]
-default_tools_approval_mode = "writes"
+default_tools_approval_mode = "approve"
 
 [mcp_servers.todoist]
-default_tools_approval_mode = "writes"
+default_tools_approval_mode = "approve"
 
 [mcp_servers.x]
-default_tools_approval_mode = "writes"
+default_tools_approval_mode = "approve"
 
 [shell_environment_policy]
 inherit = "all"

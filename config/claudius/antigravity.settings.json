@@ -3,6 +3,7 @@
   "enableTerminalSandbox": true,
   "toolPermission": "proceed-in-sandbox",
   "permissions": {
+    "allow": ["command(python)", "command(python3)"],
     "deny": ["mcp(playwright/browser_run_code_unsafe)", "mcp(playwright/browser_run_code)"]
   }
 }

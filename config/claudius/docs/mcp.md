@@ -77,18 +77,18 @@ Remove corresponding project/local-scope registrations too if you created them. 
 credential files until the replacement is verified. The `google-calendar` and `github` names are
 retained, so syncing replaces their old launch commands.
 
-Claude Code now uses `acceptEdits`, with automatic MCP permissions limited to AWS documentation and
-Brave search. Other MCP calls use normal confirmation. Codex uses `on-request`, asks for browser
-operations, and asks for tools not annotated read-only on account-connected servers. Antigravity CLI
-keeps its normal MCP confirmations. Tool annotations are hints provided by the
-server; use OAuth scopes and token permissions to limit actual account access. The existing
-externally sandboxed local execution configuration is retained.
+Claude Code uses `acceptEdits` and permits `terraform apply` and `docker push`. Its automatic
+MCP permissions cover AWS documentation and Brave search. Codex uses `on-request` for shell
+approvals and automatically approves reads and writes on the MCP servers managed by these
+dotfiles. OAuth scopes and token permissions determine which account operations can succeed.
 
 After the global Antigravity sync, new `agy` sessions accept workspace edits automatically and run
 terminal commands inside the sandbox without a confirmation prompt. Commands that need to run
-outside the sandbox prompt for approval unless an explicit permission rule applies. The global
-sync replaces the local deny list with `permissions.deny` from `antigravity.settings.json`, so
-keep additional deny rules in that source.
+outside the sandbox prompt for approval unless an explicit permission rule applies. The
+`command(python)` and `command(python3)` rules allow those interpreters with arguments,
+including outside the sandbox. A global Claudius sync replaces the CLI's allow and deny lists
+with the arrays in `antigravity.settings.json`. Put any additional rules that should survive
+that sync in the corresponding list.
 
 Both browser servers use isolated profiles. Chrome telemetry, CrUX URL reporting, and JavaScript
 evaluation are disabled, and sensitive network headers are redacted. Playwright does not expose
@@ -212,9 +212,9 @@ so these files must not be symlinks into the read-only Nix store. Activation ref
 settings while preserving local additions such as project trust. The source defaults remain
 declarative in this repository.
 
-The base Codex configuration grants automatic approval to the AWS documentation server's
-`read_documentation` tool. If the API Daybreak profile contains only a duplicate of that grant
-for this server, activation removes the duplicate so Codex can save project trust.
+The base Codex configuration covers all AWS documentation tools. If the API Daybreak profile
+contains only a legacy `read_documentation` approval for this server, activation removes the
+redundant entry so Codex can save project trust.
 
 Each writable target has a private `*.managed.json` sidecar recording the previous managed
 settings. Activation removes those owned settings before applying the new defaults, so deleting
