@@ -368,8 +368,8 @@
   {
     name = "rust-analyzer";
     publisher = "rust-lang";
-    version = "0.4.3152";
-    sha256 = "0vjxxfic5s4sixyn0r59r4kii4j4593vhcg72lqx9xnzq79r2jd6";
+    version = "0.4.3153";
+    sha256 = "02cv4c6kc0g6hff1irrhn5ns77a4kjyjzl22vd3va8l8r3wlspjv";
     arch = "linux-x64";
   }
   {
@@ -497,8 +497,8 @@
   {
     name = "vscode-ide";
     publisher = "tlaplus";
-    version = "2026.12.122006";
-    sha256 = "0pz79llj0nz1v7kfn0lk33x8cvl50cyvzd7dxkkfx1zcs2w143z8";
+    version = "2026.12.131909";
+    sha256 = "1cb3vk3mscdbxcrlzzk728hy9d7jhmdgrnda9zbmz9415mc39dq4";
   }
   {
     name = "vscode-java-debug";
