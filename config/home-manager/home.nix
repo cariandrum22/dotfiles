@@ -12,6 +12,7 @@
 
   imports = [
     ./home/file.nix
+    ./home/flakehub.nix
     ./home/packages/default.nix
     ./home/sessionVariables.nix
     ./programs
