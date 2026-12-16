@@ -1,13 +1,13 @@
 # This file is automatically updated by the update-vscode-insiders workflow
 rec {
-  version = "1.151.0";
-  commit = "fe7fbeb4f45333484fdc51dac4c1a2b532cb33a2";
+  version = "1.152.0";
+  commit = "f264d4e47f8fb017364ec6a1d0ec07d2b72f60fd";
   url = {
     aarch64-darwin = "https://vscode.download.prss.microsoft.com/dbazure/download/insider/${commit}/VSCode-darwin-arm64.zip";
-    x86_64-linux = "https://vscode.download.prss.microsoft.com/dbazure/download/insider/${commit}/code-insider-x64-1797045986.tar.gz";
+    x86_64-linux = "https://vscode.download.prss.microsoft.com/dbazure/download/insider/${commit}/code-insider-x64-1797363439.tar.gz";
   };
   sha256 = {
-    aarch64-darwin = "1i366ij289gl6w51ag9g3k58002v4b9sbj6s8mkxqv485rpxq0xj";
-    x86_64-linux = "077nf4sqwmlsy08yrxxsy65im4zgdx20xvfabjsi4681ssg693wj";
+    aarch64-darwin = "04ckpbkblh6f15dpaymaln4772mvfzql0zj6x79nzld3b1rv7j0q";
+    x86_64-linux = "1n6wkx621134fi1d84qxxlfx3wkqmgz8vxwprg36grffwmp7mxkl";
   };
 }
