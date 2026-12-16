@@ -15,7 +15,41 @@ WRITER = Path(".github/workflows/flakehub-cache.yml")
 CI = WRITER.with_name("ci.yaml")
 PAIR = SCRIPTS / "cached-cold-job-pair.yml.snippet"
 HEADER = "name: CI\non: [pull_request, merge_group]\npermissions: {}\njobs:\n"
+INSTALLER = "DeterminateSystems/determinate-nix-action@" + "a" * 40
+EXTRA = "  extra:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: " + INSTALLER
 CASES = (
+    (
+        CI,
+        HEADER,
+        HEADER
+        + EXTRA.replace("    steps:", "    permissions: {id-token: write}\n    steps:")
+        + "\n",
+        "implicit FlakeHub login",
+    ),
+    (
+        CI,
+        HEADER,
+        HEADER.replace("permissions: {}", "permissions: write-all")
+        + EXTRA.replace("    steps:", "    environment: release\n    steps:")
+        + "\n",
+        "implicit FlakeHub login",
+    ),
+    (
+        CI,
+        "run: nix flake check --no-write-lock-file",
+        "run: |\n          echo ${{\n          secrets.TOKEN }}",
+        "release action or secret",
+    ),
+    (CI, "jobs:", "env: {BASH_ENV: ./x.sh}\njobs:", "workflow env"),
+    (
+        CI,
+        "jobs:",
+        "env:\n  NIX_CONFIG: extra-substituters = https://example.invalid\njobs:",
+        "workflow env",
+    ),
+    (WRITER, "jobs:", "env: {BASH_ENV: ./x.sh}\njobs:", "workflow env"),
+    (WRITER, "test ! -e .gitleaksignore", "true", "history dependency"),
+    (WRITER, "test ! -L .gitleaksignore", "true", "history dependency"),
     (
         CI,
         "- *check-build",
@@ -24,6 +58,8 @@ CASES = (
     ),
     (WRITER, "use-gha-cache: disabled", "", "use-gha-cache must be disabled"),
     (CI, "post-build-hook =", "", "empty post-build-hook"),
+    (CI, "github.ref_type !=", "github.ref_type ==", "fork guard"),
+    (CI, 'workflow_dispatch"]', 'workflow_call"]', "fork guard"),
     (CI, "github.event_name !=", "github.event_name ==", "fork guard"),
     (WRITER, "needs: history", "", "history dependency"),
     (
@@ -33,6 +69,12 @@ CASES = (
         "release action",
     ),
     (CI, "- *check-build", "- uses: actions/attest@" + "c" * 40, "release action"),
+    (
+        CI,
+        "name: Check flake\n        run: nix",
+        "name: Check flake\n        continue-on-error: true\n        run: nix",
+        "propagate failures",
+    ),
     (CI, "test ! -e /nix/store", "true", "fresh hosted runner"),
     (CI, "uses: actions/checkout@", "uses: actions/checkout@v4 #", "full commit SHA"),
     (CI, "success/skipped", "skipped/skipped", "exclusive aggregate"),

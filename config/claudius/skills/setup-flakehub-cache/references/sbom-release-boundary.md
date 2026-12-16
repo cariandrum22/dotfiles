@@ -34,7 +34,9 @@ evidence generation. A binary-only import can leave the
 [valid derivers query](https://nix.dev/manual/nix/2.34/command-ref/nix-store/query) empty for a
 real package. If the evaluation or required derivations are missing, stop and restore them.
 
-- Verify an explicit local `.drv` against its actual output paths. For an absent or null deriver,
+- Verify an explicit local `.drv` against its actual output paths. A named but unavailable
+  derivation means incomplete evidence (exit 2). Restore the evaluated derivation before retrying.
+  Never discard that name or downgrade the package to a raw object. For an absent or null deriver,
   use `nix-store --query --valid-derivers "$path"` or an index of the evaluated derivations keyed
   by their exact output paths. Never infer a package from its store name.
 - Accept one candidate only if `nix-store --query --outputs "$drv"` contains the exact path.

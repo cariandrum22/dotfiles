@@ -47,6 +47,8 @@ case "$1 $2 $3" in
       *) echo "$DRV" ;;
     esac ;;
   "--query --outputs $DRV")
+    if [[ $MODE == unavailable ]]; then exit 1; fi
+    if [[ $MODE == bad_output ]]; then echo malformed; fi
     if [[ $MODE == mismatch ]]; then echo "$SOURCE"; else echo "$OUTPUT"; fi ;;
   *) exit 2 ;;
 esac
@@ -130,9 +132,11 @@ def invalid_queries(root: Path) -> None:
         ("malformed", 2, "invalid deriver"),
         ("error", 2, "INPUT"),
         ("invalid", 2, "INPUT"),
+        ("bad_output", 2, "invalid output list"),
         ("mismatch", 1, "does not produce"),
     ):
         resolve(root, closure(None), mode, code, message)
+    resolve(root, closure(DRV), "unavailable", 2, "cannot verify outputs")
     resolve(root, closure("unknown-deriver"), "one", 2, "invalid deriver")
     resolve(root, "{}", "one", 2, "nonempty")
     resolve(root, '{"x":{},"x":{}}', "one", 2, "duplicate JSON key")

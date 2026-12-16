@@ -33,15 +33,33 @@ escaped="$(jq -nr --arg branch "$branch" '$branch | @uri')"
 read_api "/branches/$escaped" '.[0] | {protected,sha:.commit.sha}'
 [[ $(jq '.protected' <<<"$result") == true ]] || block "default branch unprotected or unknown"
 
-# A review bot ruleset alone can also set the branch's protected flag.
-classic=false
+# Classic protection and active rules can supply complementary requirements.
+# Absence of the optional classic endpoint supplies no evidence.
+classic=null
 if protection="$(gh api --method GET "$base/branches/$escaped/protection" 2>/dev/null)"; then
-  classic="$(jq -c '(.required_pull_request_reviews != null or .required_status_checks != null or .restrictions != null)' <<<"$protection")"
+  classic="$(jq -ce '{
+    approvals: (.required_pull_request_reviews.required_approving_review_count // 0),
+    checks: ([.required_status_checks.contexts[]?, .required_status_checks.checks[]?.context] | unique)
+  }' <<<"$protection")" || exit 2
 fi
-echo "Classic review, checks or push restrictions observed: $classic"
-read_api "/rules/branches/$escaped" '[.[][] | .type]'
-if [[ $classic != true ]] && ! jq -e 'any(.[]?; . == "pull_request" or . == "required_status_checks" or . == "update" or . == "workflows")' <<<"$result" >/dev/null; then
-  block "no verified enforcement on the default branch"
+echo "Classic protection: $classic"
+read_api "/rules/branches/$escaped" '[.[][] |
+  if .type == "pull_request" then
+    {type, approvals: (.parameters.required_approving_review_count // 0)}
+  elif .type == "required_status_checks" then
+    {type, checks: [.parameters.required_status_checks[]?.context]}
+  else {type} end]'
+effective="$(jq -c --argjson classic "$classic" '
+  [.[]?, $classic] | {
+    approvals: ([.[].approvals | numbers] | max // 0),
+    checks: ([.[].checks[]? | strings | select(test("\\S"))] | unique)
+  }' <<<"$result")" || exit 2
+echo "Default branch requirements: $effective"
+if ! jq -e '.approvals >= 1' <<<"$effective" >/dev/null; then
+  block "at least one approving review required on the default branch"
+fi
+if ! jq -e '.checks | length > 0' <<<"$effective" >/dev/null; then
+  block "at least one required status check needed on the default branch"
 fi
 
 read_api "/actions/permissions" '.[0] | {sha_pinning_required}'
@@ -80,5 +98,7 @@ done < <(jq -c '.[]?' <<<"$environments")
 
 echo "REVIEW FlakeHub App access, cache authorization and external IAM trust separately"
 script_dir="$(cd -- "$(dirname -- "$0")" && pwd)"
-python3 -I -B "$script_dir/../assets/flakehub-cache-check.py.template" --preflight || status=2
+python=python3
+if command -v python3.15 >/dev/null; then python=python3.15; fi
+"$python" -I -B "$script_dir/../assets/flakehub-cache-check.py.template" --preflight || status=2
 exit "$status"

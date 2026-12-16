@@ -22,8 +22,15 @@ App installation for the exact repository, plan entitlement, organization, cache
 allowed producers with the administrator. Never infer these from OIDC availability.
 
 Inspect actual required reviews/checks, bypass actors, force pushes and deletions. A ruleset can
-mark a branch protected while doing nothing beyond scheduling a review bot. Block writes until
-changes must be reviewed and validation enforced. Protect workflow files, local actions, scanner
+mark a branch protected while doing nothing beyond scheduling a review bot. Require at least
+one approving review and one named required status check. The helper combines classic protection
+and active branch rules, reporting the maximum required approvals and the union of check names.
+Push restrictions, a zero-approval PR rule and empty check lists are insufficient. Confirm the
+checks actually validate the intended revision and inspect bypasses separately. A solo maintainer
+without independent review must keep writing disabled. Record any exception request for a separate
+policy decision. This skill grants no waiver.
+
+Protect workflow files, local actions, scanner
 configuration, reader, checker, policy, warm-plan, lockfiles and every trust-bearing script.
 Run required policy checks from trusted code independent of candidate edits.
 

@@ -43,8 +43,11 @@ Keep the integration blocked until the incompatibility is resolved.
 The checker enforces the supplied job shapes and exact guard expressions. It reserves
 `*-cached`, `*-cold` and their unsuffixed aggregate ID. Use a dedicated workflow for each
 `shared-store` or `prepare` pair and its shards. The checker matches the entire shard import
-script, including command order. Push triggers for readers must filter branches explicitly.
-The checker rejects dynamic environments and
+script, including command order, and binds upload and download names to the producer digest.
+Push triggers for readers must filter branches explicitly. Keep workflow-level `env` out of
+workflows containing cache jobs. Treat inherited `write-all` and `id-token: write` as OIDC
+grants. Keep auto-login installers out of every such job except protected `warm`, including
+jobs with no environment and release jobs. The checker rejects dynamic environments and
 unverifiable `uses` including local paths. Review affected integrations before adoption.
 It cannot establish hosted trust, inspect arbitrary commands inside a pinned remote Action, or
 prove service-side denial of writes. Independently review transitive actions, local scripts,

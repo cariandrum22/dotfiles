@@ -61,8 +61,9 @@ report the blocker and the next change to propose. Keep the switch off pending v
 
 1. **preflight**. Read the [trust model](references/trust-model.md) and
    [Nix audit](references/nix-cacheability-audit.md). Use a trusted PATH with Bash, gh, jq,
-   Python 3.15+ as `python3` and mikefarah yq v4. Confirm the local checkout matches the intended
-   owner/repository. Run [the read-only audit](scripts/verify-hosted-flakehub-settings.sh) with
+   Python 3.15+ (`python3.15` preferred, then `python3`) and mikefarah yq v4. Confirm the local
+   checkout matches the intended owner/repository.
+   Run [the read-only audit](scripts/verify-hosted-flakehub-settings.sh) with
    `bash "$SKILL_DIR/scripts/verify-hosted-flakehub-settings.sh" OWNER/REPO PREFIX` where
    `SKILL_DIR` is the absolute directory containing this skill. Do not execute project code.
    Record local HEAD and differences from the hosted default. Report blocked, unknown and verified
@@ -77,7 +78,9 @@ report the blocker and the next change to propose. Keep the switch off pending v
    import. Only `warm` may write. Verify every NAR hash from the remote store.
 3. **reader**. Require an existing or simultaneously selected writer. Use the
    [reader procedure](references/reader-integration.md) and [job pair](assets/cached-cold-job-pair.yml.snippet)
-   in selected validation workflows. Forks and disabled runs take the unauthenticated cold path.
+   in selected validation workflows. Use the helper's credential-free installer on both paths and
+   in `verify`. Keep automatic installer login out of all OIDC jobs except `warm`. Forks and
+   disabled runs take the unauthenticated cold path.
 4. **shared-store**. For 10+ shards or isolated Tier-0 consumers, adapt the paired reader with the
    [signed bridge template](references/shared-store-bridge.md). Require an approved producer and
    keep every shard free of OIDC, secrets and publishing steps.

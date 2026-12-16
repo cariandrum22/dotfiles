@@ -14,7 +14,9 @@ Keep the shard free of cache credentials.
 
 Start with [the paired jobs](../assets/cached-cold-job-pair.yml.snippet) and rename `check`
 IDs and anchors to `shared-store`. Refresh artifact pins with the [writer procedure](writer-workflow.md).
-Use a unique artifact name for each system and run attempt. Add this mapping to both producers.
+Name the artifact by its archive digest. A shard-only retry must reuse the successful producer's
+output even when the run attempt changes. A new bundle has its own key and digest. If the artifact
+expired, rerun the producer and its dependents. Add this mapping to both producers.
 
 ```yaml
 outputs:
@@ -22,6 +24,7 @@ outputs:
 ```
 
 Replace the cold build step with the two steps below. Choose a reviewed, single-output installable.
+Use a literal local target such as `.#sharedTools`. Keep signing and upload steps intact.
 Replace the cached build alias with `- *bundle` followed by `- *upload`. Keep the aggregate.
 
 ```yaml
@@ -46,13 +49,15 @@ Replace the cached build alias with `- *bundle` followed by `- *upload`. Keep th
 - &upload
   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
   with:
-    name: closure-${{ github.run_id }}-${{ github.run_attempt }}
+    name: closure-${{ steps.bundle.outputs.digest }}
     path: ${{ runner.temp }}/closure.tar
     if-no-files-found: error
     retention-days: 1
 ```
 
-Add a sibling job, expanding the example matrix to the actual consumers. Use a fresh directory,
+Add a sibling job, expanding the example matrix to the actual consumers. Keep the hosted runner
+and the explicit `always()` plus successful aggregate guard. One producer is intentionally skipped
+on every run. Without that guard the shard can be skipped too. Use a fresh directory,
 digest from the winning producer via `needs`, and a same-run artifact only. Require the signature
 of the full closure before copying it. Keep the extra trust scoped to the import. Where builds
 are forbidden use `--max-jobs 0` and disable remote builders. Fail on missing paths or signatures.
@@ -71,7 +76,7 @@ shard:
     - *shared-store-nix
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
-        name: closure-${{ github.run_id }}-${{ github.run_attempt }}
+        name: closure-${{ needs.shared-store-cached.outputs.digest || needs.shared-store-cold.outputs.digest }}
         path: ${{ runner.temp }}/download
         digest-mismatch: error
     - name: Verify and import closure

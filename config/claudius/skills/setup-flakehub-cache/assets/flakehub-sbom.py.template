@@ -85,10 +85,22 @@ def resolve_deriver(path: str, declared: object) -> str | None:
     ):
         message = f"invalid deriver for {path}"
         raise ValueError(message)
-    if path not in _query("--query", "--outputs", declared):
+    _verify_output(path, declared)
+    return declared
+
+
+def _verify_output(path: str, declared: str) -> None:
+    try:
+        outputs = _query("--query", "--outputs", declared)
+    except subprocess.CalledProcessError as error:
+        message = f"cannot verify outputs of {declared}, check the local .drv closure"
+        raise ValueError(message) from error
+    if not outputs or not all(STORE_PATH.fullmatch(out) for out in outputs):
+        message = f"invalid output list for {declared}"
+        raise ValueError(message)
+    if path not in outputs:
         message = f"derivation does not produce {path}"
         raise ViolationError(message)
-    return declared
 
 
 def _resolve() -> None:

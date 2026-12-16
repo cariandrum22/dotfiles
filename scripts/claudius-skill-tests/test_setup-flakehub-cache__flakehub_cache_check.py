@@ -88,6 +88,33 @@ def bridge_mutations(root: Path, ci: Path) -> None:
     original = ci.read_text(encoding="utf-8")
     for old, new, error in (
         ("nix store verify", "true", "bridge shard"),
+        ("?secret-key=$key", "", "signed bundle"),
+        (
+            "${{ runner.temp }}/closure.tar",
+            "${{ runner.temp }}/*",
+            "upload policy",
+        ),
+        ("if-no-files-found: error", "if-no-files-found: ignore", "upload policy"),
+        (
+            "always() && needs.shared-store.result == 'success'",
+            "always()",
+            "bridge shard",
+        ),
+        (
+            "shard: [1, 2]\n    runs-on: ubuntu-24.04",
+            "shard: [1, 2]\n    runs-on: self-hosted",
+            "bridge shard",
+        ),
+        (
+            "closure-${{ steps.bundle.outputs.digest }}",
+            "closure-${{ github.run_attempt }}",
+            "bridge artifact name",
+        ),
+        (
+            "name: closure-${{ needs.",
+            "name: closure-${{ github.run_attempt }}-${{ needs.",
+            "bridge shard",
+        ),
         ("steps.bundle.outputs.digest", "false", "bridge digest"),
         ("id-token: none", "id-token: write", "bridge shard"),
         ("nix build --no-write-lock-file", "docker push", "bridge credentials"),
@@ -100,15 +127,89 @@ def bridge_mutations(root: Path, ci: Path) -> None:
     ):
         updated = (
             original.replace(old, new, 1)
-            if old.startswith("runs-on")
+            if old == "runs-on: ubuntu-24.04"
             else original.replace(old, new)
         )
+        if updated == original:
+            h.fail(f"missing bridge mutation target {old!r}")
         ci.write_text(updated, encoding="utf-8")
         h.expect(h.run([h.python315(), CHECK], root), 1, error)
     ci.write_text(original, encoding="utf-8")
     for script in (PREFLIGHT, root / READER):
         h.expect(h.run(["shellcheck", script], root), 0)
         h.expect(h.run(["shfmt", "-i", "2", "-d", script], root), 0)
+
+
+def history(root: Path) -> None:
+    tools = root / "history"
+    h.stub_tool(tools, "git", "false\n")
+    h.stub_tool(tools, "curl", exit_code=17)
+    step = h.run(["yq", "-r", ".jobs.history.steps[-1].run", WRITER], root)
+    h.expect(step, 0)
+
+    def scan(code: int) -> None:
+        env = {"RUNNER_TEMP": str(tools)}
+        h.expect(h.run(["bash", "-c", step.stdout], root, env, path=[tools]), code)
+
+    ignore = root / ".gitleaksignore"
+    scan(17)
+    ignore.write_text("ignored-fingerprint")
+    scan(1)
+    ignore.unlink()
+    ignore.symlink_to("missing")
+    scan(1)
+    ignore.unlink()
+
+
+def install(root: Path) -> None:
+    tools = root / "install"
+    h.stub_tool(tools, "uname", script='echo "$ARCH"')
+    h.stub_tool(
+        tools,
+        "curl",
+        script=r"""
+[[ -z ${ACTIONS_ID_TOKEN_REQUEST_URL+x}${ACTIONS_ID_TOKEN_REQUEST_TOKEN+x} ]] || exit 5
+[[ "$2" == */nix-installer-"$ARCH"-linux && $3 == -o ]] || exit 6
+printf fixture > "$4"
+""",
+    )
+    h.stub_tool(
+        tools,
+        "sudo",
+        script=r"""
+[[ -z ${ACTIONS_ID_TOKEN_REQUEST_URL+x}${ACTIONS_ID_TOKEN_REQUEST_TOKEN+x} ]] || exit 7
+[[ -x "$1" && "$2 $3 $4" == "install linux --determinate" ]] || exit 8
+[[ ${!#} == "$EXTRA_CONF" ]] || exit 9
+touch installed
+""",
+    )
+    h.stub_tool(tools, "determinate-nixd", exit_code=10)
+    # Exercise the real hash check with an isolated test payload.
+    fixture = root / "fixture.sh"
+    script = (root / READER).read_text(encoding="utf-8")
+    digest = hashlib.sha256(b"fixture").hexdigest()
+    fixture.write_text(re.sub(r"sha=[a-f0-9]{64}", "sha=" + digest, script))
+    env = {
+        "ACTIONS_ID_TOKEN_REQUEST_URL": "unused",
+        "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "unused",
+        "RUNNER_TEMP": str(tools),
+        "NIX_CONFIG": "",
+        "GITHUB_PATH": str(tools / "paths"),
+        "EXTRA_CONF": "post-build-hook =",
+    }
+    for arch, helper, code in (
+        ("armv7l", fixture, 2),
+        ("x86_64", READER, 1),
+        ("x86_64", fixture, 0),
+        ("aarch64", fixture, 0),
+    ):
+        (root / "installed").unlink(missing_ok=True)
+        env["ARCH"] = arch
+        h.expect(h.run(["bash", helper, "install"], root, env, path=[tools]), code)
+        if (root / "installed").exists() != (code == 0):
+            h.fail(
+                "installer invoked without a supported architecture and valid digest",
+            )
 
 
 def login(root: Path) -> None:
@@ -158,13 +259,15 @@ touch logged-in
         env = {
             "MODE": mode,
             "GITHUB_ENV": str(env_file),
-            "NIX_CONFIG": "FLAKEHUB_READER_NIX_CONFIG" if mode == "bad" else "",
+            "NIX_CONFIG": "substituters = https://example.invalid/?token=x"
+            if mode == "bad"
+            else "",
         }
         success = mode in {"ok", "legacy"}
         h.expect(h.run(["bash", READER], root, env, path=[tools]), int(not success))
         if success != env_file.exists():
             h.fail(f"unexpected GITHUB_ENV write for {mode}")
-        if mode in {"query", "before"} and (root / "logged-in").exists():
+        if mode in {"query", "before", "bad"} and (root / "logged-in").exists():
             h.fail(f"authenticated with bad initial hook for {mode}")
 
 
@@ -191,8 +294,58 @@ printf '%s\n' "$REMOTE"
         h.expect(h.run(["bash", "-c", step.stdout], root, env, path=[tools]), code)
 
 
+def inventory(root: Path) -> None:
+    ci = (root / WRITER).with_name("extra.yml")
+    extra = """name: Additional
+on: pull_request
+permissions: write-all
+jobs:
+  publish:
+    runs-on: ubuntu-24.04-arm
+    environment: release
+    steps:
+      - uses: DeterminateSystems/determinate-nix-action@PIN
+      - run: |
+          echo test
+          cargo install tool
+          gh release list
+"""
+    (root / "flake.nix").write_text("{}")
+    ci.write_text(extra.replace("PIN", "f" * 40))
+    h.expect(h.run([h.python315(), CHECK], root), 1, "implicit FlakeHub login")
+    pre = [h.python315(), CHECK, "--preflight"]
+    result = h.run(pre, root)
+    for finding in (
+        "publish environment=release id-token-write=True",
+        "cache-overlap=True",
+        "unlocked install",
+        "no warm coverage for aarch64-linux",
+    ):
+        h.expect(result, 0, finding)
+    ci.write_text(
+        ci.read_text(encoding="utf-8").replace(
+            "    steps:",
+            "    permissions: {}\n    steps:",
+        ),
+    )
+    h.expect(h.run([h.python315(), CHECK], root), 0)
+    writer = root / WRITER
+    original = writer.read_text(encoding="utf-8")
+    writer.write_text(
+        original.replace("[x86_64-linux]", "[x86_64-linux, aarch64-linux]"),
+    )
+    result = h.run(pre, root)
+    h.expect(result, 0, "publish environment=release id-token-write=False")
+    if "no warm coverage" in result.stdout:
+        h.fail("native matrix coverage was missed")
+    writer.write_text(original)
+    ci.unlink()
+
+
 def preflight(root: Path) -> None:
     tools = root / "preflight"
+    h.stub_tool(tools, "python3", exit_code=3)
+    (tools / "python3.15").symlink_to(h.python315())
     h.stub_tool(
         tools,
         "gh",
@@ -200,10 +353,32 @@ def preflight(root: Path) -> None:
 [[ "$1 $2 $3" == 'api --method GET' ]] || exit 1
 case "${!#}" in
   repos/example/demo) echo '{"default_branch":"main","visibility":"public"}' ;;
-  */branches/main/protection) exit 1 ;;
+  */branches/main/protection)
+    case $CASE in
+      classic) echo '{"required_pull_request_reviews":
+         {"required_approving_review_count":1},
+         "required_status_checks":{"contexts":["lint"]}}' ;;
+      split) echo '{"required_status_checks":{"checks":[{"context":"unit"}]}}' ;;
+      zero-classic) echo '{"required_pull_request_reviews":
+         {"required_approving_review_count":0},
+         "required_status_checks":{"contexts":["lint"]},"restrictions":{}}' ;;
+      *) exit 1 ;;
+    esac ;;
   */rules/branches/main)
-    if [[ $CASE == weak ]]; then echo '[{"type":"copilot_code_review"}]'
-    else echo '[{"type":"pull_request"},{"type":"required_status_checks"}]'; fi ;;
+    case $CASE in
+      weak) echo '[{"type":"copilot_code_review"}]' ;;
+      classic|zero-classic) echo '[]' ;;
+      denied-rules) exit 1 ;;
+      *)
+        count=1
+        checks='[{"context":"lint"}]'
+        if [[ $CASE == zero ]]; then count=0; fi
+        if [[ $CASE == empty || $CASE == split ]]; then checks='[]'; fi
+        printf '[{"type":"pull_request","parameters":
+          {"required_approving_review_count":%s}}]\n' "$count"
+        printf '[{"type":"required_status_checks","parameters":
+          {"required_status_checks":%s}}]\n' "$checks" ;;
+    esac ;;
   */branches/main) echo '{"protected":true}' ;;
   */environments\?*)
     echo '{"environments":[{"name":"flakehub-cache-reader"}]}'
@@ -224,7 +399,13 @@ esac
     )
     (root / "flake.nix").write_text("src = self;")
     for case, code, message in (
-        ("weak", 1, "no verified enforcement"),
+        ("weak", 1, "approving review required"),
+        ("zero", 1, "approving review required"),
+        ("empty", 1, "required status check"),
+        ("zero-classic", 1, "approving review required"),
+        ("classic", 0, 'requirements: {"approvals":1,"checks":["lint"]}'),
+        ("split", 0, 'requirements: {"approvals":1,"checks":["unit"]}'),
+        ("denied-rules", 2, "UNKNOWN"),
         ("ok", 0, "existing variables name DEMO_FLAKEHUB_CACHE"),
         ("denied", 2, "UNKNOWN"),
         ("secret", 1, "flakehub-cache-reader secrets present"),
@@ -245,8 +426,11 @@ def main() -> None:
         root = Path(directory)
         render(root)
         check_workflows(root)
+        history(root)
+        install(root)
         login(root)
         verify_hashes(root)
+        inventory(root)
         preflight(root)
 
 
