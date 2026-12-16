@@ -16,6 +16,28 @@ when it sees OIDC. Only `warm` may use this combination. Keep it out of release 
 
 Never print OIDC credentials or copy a netrc, token or Nix state into an artifact.
 
+## Installer limitations
+
+During preflight, inspect the locked inputs and VM tests for these dependencies. The helper
+omits two features of the installer Action on both validation paths, in `verify` and in shards.
+
+- **GitHub inputs.** The helper leaves Nix `access-tokens` unset. Fetches may hit unauthenticated
+  API limits or fail for private inputs. The default [`GITHUB_TOKEN`][token] covers only the
+  workflow repository. Inputs from another private repository need separately authorized access.
+  Keep those fetches out of untrusted jobs.
+- **KVM.** The helper leaves `/dev/kvm` permissions unchanged. NixOS VM tests in `nix flake check`
+  may fail or run slowly without acceleration. During approved testing, verify that the test
+  user can read and write `/dev/kvm` on each target runner. Run affected VM tests on both paths.
+
+The checker requires an exact `EXTRA_CONF`. If either dependency is unmet, keep the existing
+validation job and propose a separately reviewed integration. Before enabling the cache in the
+target repository, use an approved test repository to exercise installation, input fetching,
+the cold path, writer upload and authenticated verification.
+
+[token]: https://docs.github.com/en/actions/concepts/security/github_token
+
+## Integrate the job pair
+
 Merge [the snippet](../assets/cached-cold-job-pair.yml.snippet) under `jobs` in an approved
 validation workflow. Set `__OWNER__` and `__REPO__` to the literal repository identity.
 Reuse `__CACHE_VAR__`, `__READER_SCRIPT__` and the verified pins from the writer. Rename the
