@@ -61,8 +61,9 @@ report the blocker and the next change to propose. Keep the switch off pending v
 
 1. **preflight**. Read the [trust model](references/trust-model.md) and
    [Nix audit](references/nix-cacheability-audit.md). Use a trusted PATH with Bash, gh, jq,
-   Python 3.15+ (`python3.15` preferred, then `python3`) and mikefarah yq v4. Confirm the local
-   checkout matches the intended owner/repository.
+   Python 3.15+ and mikefarah yq v4. The audit prefers `python3.15` and falls back to `python3`.
+   The checker requires 3.15+ in both cases. An older interpreter means the audit is incomplete
+   (exit 2). Confirm the local checkout matches the intended owner/repository.
    Run [the read-only audit](scripts/verify-hosted-flakehub-settings.sh) with
    `bash "$SKILL_DIR/scripts/verify-hosted-flakehub-settings.sh" OWNER/REPO PREFIX` where
    `SKILL_DIR` is the absolute directory containing this skill. Do not execute project code.
@@ -75,7 +76,7 @@ report the blocker and the next change to propose. Keep the switch off pending v
    and verified trust. Follow the [writer procedure](references/writer-workflow.md) to render the
    [workflow](assets/flakehub-cache.yml.template). Include the [reader helper](assets/flakehub-reader.sh.template)
    even for writer-only setup because `verify` needs it. Run a full-history scan before any Nix
-   import. Only `warm` may write. Verify every NAR hash from the remote store.
+   import. Only `warm` may write. Verify the remote NAR hash of each selected output.
 3. **reader**. Require an existing or simultaneously selected writer. Use the
    [reader procedure](references/reader-integration.md) and [job pair](assets/cached-cold-job-pair.yml.snippet)
    in selected validation workflows. Use the helper's credential-free installer on both paths and

@@ -30,8 +30,10 @@ Keep the integration blocked until the incompatibility is resolved.
 - Materialize [the tests](../assets/test-flakehub-cache.py.template) as
   `scripts/test-flakehub-cache.py` with the standard rendered pair fixture (keep the sample
   `check` IDs, even when deploying a bridge) beside them at
-  `scripts/cached-cold-job-pair.yml.snippet`. Run `python3 -I scripts/test-flakehub-cache.py`
-  at the repository root. Keep trusted Python 3.15+, mikefarah yq v4 and actionlint pinned.
+  `scripts/cached-cold-job-pair.yml.snippet`. Pin trusted Python 3.15+, mikefarah yq v4 and
+  actionlint. Run `python3 -I scripts/test-flakehub-cache.py` at the repository root. If
+  `python3 --version` reports an older interpreter, use `python3.15` explicitly for both
+  the tests and the gate.
 - Propose `python3 -I scripts/flakehub-cache-check.py` (no arguments) for `CI - Lint` through
   `setup-nix-flake`. Use protected checker and policy versions independent of the candidate
   checkout. No OIDC or secrets. Fail on exit 1 for violations and 2 for incomplete input,

@@ -870,7 +870,10 @@ def audit(path: Path, workflow: Obj, config: dict[str, str]) -> list[str]:
 
 def main() -> int:
     """Run the command and preserve the distinction between input and policy errors."""
-    require(sys.version_info >= (3, 15), "Python 3.15 required")
+    require(
+        sys.version_info >= (3, 15),
+        f"Python 3.15 or newer required, found {sys.version.split()[0]}",
+    )
     if sys.argv[1:] == ["--preflight"]:
         preflight(workflows())
         return 0

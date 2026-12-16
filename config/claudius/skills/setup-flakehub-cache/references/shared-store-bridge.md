@@ -7,6 +7,11 @@ a transfer within this run only. For Tier-0 require an independently trusted pro
 approved revision or a separate signer with a pinned public key and an authenticated digest.
 Never trust an archive and a replacement key supplied together by an untrusted producer.
 
+The [checker](../assets/flakehub-cache-check.py.template) compares the full signing and import
+scripts with `BUNDLE` and `SHARD_IMPORT`. It allows a different literal `.#` target in the build
+command. If a repository already signs and imports a cache differently, preserve that workflow
+and propose a separate integration with its own reviewed checks. Keep the template checks strict.
+
 An output closure alone may omit the derivations required by an SBOM/VEX consumer. On that
 shard evaluate the pinned derivation graph locally or supply a separately verified derivation
 closure. Apply [INV-FH-11](sbom-release-boundary.md) after import and before evidence generation.
