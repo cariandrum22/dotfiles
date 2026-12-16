@@ -1,0 +1,8 @@
+{
+  "repository": "__OWNER__/__REPO__",
+  "default_branch": "__DEFAULT_BRANCH__",
+  "cache_variable": "__CACHE_VAR__",
+  "reader_script": "__READER_SCRIPT__",
+  "reader_sha256": "__READER_SHA256__",
+  "writer_sha256": "__WRITER_SHA256__"
+}

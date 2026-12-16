@@ -1,0 +1,912 @@
+#!/usr/bin/env python3
+"""Audit the protected FlakeHub workflow contract from the repository root.
+
+Exit 0 for a match, 1 for policy violations, 2 for incomplete or invalid input.
+--preflight only inventories local risks. It is never the CI gate.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+import subprocess  # noqa: S404 - fixed arguments with a trusted executable
+import sys
+from collections import defaultdict
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+Obj = dict[str, Any]
+WORKFLOWS = Path(".github/workflows")
+WRITER = WORKFLOWS / "flakehub-cache.yml"
+POLICY = Path(".github/flakehub-cache-policy.json")
+MAX_DEPTH = 16
+FRESH_STEPS = 1
+CHECKOUT_END = 2
+INSTALL_END = 3
+LOGIN_END = 4
+WRITE = "flakehub-cache-writer"
+READ = "flakehub-cache-reader"
+INSTALL = "determinatesystems/determinate-nix-action"
+NIX_INSTALLER = "determinatesystems/nix-installer-action"
+CACHE = "determinatesystems/flakehub-cache-action"
+MAGIC = "determinatesystems/magic-nix-cache-action"
+CHECKOUT = "actions/checkout"
+PIN = re.compile(r"[\w.-]+/[\w./-]+@[a-f0-9]{40}", re.IGNORECASE)
+RELEASE = re.compile(
+    r"aws-actions/|google-github-actions/auth|azure/login|actions/attest"
+    r"|cosign|docker/(?:login|build-push)-action|softprops/action-gh-release"
+    r"|gh\s+release|docker\s+push|slsa-framework/|anchore/sbom-action|sigstore/",
+    re.IGNORECASE,
+)
+CREDENTIAL = re.compile(
+    r"\bsecrets\b(?!\s*\.\s*github_token(?![\w-]))",
+    re.IGNORECASE,
+)
+FRESH = """set -euo pipefail
+test "$RUNNER_ENVIRONMENT" = github-hosted
+test ! -e /nix/store
+test ! -e /nix/var/nix/daemon-socket/socket"""
+BUNDLE = r'''set -euo pipefail
+umask 077
+root="$(nix build --no-link --no-write-lock-file --print-out-paths .#sharedTools)"
+[[ "$root" =~ ^/nix/store/[a-z0-9]{32}-[a-zA-Z0-9+._?=-]+$ ]]
+dir="$(mktemp -d "$RUNNER_TEMP/bridge.XXXXXX")"
+key="$(mktemp "$RUNNER_TEMP/key.XXXXXX")"
+trap 'unlink "$key"' EXIT
+nix key generate-secret --key-name "bridge-$GITHUB_RUN_ID-1" > "$key"
+nix key convert-secret-to-public < "$key" > "$dir/public"
+printf '%s\n' "$root" > "$dir/root"
+nix copy --to "file://$dir/cache?secret-key=$key" "$root"
+tar -cf "$RUNNER_TEMP/closure.tar" -C "$dir" cache public root
+digest="$(sha256sum "$RUNNER_TEMP/closure.tar")"
+printf 'digest=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"'''
+SHARD_IMPORT = r'''set -euo pipefail
+[[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+archive="$RUNNER_TEMP/download/closure.tar"
+printf '%s  %s\n' "$DIGEST" "$archive" | sha256sum --check -
+dir="$(mktemp -d "$RUNNER_TEMP/import.XXXXXX")"
+tar -xf "$archive" -C "$dir"
+root="$(cat "$dir/root")"
+pub="$(cat "$dir/public")"
+store="file://$dir/cache"
+nix store verify --store "$store" --trusted-public-keys "$pub" \
+  --sigs-needed 1 --recursive "$root"
+nix copy --from "$store" --option require-sigs true \
+  --trusted-public-keys "$pub" "$root"'''
+EXCLUSIVE = (
+    '[[ "$COLD/$CACHED" == success/skipped || "$COLD/$CACHED" == skipped/success ]]'
+)
+# A reusable workflow inherits its caller's event. Dispatch can also target tags.
+READER_TRIGGERS = (
+    "push",
+    "pull_request",
+    "merge_group",
+    "schedule",
+    "workflow_dispatch",
+)
+EVENTS = {*READER_TRIGGERS, "workflow_call"}
+READER_EVENT = (
+    "github.ref_type != 'tag' && "
+    f"contains(fromJSON('{json.dumps(READER_TRIGGERS, separators=(',', ':'))}'), "
+    "github.event_name)"
+)
+FORK = (
+    "(github.event_name != 'pull_request' || "
+    "github.event.pull_request.head.repo.full_name == github.repository)"
+)
+COLD = {"contents": "read", "id-token": "none"}
+OIDC = {"contents": "read", "id-token": "write"}
+POLICY_FIELDS = {
+    "repository": r"[A-Za-z0-9-]+/[\w.-]+",
+    "default_branch": r"[A-Za-z0-9_./-]+",
+    "cache_variable": r"(?!GITHUB_)[A-Z][A-Z0-9_]*_FLAKEHUB_CACHE",
+    "reader_script": r"(?:[\w-]+/)*flakehub-reader\.sh",
+    "reader_sha256": r"[a-f0-9]{64}",
+    "writer_sha256": r"[a-f0-9]{64}",
+}
+
+
+def require(valid: object, message: str) -> None:
+    """Reject incomplete inputs separately from policy findings."""
+    if not valid:
+        raise ValueError(message)
+
+
+def unique(pairs: list[tuple[str, Any]]) -> Obj:
+    """Reject duplicate mapping keys, including those in nested objects."""
+    data = dict(pairs)
+    require(len(data) == len(pairs), "duplicate key")
+    return data
+
+
+def parse(text: str) -> Obj:
+    """Decode a single mapping without last-key-wins behavior."""
+    obj: object = json.loads(text, object_pairs_hook=unique)
+    if not isinstance(obj, dict):
+        message = "expected an object"
+        raise TypeError(message)
+    return obj
+
+
+def read(path: Path) -> bytes:
+    """Confine audited inputs to regular files in this checkout."""
+    require(path.resolve().is_relative_to(Path.cwd()), "path escapes repository")
+    require(not path.is_symlink() and path.is_file(), f"invalid file {path}")
+    return path.read_bytes()
+
+
+def policy() -> dict[str, str]:
+    """Validate the complete protected contract before checking jobs."""
+    data = parse(read(POLICY).decode())
+    require(data.keys() == POLICY_FIELDS.keys(), "invalid policy fields")
+    for field, pattern in POLICY_FIELDS.items():
+        value = data[field]
+        require(isinstance(value, str) and bool(re.fullmatch(pattern, value)), field)
+    return data
+
+
+def yq(*args: str, data: bytes = b"") -> str:
+    """Convert YAML on stdin using the tooling supplied by the trusted runner."""
+    executable = shutil.which("yq")
+    if not executable:
+        message = "missing yq"
+        raise FileNotFoundError(message)
+    result = subprocess.run(  # noqa: S603 - fixed yq expressions, input via stdin
+        [executable, *args],
+        input=data,
+        capture_output=True,
+        timeout=30,
+        check=True,
+    )
+    return result.stdout.decode()
+
+
+def yaml_file(path: Path) -> Obj:
+    """Parse one YAML document while keeping diagnostics free of source text."""
+    try:
+        return parse(yq("-o=json", ".", "-", data=read(path)))
+    except (ValueError, subprocess.SubprocessError) as error:
+        message = f"{path} invalid YAML or duplicate key"
+        raise ValueError(message) from error
+
+
+def events(workflow: Obj) -> set[str]:
+    """Normalize string, list and mapping forms of workflow triggers."""
+    triggers = workflow["on"]
+    if isinstance(triggers, str):
+        return {triggers}
+    require(isinstance(triggers, (list, dict)) and bool(triggers), "invalid on")
+    require(all(isinstance(item, str) for item in triggers), "invalid trigger")
+    return set(triggers)
+
+
+def workflows() -> dict[Path, Obj]:
+    """Enumerate both extensions and validate every workflow before auditing."""
+    version = yq("--version")
+    require("mikefarah/yq" in version and "version v4." in version, "need yq v4")
+    files = {
+        p: yaml_file(p)
+        for p in sorted(WORKFLOWS.iterdir())
+        if p.suffix in {".yml", ".yaml"}
+    }
+    require(bool(files), "no workflows")
+    for path, workflow in files.items():
+        jobs = workflow.get("jobs")
+        require(isinstance(jobs, dict) and bool(jobs), f"{path} missing jobs")
+        events(workflow)
+        for job in workflow["jobs"].values():
+            validate_job(job)
+    return files
+
+
+def validate_job(job: Obj) -> None:
+    """Distinguish reusable workflow calls from jobs with executable steps."""
+    require(isinstance(job, dict), "invalid job")
+    if "uses" in job:
+        require(isinstance(job["uses"], str) and "steps" not in job, "invalid call")
+        return
+    steps = job.get("steps")
+    require(isinstance(steps, list) and bool(steps), "missing steps")
+    for step in job["steps"]:
+        require(isinstance(step, dict), "invalid step")
+        require(("uses" in step) != ("run" in step), "invalid uses/run")
+        require(isinstance(step.get("uses", step.get("run")), str), "invalid step")
+
+
+def action(step: Obj) -> str:
+    """Extract the case-insensitive name from an action reference."""
+    return str(step.get("uses", "")).split("@")[0].lower()
+
+
+def environment(job: Obj) -> str:
+    """Extract either a literal environment or its mapping name."""
+    env = job.get("environment", "")
+    return str(env.get("name") if isinstance(env, dict) else env).lower()
+
+
+def expanded(steps: list[Obj], stack: tuple[str, ...] = ()) -> list[Obj]:
+    """Inspect the local composite steps too, even when conditionally enabled."""
+    out = []
+    for step in steps:
+        out.append(step)
+        target = str(step.get("uses", ""))
+        if not target.startswith("./"):
+            continue
+        require(
+            target not in stack and len(stack) < MAX_DEPTH,
+            "recursive local action",
+        )
+        paths = [Path(target) / name for name in ("action.yml", "action.yaml")]
+        path = next((p for p in paths if p.exists()), paths[0])
+        runs = yaml_file(path)["runs"]
+        out.extend(expanded(runs.get("steps", []), (*stack, target)))
+    return out
+
+
+def _report(message: str) -> None:
+    sys.stdout.write(message + "\n")
+
+
+def _sbom_inventory() -> None:
+    """Locate closure readers without importing generators or running Nix."""
+    checker = Path(__file__).resolve()
+    skip = {".git", ".direnv", ".venv", "node_modules", "target", "__pycache__"}
+    extensions = {
+        ".bash",
+        ".go",
+        ".jq",
+        ".js",
+        ".mjs",
+        ".nix",
+        ".py",
+        ".rb",
+        ".rs",
+        ".sh",
+        ".ts",
+        ".yaml",
+        ".yml",
+    }
+    for folder, dirs, files in Path().walk(on_error=_walk_error):
+        dirs[:] = sorted(set(dirs) - skip)
+        for name in sorted(files):
+            path = folder / name
+            if path.suffix not in extensions or path.is_symlink() or not path.is_file():
+                continue
+            if path.resolve() != checker:
+                _sbom_source(path, read(path).decode(errors="replace"))
+
+
+def _walk_error(error: OSError) -> None:
+    raise error
+
+
+def _sbom_source(path: Path, source: str) -> None:
+    producer = re.search(r"\bderivers?\b|store[-_]object", source, re.IGNORECASE)
+    closure = re.search(r"nix\s+path-info|nix-store|closureInfo", source)
+    hit = producer or closure
+    if hit is None:
+        return
+    if not producer and not re.search(
+        r"sbom|\bvex\b|cyclonedx|spdx|purl|openvex",
+        f"{path} {source}",
+        re.IGNORECASE,
+    ):
+        return
+    line = source.count("\n", 0, hit.start()) + 1
+    risk = "check null deriver resolution and cold/cached SBOM/VEX equality"
+    if "--valid-derivers" in source or "resolve_deriver(" in source:
+        risk = "verify local lookup, ambiguity handling and SBOM/VEX regression"
+    elif re.search(r"store[-_]object", source, re.IGNORECASE):
+        risk = "possible silent deriver: null -> store-object downgrade"
+    _report(f"{path}:{line} REVIEW INV-FH-11 {risk}")
+
+
+def strings(value: object) -> Iterator[str]:
+    """Walk decoded scalar values, preserving newlines inside shell and expressions."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from strings(item)
+
+
+def searchable(value: object) -> str:
+    """Keep separate fields from matching across whitespace boundaries."""
+    return "\0".join(strings(value))
+
+
+def oidc(job: Obj, workflow: Obj) -> bool:
+    """Job permissions replace workflow grants, including an explicit empty map."""
+    grants = job.get("permissions", workflow.get("permissions"))
+    return grants == "write-all" or (
+        isinstance(grants, dict) and grants.get("id-token") == "write"
+    )
+
+
+def auto_login(step: Obj) -> bool:
+    """Both the composite action and its installer can log in before user steps."""
+    inputs = step.get("with", {})
+    return action(step) == INSTALL or (
+        action(step) == NIX_INSTALLER
+        and (
+            str(inputs.get("determinate", True)).lower() != "false"
+            or str(inputs.get("flakehub", False)).lower() != "false"
+        )
+    )
+
+
+def inventory_job(where: str, job: Obj, workflow: Obj) -> str:
+    """Report credential and cache interactions without printing commands."""
+    steps = expanded(job.get("steps", []))
+    text = searchable([workflow.get("env"), job, steps])
+    auth = oidc(job, workflow)
+    env = environment(job)
+    _report(f"{where} environment={env or '-'} id-token-write={auth}")
+    implicit = auth and any(auto_login(s) for s in steps)
+    if implicit:
+        _report("  REVIEW implicit FlakeHub login by the Nix installer")
+    hits = sorted(set(RELEASE.findall(text)))
+    if hits:
+        overlap = (
+            implicit or env in {WRITE, READ} or any(action(s) == CACHE for s in steps)
+        )
+        _report(f"  credentials={hits} cache-overlap={overlap}")
+    _inventory_actions([job, *steps], auth=auth)
+    if re.search(r"\b(cargo|pip3?|npm)\s+install\b", text):
+        _report("  REVIEW unlocked install and release boundary")
+    return text
+
+
+def _inventory_actions(steps: list[Obj], *, auth: bool) -> None:
+    for step in steps:
+        if "uses" in step and not PIN.fullmatch(step["uses"]):
+            _report(f"  REVIEW local or unpinned action {action(step)}")
+        if action(step) in {CACHE, MAGIC}:
+            if not auth:
+                _report("  REVIEW missing id-token: write, possible GHA fallback")
+            if step.get("with", {}).get("use-gha-cache") != "disabled":
+                _report("  REVIEW use-gha-cache enabled or unspecified")
+
+
+def preflight(files: dict[Path, Obj]) -> None:
+    """Collect local findings without running any code from the checkout."""
+    _sbom_inventory()
+    flake = read(Path("flake.nix")).decode()
+    patterns = {
+        "unfiltered src": r"\bsrc\s*=\s*(self|\./\.)\s*;",
+        "Crane dependency source": r"\bbuildDepsOnly\b",
+        "generated src": r"\bsrc\s*=\s*[\w.]*runCommand",
+        "eachDefaultSystem": r"\beachDefaultSystem\b",
+    }
+    for label, pattern in patterns.items():
+        for hit in re.finditer(pattern, flake):
+            line = flake.count("\n", 0, hit.start()) + 1
+            _report(f"flake.nix:{line} REVIEW {label}")
+    builds: dict[str, set[str]] = defaultdict(set)
+    for path, workflow in files.items():
+        for name, job in workflow["jobs"].items():
+            text = inventory_job(f"{path}:{name}", job, workflow)
+            for attr in re.findall(r"\.#[\w.-]+", text):
+                builds[attr].add(str(path))
+    for attr, paths in builds.items():
+        if len(paths) > 1:
+            _report(f"REVIEW duplicate target {attr} in {sorted(paths)}")
+    coverage(files, flake)
+
+
+def coverage(files: dict[Path, Obj], flake: str) -> None:
+    """Compare native runner and flake systems to the warm matrix."""
+    inventory = searchable([flake, [w for p, w in files.items() if p != WRITER]])
+    warm = files.get(WRITER, {}).get("jobs", {}).get("warm", {})
+    matrix = warm.get("strategy", {}).get("matrix", {})
+    plan = matrix.get("system") if isinstance(matrix, dict) else None
+    if not isinstance(plan, list):
+        plan = []
+    for system, runner in (
+        ("aarch64-linux", r"ubuntu-24\.04-arm"),
+        ("x86_64-linux", r"ubuntu-24\.04(?!-arm)"),
+    ):
+        if (system in inventory or re.search(runner, inventory)) and system not in plan:
+            _report(f"REVIEW no warm coverage for {system}")
+
+
+def condition(job: Obj) -> str:
+    """Strip only the optional GitHub expression wrapper and outer space."""
+    value = str(job.get("if", "")).strip()
+    if value.startswith("${{") and value.endswith("}}"):
+        value = value[3:-2]
+    return value.strip()
+
+
+def command(step: Obj) -> str:
+    """Return a step command for whole-script comparison."""
+    return str(step.get("run", "")).strip()
+
+
+def plain(step: Obj) -> bool:
+    """Exclude conditional, overridable and failure-tolerant setup steps."""
+    return not (step.keys() - {"name", "run", "shell", "uses", "with"}) and (
+        step.get("shell", "bash") == "bash"
+    )
+
+
+def checkout(step: Obj) -> bool:
+    """Require a checkout of the current revision without saved credentials."""
+    return (
+        action(step) == CHECKOUT
+        and plain(step)
+        and step.get("with")
+        == {
+            "persist-credentials": False,
+        }
+    )
+
+
+def empty_hook(step: Obj, path: str) -> bool:
+    """Permit only the protected, credential-free installer with fixed settings."""
+    return (
+        not step.keys() - {"name", "run", "shell", "env"}
+        and step.get("shell") == "bash"
+        and command(step) == f"bash {path} install"
+        and step.get("env")
+        == {
+            "EXTRA_CONF": "allow-import-from-derivation = false\n"
+            "substituters = https://cache.nixos.org\npost-build-hook =\n",
+        }
+    )
+
+
+def gate_valid(job: Obj, base: str) -> bool:
+    """Bind both results to their real dependencies and check exact exclusivity."""
+    cold, cached = f"{base}-cold", f"{base}-cached"
+    steps = job.get("steps", [])
+    if len(steps) != 1:
+        return False
+    step = steps[0]
+    return (
+        job.get("needs") == [cold, cached]
+        and condition(job) == "always()"
+        and job.get("permissions") == {}
+        and job.get("runs-on") == "ubuntu-24.04"
+        and not job.keys() - {"name", "if", "needs", "permissions", "runs-on", "steps"}
+        and set(step) <= {"name", "env", "run", "shell"}
+        and step.get("shell") == "bash"
+        and command(step) == EXCLUSIVE
+        and step.get("env")
+        == {
+            "COLD": "${{ needs." + cold + ".result }}",
+            "CACHED": "${{ needs." + cached + ".result }}",
+        }
+    )
+
+
+def unsafe_pair_job(job: Obj) -> bool:
+    """Reject runner and execution overrides outside the approved job shape."""
+    permitted = {
+        "name",
+        "runs-on",
+        "environment",
+        "if",
+        "permissions",
+        "steps",
+        "outputs",
+        "timeout-minutes",
+    }
+    return job.get("runs-on") not in {"ubuntu-24.04", "ubuntu-24.04-arm"} or bool(
+        job.keys() - permitted,
+    )
+
+
+def pair_errors(jobs: Obj, base: str, expected: str) -> list[str]:
+    """Compare both sides of one conditional consumer and its required gate."""
+    cold = jobs.get(f"{base}-cold", {})
+    cached = jobs.get(f"{base}-cached", {})
+    errors = []
+    if condition(cached) != expected or condition(cold) != f"!({expected})":
+        errors.append("fork guard or cold complement")
+    if (
+        environment(cached) != READ
+        or cold.get("permissions") != COLD
+        or "environment" in cold
+    ):
+        errors.append("cached/cold credentials")
+    if cold.get("runs-on") != cached.get("runs-on") or any(
+        unsafe_pair_job(job) for job in (cold, cached)
+    ):
+        errors.append("unsafe paired job overrides")
+    if CREDENTIAL.search(searchable(cold)):
+        errors.append("secret in cold path")
+    if not gate_valid(jobs.get(base, {}), base):
+        errors.append("exclusive aggregate gate")
+    steps = cached.get("steps", [])
+    other = cold.get("steps", [])
+    if (
+        len(steps) <= LOGIN_END
+        or other != steps[FRESH_STEPS:INSTALL_END] + steps[LOGIN_END:]
+    ):
+        errors.append("cached/cold steps differ")
+    if "https://cache.nixos.org" not in searchable(other[:CHECKOUT_END]):
+        errors.append("cold substituter")
+    return errors
+
+
+def credential_errors(job: Obj, workflow: Obj) -> list[str]:
+    """Check the common OIDC boundary before examining the job role."""
+    errors = []
+    context = searchable(job)
+    if RELEASE.search(context) or CREDENTIAL.search(context):
+        errors.append("release action or secret in cache context")
+    if any("continue-on-error" in step for step in job.get("steps", [])):
+        errors.append("cache steps must propagate failures")
+    if job.get("permissions") != OIDC:
+        errors.append("cache job permissions")
+    if workflow.get("defaults") or job.keys() & {
+        "env",
+        "continue-on-error",
+        "container",
+        "services",
+        "defaults",
+    }:
+        errors.append("unsafe cache job overrides")
+    steps = job.get("steps", [])
+    if not steps or not plain(steps[0]) or command(steps[0]) != FRESH:
+        errors.append("fresh hosted runner check")
+    if len(steps) < CHECKOUT_END or not checkout(steps[1]):
+        errors.append("credential-free checkout")
+    if any(
+        action(s)
+        in {MAGIC, "actions/cache", "actions/cache/save", "actions/cache/restore"}
+        for s in steps
+    ):
+        errors.append("GHA cache mixed with FlakeHub")
+    return errors
+
+
+def reader_errors(job: Obj, path: str) -> list[str]:
+    """Require the empty hook and reviewed authentication script in order."""
+    errors = []
+    steps = job.get("steps", [])
+    if job.get("environment") != {"name": READ, "deployment": False}:
+        errors.append("reader environment")
+    if len(steps) < INSTALL_END or not empty_hook(steps[2], path):
+        errors.append("reader requires empty post-build-hook")
+    if (
+        len(steps) < LOGIN_END
+        or not plain(steps[3])
+        or command(steps[3]) != f"bash {path}"
+    ):
+        errors.append("missing flakehub-reader.sh")
+    return errors
+
+
+def step_errors(
+    step: Obj,
+    *,
+    warm: bool,
+    reader: bool,
+    path: str,
+) -> list[str]:
+    """Validate action pins and cache usage in any job or reusable call."""
+    errors = []
+    if "uses" in step and not PIN.fullmatch(step["uses"]):
+        errors.append("uses requires full commit SHA")
+    inputs = step.get("with", {})
+    if action(step) == CACHE:
+        if not warm:
+            errors.append("flakehub-cache-action outside protected warm")
+        if inputs.get("use-gha-cache") != "disabled":
+            errors.append("use-gha-cache must be disabled")
+        if inputs.get("diagnostic-endpoint") != "":  # noqa: PLC1901 - null fails
+            errors.append("cache diagnostics must be disabled")
+    if action(step) == MAGIC and str(inputs.get("use-flakehub")).lower() != "false":
+        errors.append("implicit FlakeHub writer")
+    if (
+        not reader
+        and not empty_hook(step, path)
+        and re.search(
+            r"flakehub-reader\.sh|determinate-nixd\s+login",
+            command(step),
+        )
+    ):
+        errors.append("reader login outside reader")
+    return errors
+
+
+def history_valid(history: Obj) -> bool:
+    """Require an unconditional ignore-file guard before the full history scan."""
+    steps = history.get("steps", [])
+    if len(steps) != CHECKOUT_END:
+        return False
+    fetch, scan = steps
+    lines = command(scan).splitlines()
+    guard = [
+        "set -euo pipefail",
+        'test "$(git rev-parse --is-shallow-repository)" = false',
+        "test ! -e .gitleaksignore",
+        "test ! -L .gitleaksignore",
+    ]
+    return (
+        history.get("permissions") == COLD
+        and not history.keys() - {"name", "if", "runs-on", "permissions", "steps"}
+        and history.get("runs-on") == "ubuntu-24.04"
+        and plain(fetch)
+        and action(fetch) == CHECKOUT
+        and fetch.get("with") == {"fetch-depth": 0, "persist-credentials": False}
+        and plain(scan)
+        and scan.get("shell") == "bash"
+        and lines[: len(guard)] == guard
+        and "sha256sum --check -" in command(scan)
+        and lines[-1]
+        == (
+            '"$RUNNER_TEMP/gitleaks" git --log-opts="--all --full-history" '
+            "--redact=100 --ignore-gitleaks-allow --gitleaks-ignore-path=/dev/null ."
+        )
+    )
+
+
+def writer_errors(workflow: Obj, config: dict[str, str]) -> list[str]:
+    """Check trigger, history, writer and verification dependencies."""
+    errors = []
+    branch = config["default_branch"]
+    var = config["cache_variable"]
+    guard = (
+        f"github.ref == 'refs/heads/{branch}' && github.ref_protected"
+        f" && vars.{var} == 'enabled'"
+    )
+    if workflow["on"] != {"push": {"branches": [branch]}, "workflow_dispatch": None}:
+        errors.append("writer triggers")
+    if workflow.get("permissions") != {} or RELEASE.search(searchable(workflow)):
+        errors.append("writer workflow permissions or release credentials")
+    jobs = workflow["jobs"]
+    if set(jobs) != {"history", "warm", "verify"} or any(
+        condition(j) != guard for j in jobs.values()
+    ):
+        errors.append("protected default branch and switch")
+    history = jobs.get("history", {})
+    warm = jobs.get("warm", {})
+    verify = jobs.get("verify", {})
+    if not history_valid(history) or warm.get("needs") != "history":
+        errors.append("history dependency and full gitleaks scan")
+    if environment(warm) != WRITE or [action(s) for s in warm.get("steps", [])] != [
+        "",
+        CHECKOUT,
+        INSTALL,
+        CACHE,
+        "",
+    ]:
+        errors.append("invalid warm steps or environment")
+    if (
+        verify.get("needs") != "warm"
+        or environment(verify) != READ
+        or "narHash" not in searchable(verify)
+        or "https://cache.flakehub.com" not in searchable(verify)
+    ):
+        errors.append("missing direct verify")
+    return errors
+
+
+def reader_events(workflow: Obj) -> bool:
+    """Require an allowlisted event and branch-filtered pushes."""
+    triggers = events(workflow)
+    if not triggers <= EVENTS:
+        return False
+    if "push" not in triggers:
+        return True
+    on = workflow["on"]
+    push = on.get("push") if isinstance(on, dict) else None
+    return (
+        isinstance(push, dict)
+        and bool(push.get("branches"))
+        and not {"tags", "tags-ignore"}.intersection(push)
+    )
+
+
+def shard_valid(job: Obj, base: str, path: str) -> bool:
+    """Require digest binding before unpacking and signature checks before import."""
+    steps = job.get("steps", [])
+    if len(steps) <= LOGIN_END:
+        return False
+    verify = steps[3]
+    commands = command(verify).splitlines()
+    expected = (
+        "${{ needs."
+        + base
+        + "-cached.outputs.digest || needs."
+        + base
+        + "-cold.outputs.digest }}"
+    )
+    return (
+        job.get("permissions") == COLD
+        and condition(job) == f"always() && needs.{base}.result == 'success'"
+        and job.get("runs-on") in {"ubuntu-24.04", "ubuntu-24.04-arm"}
+        and not job.keys()
+        - {
+            "name",
+            "if",
+            "needs",
+            "strategy",
+            "runs-on",
+            "permissions",
+            "steps",
+            "timeout-minutes",
+        }
+        and not any("continue-on-error" in step for step in steps)
+        and checkout(steps[0])
+        and empty_hook(steps[1], path)
+        and action(steps[2]) == "actions/download-artifact"
+        and plain(steps[2])
+        and steps[2].get("with")
+        == {
+            "name": "closure-" + expected,
+            "path": "${{ runner.temp }}/download",
+            "digest-mismatch": "error",
+        }
+        and verify.get("env") == {"DIGEST": expected}
+        and verify.get("shell") == "bash"
+        and not verify.keys() - {"name", "shell", "run", "env"}
+        and commands == SHARD_IMPORT.splitlines()
+    )
+
+
+def signed_bundle(step: Obj) -> bool:
+    """Match the reviewed signing procedure, allowing a project-specific target."""
+    normalized = re.sub(
+        r"(?<=--print-out-paths )\.#[a-zA-Z0-9_.+-]+",
+        ".#sharedTools",
+        command(step),
+        count=1,
+    )
+    return (
+        not step.keys() - {"name", "id", "shell", "run"}
+        and step.get("id") == "bundle"
+        and step.get("shell") == "bash"
+        and normalized == BUNDLE
+    )
+
+
+def bridge_errors(jobs: Obj, base: str, path: str) -> list[str]:
+    """Restrict a dedicated bridge workflow to its producers, gate and shards."""
+    cold, cached = f"{base}-cold", f"{base}-cached"
+    if cached not in jobs:
+        return []
+    outputs = {"digest": "${{ steps.bundle.outputs.digest }}"}
+    if any(jobs.get(name, {}).get("outputs") != outputs for name in (cold, cached)):
+        return ["bridge digest output"]
+    steps = jobs[cached].get("steps", [])
+    if len(steps) != LOGIN_END + 2 or not signed_bundle(steps[LOGIN_END]):
+        return ["missing signed bundle"]
+    upload = steps[-1]
+    if (
+        action(upload) != "actions/upload-artifact"
+        or not plain(upload)
+        or upload.get("with")
+        != {
+            "name": "closure-${{ steps.bundle.outputs.digest }}",
+            "path": "${{ runner.temp }}/closure.tar",
+            "if-no-files-found": "error",
+            "retention-days": 1,
+        }
+    ):
+        return ["bridge artifact name, path or upload policy"]
+    shards = set(jobs) - {cold, cached, base}
+    if not shards or any(
+        jobs[name].get("needs") != [base, cold, cached]
+        or not shard_valid(jobs[name], base, path)
+        for name in shards
+    ):
+        return ["unsafe or unverified bridge shard"]
+    context = searchable(jobs)
+    if RELEASE.search(context) or CREDENTIAL.search(context):
+        return ["bridge credentials or release action"]
+    return []
+
+
+def audit_pairs(workflow: Obj, expected: str) -> list[str]:
+    """Include orphaned jobs when checking every reserved pair name."""
+    jobs = workflow["jobs"]
+    pairs = {
+        name.rsplit("-", 1)[0] for name in jobs if name.endswith(("-cached", "-cold"))
+    }
+    errors = []
+    if "env" in workflow and (
+        pairs or any(environment(job) in {WRITE, READ} for job in jobs.values())
+    ):
+        errors.append("workflow env forbidden for cache jobs")
+    return errors + [
+        f"{base} {err}"
+        for base in sorted(pairs)
+        for err in pair_errors(jobs, base, expected)
+    ]
+
+
+def audit(path: Path, workflow: Obj, config: dict[str, str]) -> list[str]:
+    """Check all jobs including those outside the dedicated cache workflow."""
+    errors = writer_errors(workflow, config) if path == WRITER else []
+    jobs = workflow["jobs"]
+    var, repo = config["cache_variable"], config["repository"]
+    expected = (
+        f"vars.{var} == 'enabled' && github.repository == '{repo}' && "
+        f"{READER_EVENT} && {FORK}"
+    )
+    reader_path = config["reader_script"]
+    for name, job in jobs.items():
+        env = environment(job)
+        warm = path == WRITER and name == "warm" and env == WRITE
+        found = []
+        if (env == WRITE and not warm) or "${{" in env:
+            found.append("unapproved writer or dynamic environment")
+        steps = job.get("steps", [])
+        if not warm and oidc(job, workflow) and any(auto_login(s) for s in steps):
+            found.append("implicit FlakeHub login outside protected warm")
+        for step in [job, *steps]:
+            found += step_errors(
+                step,
+                warm=warm,
+                reader=env == READ,
+                path=reader_path,
+            )
+        if env in {WRITE, READ}:
+            found += credential_errors(job, workflow)
+        if env == READ:
+            found += reader_errors(job, reader_path)
+            if path != WRITER and (
+                not name.endswith("-cached") or not reader_events(workflow)
+            ):
+                found.append("reader triggers or missing pair")
+        errors.extend(f"{name} {message}" for message in found)
+    errors.extend(audit_pairs(workflow, expected))
+    errors.extend(bridge_errors(jobs, "shared-store", reader_path))
+    errors.extend(bridge_errors(jobs, "prepare", reader_path))
+    return errors
+
+
+def main() -> int:
+    """Run the command and preserve the distinction between input and policy errors."""
+    require(sys.version_info >= (3, 15), "Python 3.15 required")
+    if sys.argv[1:] == ["--preflight"]:
+        preflight(workflows())
+        return 0
+    require(len(sys.argv) == 1, "unexpected arguments")
+    config = policy()
+    files = workflows()
+    errors = [
+        f"{path} {message}"
+        for path, workflow in files.items()
+        for message in audit(path, workflow, config)
+    ]
+    for path, field in (
+        (WRITER, "writer_sha256"),
+        (Path(config["reader_script"]), "reader_sha256"),
+    ):
+        if (
+            not path.is_file()
+            or hashlib.sha256(read(path)).hexdigest() != config[field]
+        ):
+            errors.append(f"{path} missing or changed protected input")
+    for message in errors:
+        sys.stderr.write(f"ERROR {message}\n")
+    return int(bool(errors))
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (
+        OSError,
+        ValueError,
+        LookupError,
+        TypeError,
+        AttributeError,
+        RecursionError,
+        subprocess.SubprocessError,
+    ) as exc:
+        sys.stderr.write(f"INPUT {exc}\n")
+        raise SystemExit(2) from None

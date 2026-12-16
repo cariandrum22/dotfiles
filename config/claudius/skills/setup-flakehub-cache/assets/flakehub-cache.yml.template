@@ -1,0 +1,122 @@
+# Resolve each tag with gh api repos/OWNER/REPO/commits/refs/tags/TAG --jq .sha
+# Inspect action.yml and nested action runtimes at those SHAs before use.
+name: CI - FlakeHub Cache
+
+on:
+  push:
+    branches: ["__DEFAULT_BRANCH__"]
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: flakehub-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  history:
+    if: &protected github.ref == 'refs/heads/__DEFAULT_BRANCH__' && github.ref_protected && vars.__CACHE_VAR__ == 'enabled'
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, id-token: none }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Scan all refs before Nix
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse --is-shallow-repository)" = false
+          test ! -e .gitleaksignore
+          test ! -L .gitleaksignore
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$archive"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $archive" | sha256sum --check -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --log-opts="--all --full-history" --redact=100 --ignore-gitleaks-allow --gitleaks-ignore-path=/dev/null .
+
+  warm:
+    needs: history
+    if: *protected
+    environment: flakehub-cache-writer
+    permissions: { contents: read, id-token: write }
+    strategy: &systems
+      fail-fast: false
+      matrix:
+        system: [x86_64-linux]
+    runs-on: &runner ${{ matrix.system == 'aarch64-linux' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    outputs:
+      hashes: ${{ steps.warm.outputs.hashes }}
+      hashes_arm: ${{ steps.warm.outputs.hashes_arm }}
+    steps:
+      - &fresh
+        name: Require a fresh hosted runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test ! -e /nix/store
+          test ! -e /nix/var/nix/daemon-socket/socket
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: DeterminateSystems/determinate-nix-action@cd3e3d6d91e9e7ba9b416a3ad5e5ea1fbc2c072f # v3.25.0
+        with:
+          extra-conf: "allow-import-from-derivation = false"
+      - uses: DeterminateSystems/flakehub-cache-action@8b985f8a10a3b496a5d0373e30c8d3eeecb7f412 # v3.25.0
+        with:
+          use-gha-cache: disabled
+          diagnostic-endpoint: ""
+      - name: Build warm-plan and record each output
+        id: warm
+        shell: bash
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          set -euo pipefail
+          hook="$(nix config show post-build-hook)"
+          test -n "$hook"
+          targets=(".#devShells.$SYSTEM.default")
+          nix build --no-write-lock-file --no-link --print-out-paths "${targets[@]}" > "$RUNNER_TEMP/paths"
+          mapfile -t paths < "$RUNNER_TEMP/paths"
+          test "${#paths[@]}" -gt 0
+          hashes="$(nix path-info --json --json-format 1 "${paths[@]}" |
+            jq -ce 'map_values(.narHash) | select(length > 0 and all(.[]; type == "string" and length > 0))')"
+          jq -e --args 'keys == ($ARGS.positional | unique)' "${paths[@]}" <<<"$hashes" >/dev/null
+          key=hashes
+          if [[ "$SYSTEM" == aarch64-linux ]]; then key=hashes_arm; fi
+          printf '%s=%s\n' "$key" "$hashes" >>"$GITHUB_OUTPUT"
+
+  verify:
+    needs: warm
+    if: *protected
+    environment: { name: flakehub-cache-reader, deployment: false }
+    permissions: { contents: read, id-token: write }
+    strategy: *systems
+    runs-on: *runner
+    steps:
+      - *fresh
+      - *checkout
+      - shell: bash
+        run: bash __READER_SCRIPT__ install
+        env:
+          EXTRA_CONF: |
+            allow-import-from-derivation = false
+            substituters = https://cache.nixos.org
+            post-build-hook =
+      - run: bash __READER_SCRIPT__
+      - name: Compare every remote NAR hash
+        shell: bash
+        env:
+          EXPECTED: ${{ needs.warm.outputs[matrix.system == 'aarch64-linux' && 'hashes_arm' || 'hashes'] }}
+        run: |
+          set -euo pipefail
+          jq -e 'type == "object" and length > 0 and all(.[]; type == "string" and length > 0)' <<<"$EXPECTED" >/dev/null
+          mapfile -t paths < <(jq -r 'keys[]' <<<"$EXPECTED")
+          test "${#paths[@]}" -gt 0
+          for attempt in {1..6}; do
+            if nix path-info --store https://cache.flakehub.com --option narinfo-cache-negative-ttl 0 --json --json-format 1 "${paths[@]}" |
+              jq -e --argjson expected "$EXPECTED" 'map_values(.narHash) == $expected' >/dev/null; then
+              exit 0
+            fi
+            if ((attempt < 6)); then sleep 10; fi
+          done
+          exit 1

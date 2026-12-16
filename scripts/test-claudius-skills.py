@@ -2890,7 +2890,8 @@ def check_assurance_route_skills(errors: list[str]) -> None:
                 )
 
 
-RELEASE_BINDING_STUB_GH = """#!/usr/bin/env bash
+# Nix build sandboxes provide Bash on PATH but may lack /usr/bin/env.
+RELEASE_BINDING_STUB_GH = f"""#!{shutil.which("bash") or "/bin/bash"}
 # Stub gh: authenticated; every attestation names $STUB_COMMIT in run/1.
 if [ "$1" = auth ]; then exit 0; fi
 printf '%s\\trun/1\\trefs/tags/v1\\tsigner\\n' "$STUB_COMMIT"

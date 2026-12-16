@@ -1,0 +1,21 @@
+version: 1
+name: setup-flakehub-cache
+description: >-
+  Set up read/write-separated FlakeHub Cache for a Nix flake repository on GitHub Actions
+  while preserving supply-chain, OIDC, SBOM, and release boundaries: read-only preflight audit
+  (visibility, branch protection, OIDC subject isolation, Nix cacheability), missing Deriver
+  recovery and cold/cached SBOM and VEX equivalence tests, a protected-default-branch
+  warm-and-verify workflow with pre-Nix full-history gitleaks scanning, read-only reader integration
+  with empty post-build-hook and fork-PR cold fallback, an optional signed shared-store bridge for
+  high-fanout or Tier-0 manufacturing matrices, and a fail-closed workflow audit gate. Produces files,
+  audit reports, and hosted-setting change plans; never approves releases, modifies hosted settings
+  without explicit approval, or mixes cache credentials with release credentials.
+  Use only when the user explicitly requests this skill.
+targets:
+  claude-code:
+    invocation: manual
+    argument-hint: "[components=preflight,writer,reader,shared-store,audit-gate] [prefix=<ENV_PREFIX>]"
+  codex:
+    allow-implicit-invocation: false
+  opencode:
+    invocation: manual

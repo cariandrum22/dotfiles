@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ -z ${NIX_CONFIG:-} ]] || exit 1
+
+# The composite installer Action logs in automatically when it sees OIDC.
+# Install the same pinned Linux release without credentials on both paths.
+if [[ $# == 1 && $1 == install ]]; then
+  unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN
+  system="$(uname -m)-linux"
+  case "$system" in
+  x86_64-linux) sha=3feff37da1ddc2b08c814706b7e595aca661639a42b96643c7011a08fb3c376c ;;
+  aarch64-linux) sha=9aefa60fec47b94293e6553331074466afd75080df6d8ec7d897737e7c62376a ;;
+  *) exit 2 ;;
+  esac
+  installer="$(mktemp "$RUNNER_TEMP/nix-installer.XXXXXX")"
+  trap 'unlink "$installer"' EXIT
+  curl -fsSL "https://install.determinate.systems/nix/tag/v3.25.0/nix-installer-$system" -o "$installer"
+  printf '%s  %s\n' "$sha" "$installer" | sha256sum --check -
+  chmod 700 "$installer"
+  sudo "$installer" install linux --determinate --no-confirm --no-modify-profile \
+    --diagnostic-endpoint "" --extra-conf "trusted-users = root $(id -un)" "${EXTRA_CONF:?}"
+  printf '%s\n' /usr/local/bin /nix/var/nix/profiles/default/bin "$HOME/.nix-profile/bin" >>"$GITHUB_PATH"
+  exit 0
+fi
+[[ $# == 0 ]] || exit 2
+
+# A failing nix command must not look like an empty hook.
+check_hook() {
+  local hook
+  hook="$(nix config show post-build-hook)"
+  test -z "$hook"
+}
+
+check_hook
+substituters="$(nix config show substituters)"
+cache=https://cache.flakehub.com
+[[ ${substituters%/} == https://cache.nixos.org ]] || exit 1
+export NIX_CONFIG="substituters = $substituters $cache"
+
+if determinate-nixd login github-actions --help >/dev/null 2>&1; then
+  determinate-nixd login github-actions
+else
+  determinate-nixd login github-action
+fi
+
+check_hook
+nix config show substituters | tr ' ' '\n' | grep -Ex 'https://cache\.flakehub\.com/?'
+
+delimiter=FLAKEHUB_READER_NIX_CONFIG
+if [[ "$NIX_CONFIG" == *$'\r'* ]] || grep -Fxq "$delimiter" <<<"$NIX_CONFIG" ||
+  grep -Eiq 'access-tokens|secret-key|://[^/ ]+@' <<<"$NIX_CONFIG"; then
+  exit 1
+fi
+printf 'NIX_CONFIG<<%s\n%s\n%s\n' "$delimiter" "$NIX_CONFIG" "$delimiter" >>"$GITHUB_ENV"

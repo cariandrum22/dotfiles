@@ -156,6 +156,16 @@ skills:
       features that depend on the plan, gates deferred until their lists have
       entries, and the hook IDs expected before the lint workflow.
 
+  setup-flakehub-cache:
+    topic: foundation
+    role: building-block
+    exposure: primary
+    future_action: keep
+    successor: []
+    rationale: >-
+      Audit Nix CI read-only by default. Opt in to a protected FlakeHub writer,
+      isolated readers, signed closure transfer and a workflow policy check.
+
   setup-nix-flake:
     topic: foundation
     role: substrate

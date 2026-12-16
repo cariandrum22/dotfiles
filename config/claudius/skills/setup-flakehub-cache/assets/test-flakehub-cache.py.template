@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Run the deployed checker against isolated copies of the protected files."""
+
+import json
+import shutil
+import subprocess  # noqa: S404 - fixed arguments with a trusted executable
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+SCRIPTS = Path(__file__).resolve().parent
+CHECKER = SCRIPTS / "flakehub-cache-check.py"
+POLICY = Path(".github/flakehub-cache-policy.json")
+WRITER = Path(".github/workflows/flakehub-cache.yml")
+CI = WRITER.with_name("ci.yaml")
+PAIR = SCRIPTS / "cached-cold-job-pair.yml.snippet"
+HEADER = "name: CI\non: [pull_request, merge_group]\npermissions: {}\njobs:\n"
+INSTALLER = "DeterminateSystems/determinate-nix-action@" + "a" * 40
+EXTRA = "  extra:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: " + INSTALLER
+CASES = (
+    (
+        CI,
+        HEADER,
+        HEADER
+        + EXTRA.replace("    steps:", "    permissions: {id-token: write}\n    steps:")
+        + "\n",
+        "implicit FlakeHub login",
+    ),
+    (
+        CI,
+        HEADER,
+        HEADER.replace("permissions: {}", "permissions: write-all")
+        + EXTRA.replace("    steps:", "    environment: release\n    steps:")
+        + "\n",
+        "implicit FlakeHub login",
+    ),
+    (
+        CI,
+        "run: nix flake check --no-write-lock-file",
+        "run: |\n          echo ${{\n          secrets.TOKEN }}",
+        "release action or secret",
+    ),
+    (CI, "jobs:", "env: {BASH_ENV: ./x.sh}\njobs:", "workflow env"),
+    (
+        CI,
+        "jobs:",
+        "env:\n  NIX_CONFIG: extra-substituters = https://example.invalid\njobs:",
+        "workflow env",
+    ),
+    (WRITER, "jobs:", "env: {BASH_ENV: ./x.sh}\njobs:", "workflow env"),
+    (WRITER, "test ! -e .gitleaksignore", "true", "history dependency"),
+    (WRITER, "test ! -L .gitleaksignore", "true", "history dependency"),
+    (
+        CI,
+        "- *check-build",
+        "- uses: DeterminateSystems/flakehub-cache-action@" + "a" * 40,
+        "outside protected warm",
+    ),
+    (WRITER, "use-gha-cache: disabled", "", "use-gha-cache must be disabled"),
+    (CI, "post-build-hook =", "", "empty post-build-hook"),
+    (CI, "github.ref_type !=", "github.ref_type ==", "fork guard"),
+    (CI, 'workflow_dispatch"]', 'workflow_call"]', "fork guard"),
+    (CI, "github.event_name !=", "github.event_name ==", "fork guard"),
+    (WRITER, "needs: history", "", "history dependency"),
+    (
+        CI,
+        "- *check-build",
+        "- uses: aws-actions/configure-aws-credentials@" + "b" * 40,
+        "release action",
+    ),
+    (CI, "- *check-build", "- uses: actions/attest@" + "c" * 40, "release action"),
+    (
+        CI,
+        "name: Check flake\n        run: nix",
+        "name: Check flake\n        continue-on-error: true\n        run: nix",
+        "propagate failures",
+    ),
+    (CI, "test ! -e /nix/store", "true", "fresh hosted runner"),
+    (CI, "uses: actions/checkout@", "uses: actions/checkout@v4 #", "full commit SHA"),
+    (CI, "success/skipped", "skipped/skipped", "exclusive aggregate"),
+    (CI, "if: always()", "if: success()", "exclusive aggregate"),
+    (CI, "needs.check-cold.result", "needs.check-cached.result", "exclusive aggregate"),
+    (CI, "id-token: none", "id-token: write", "cached/cold credentials"),
+    (CI, "bash ", "echo ", "missing flakehub-reader.sh"),
+    (CI, "- *check-build", "- run: echo ${{ secrets['TOKEN'] }}", "secret"),
+    (CI, "pull_request, merge_group", "workflow_run", "reader triggers"),
+    (CI, "pull_request, merge_group", "push", "reader triggers"),
+    (WRITER, "workflow_dispatch:", "pull_request_target:", "writer triggers"),
+    (WRITER, "github.ref_protected", "true", "protected default branch"),
+    (WRITER, "--ignore-gitleaks-allow", "", "history dependency"),
+    (WRITER, "narHash", "hash", "missing direct verify"),
+)
+
+
+def expect(root: Path, code: int, message: str) -> None:
+    """Run the protected checker and require the expected exit and diagnostic."""
+    run = subprocess.run(  # noqa: S603 - trusted local checker, isolated fixture
+        [sys.executable, "-I", str(CHECKER)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if run.returncode != code or message not in run.stderr:
+        error = f"wanted {code} {message!r}, got {run.returncode} {run.stderr}"
+        raise AssertionError(error)
+
+
+def mutate(root: Path, path: Path, old: str, new: str, message: str) -> None:
+    """Change one property and restore the pristine fixture after checking it."""
+    file = root / path
+    original = file.read_text(encoding="utf-8")
+    if old not in original:
+        error = f"update the fixture for {message}"
+        raise AssertionError(error)
+    file.write_text(original.replace(old, new))
+    expect(root, 1, message)
+    file.write_text(original)
+
+
+def invalid_inputs(root: Path) -> None:
+    """Ensure broken configuration and absent workflows fail closed."""
+    file = root / POLICY
+    original = file.read_text(encoding="utf-8")
+    for broken in ("{", '{"x":1,"x":2}', "{}"):
+        file.write_text(broken)
+        expect(root, 2, "INPUT")
+    file.write_text(original)
+    (root / CI).write_text("jobs: {}\njobs: {}\n")
+    expect(root, 2, "duplicate key")
+    (root / CI).write_text("jobs: [")
+    expect(root, 2, "INPUT")
+    (root / CI).unlink()
+    (root / WRITER).unlink()
+    expect(root, 2, "no workflows")
+
+
+def main() -> None:
+    """Run the command and preserve the distinction between input and policy errors."""
+    reader = Path(json.loads(POLICY.read_text(encoding="utf-8"))["reader_script"])
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for path in (WRITER, POLICY, reader):
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, root / path)
+        (root / CI).write_text(HEADER + PAIR.read_text(encoding="utf-8"))
+        expect(root, 0, "")
+        for case in CASES:
+            mutate(root, *case)
+        mutate(root, reader, "check_hook", "skip_hook", "changed protected input")
+        invalid_inputs(root)
+    sys.stdout.write(f"Passed pair, {len(CASES) + 1} violations and 6 invalid inputs\n")
+
+
+if __name__ == "__main__":
+    main()
