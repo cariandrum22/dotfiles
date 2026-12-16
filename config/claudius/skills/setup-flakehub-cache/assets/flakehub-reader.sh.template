@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# A failing nix command must not look like an empty hook.
+check_hook() {
+  local hook
+  hook="$(nix config show post-build-hook)"
+  test -z "$hook"
+}
+
+check_hook
+substituters="$(nix config show substituters)"
+cache=https://cache.flakehub.com
+export NIX_CONFIG="${NIX_CONFIG:-}"$'\n'"substituters = $substituters $cache"
+
+if determinate-nixd login github-actions --help >/dev/null 2>&1; then
+  determinate-nixd login github-actions
+else
+  determinate-nixd login github-action
+fi
+
+check_hook
+nix config show substituters | tr ' ' '\n' | grep -Ex 'https://cache\.flakehub\.com/?'
+
+delimiter=FLAKEHUB_READER_NIX_CONFIG
+if [[ "$NIX_CONFIG" == *$'\r'* ]] || grep -Fxq "$delimiter" <<<"$NIX_CONFIG" ||
+  grep -Eiq 'access-tokens|secret-key|://[^/ ]+@' <<<"$NIX_CONFIG"; then
+  exit 1
+fi
+printf 'NIX_CONFIG<<%s\n%s\n%s\n' "$delimiter" "$NIX_CONFIG" "$delimiter" >>"$GITHUB_ENV"

@@ -391,6 +391,7 @@
           sharedClaudiusSources = "^config/claudius/";
           # Every tool the skill tests run; a missing one fails a test.
           claudiusSkillTestTools = with pkgs; [
+            actionlint
             bash
             coreutils
             diffutils

@@ -79,6 +79,9 @@ skills:
   setup-nix-flake:
     category: foundation
     kind: bootstrap
+  setup-flakehub-cache:
+    category: foundation
+    kind: building-block
   setup-just:
     category: foundation
     kind: bootstrap

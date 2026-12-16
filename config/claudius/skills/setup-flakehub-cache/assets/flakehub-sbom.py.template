@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Resolve Nix path-info JSON or compare independent SBOM and VEX runs (INV-FH-11).
+
+resolve < path-info.json > resolved.json
+compare COLD_DIRECTORY CACHED_DIRECTORY
+Exit 1 for a policy violation, 2 for unavailable or invalid evidence.
+"""
+
+import json
+import re
+import shutil
+import subprocess  # noqa: S404 - fixed local Nix queries
+import sys
+from pathlib import Path
+from typing import Any
+
+STORE_PATH = re.compile(
+    r"/nix/store/[0-9abcdfghijklmnpqrsvwxyz]{32}-[A-Za-z0-9+._?=-]+",
+)
+Record = dict[str, Any]
+Closure = dict[str, Record]
+
+
+class ViolationError(Exception):
+    """A derivation or a generated document violates INV-FH-11."""
+
+
+def _unique(pairs: list[tuple[str, Any]]) -> Record:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        message = "duplicate JSON key"
+        raise ValueError(message)
+    return result
+
+
+def _closure(raw: bytes) -> Closure:
+    data = json.loads(raw, object_pairs_hook=_unique)
+    if not isinstance(data, dict) or not data:
+        message = "expected nonempty nix path-info --json --json-format 1"
+        raise ValueError(message)
+    for path, info in data.items():
+        if not STORE_PATH.fullmatch(path) or not isinstance(info, dict):
+            message = "invalid Nix store record"
+            raise ValueError(message)
+        if not isinstance(info.get("narHash"), str) or not info["narHash"]:
+            message = f"missing narHash for {path}"
+            raise ValueError(message)
+    return data
+
+
+def _query(*args: str) -> list[str]:
+    executable = shutil.which("nix-store")
+    if not executable:
+        message = "nix-store unavailable"
+        raise FileNotFoundError(message)
+    result = subprocess.run(  # noqa: S603 - validated store paths, no shell
+        [executable, *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    return result.stdout.splitlines()
+
+
+def resolve_deriver(path: str, declared: object) -> str | None:
+    """Return a verified producer, or None after a successful empty local query."""
+    if not STORE_PATH.fullmatch(path):
+        message = "invalid output path"
+        raise ValueError(message)
+    if declared is None:
+        candidates = _query("--query", "--valid-derivers", path)
+        if not candidates:
+            # An unknown path or failed query is never evidence for store-object.
+            _query("--check-validity", path)
+            return None
+        if len(candidates) != 1:
+            message = f"ambiguous derivers for {path}"
+            raise ViolationError(message)
+        declared = candidates[0]
+    if (
+        not isinstance(declared, str)
+        or not STORE_PATH.fullmatch(declared)
+        or not declared.endswith(".drv")
+    ):
+        message = f"invalid deriver for {path}"
+        raise ValueError(message)
+    if path not in _query("--query", "--outputs", declared):
+        message = f"derivation does not produce {path}"
+        raise ViolationError(message)
+    return declared
+
+
+def _resolve() -> None:
+    data = _closure(sys.stdin.buffer.read())
+    for path, info in data.items():
+        info["deriver"] = resolve_deriver(path, info.get("deriver"))
+    # Never stream partial results if a later producer is ambiguous.
+    json.dump(data, sys.stdout, sort_keys=True)
+    sys.stdout.write("\n")
+
+
+def _evidence(root: Path) -> tuple[Closure, Closure]:
+    raw = _closure((root / "path-info.json").read_bytes())
+    resolved = _closure((root / "resolved.json").read_bytes())
+    if raw.keys() != resolved.keys():
+        message = "resolution changed the closure"
+        raise ViolationError(message)
+    for path, info in raw.items():
+        drv = resolved[path]["deriver"]
+        if drv is not None and not (
+            isinstance(drv, str) and STORE_PATH.fullmatch(drv) and drv.endswith(".drv")
+        ):
+            message = f"malformed resolved deriver for {path}"
+            raise ValueError(message)
+        if (info.get("deriver") is not None and info["deriver"] != drv) or (
+            info | {"deriver": drv} != resolved[path]
+        ):
+            message = f"resolution changed known metadata for {path}"
+            raise ViolationError(message)
+    return raw, resolved
+
+
+def _compare(cold: Path, cached: Path) -> None:
+    before, expected = _evidence(cold)
+    after, actual = _evidence(cached)
+    if expected.keys() != actual.keys():
+        message = "different closure paths"
+        raise ViolationError(message)
+    recovered = 0
+    for path, info in expected.items():
+        if (info["narHash"], info["deriver"]) != (
+            actual[path]["narHash"],
+            actual[path]["deriver"],
+        ):
+            message = f"narHash or resolved deriver differs for {path}"
+            raise ViolationError(message)
+        if before[path].get("deriver") and after[path].get("deriver") is None:
+            recovered += 1
+    if not recovered:
+        message = "no missing Deriver exercised on a cold package"
+        raise ViolationError(message)
+    for name in ("sbom.json", "vex.json"):
+        _compare_document(cold / name, cached / name)
+    sys.stdout.write(f"INV-FH-11: identical SBOM and VEX, {recovered} recovered\n")
+
+
+def _compare_document(left: Path, right: Path) -> None:
+    content = left.read_bytes()
+    document = json.loads(content, object_pairs_hook=_unique)
+    if left.samefile(right) or not isinstance(document, (dict, list)) or not document:
+        message = f"need two independent nonempty {left.name} documents"
+        raise ValueError(message)
+    if content != right.read_bytes():
+        message = f"{left.name} differs byte-for-byte"
+        raise ViolationError(message)
+
+
+def _run() -> None:
+    match sys.argv[1:]:
+        case ["resolve"]:
+            _resolve()
+        case ["compare", cold, cached]:
+            _compare(Path(cold), Path(cached))
+        case _:
+            message = "usage: flakehub-sbom.py resolve | compare COLD CACHED"
+            raise ValueError(message)
+
+
+def main() -> int:
+    """Keep incomplete evidence distinct from an observed regression."""
+    try:
+        _run()
+    except ViolationError as error:
+        sys.stderr.write(f"INV-FH-11 ERROR {error}\n")
+        return 1
+    except (OSError, KeyError, ValueError, subprocess.SubprocessError) as error:
+        sys.stderr.write(f"INV-FH-11 INPUT {error}\n")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

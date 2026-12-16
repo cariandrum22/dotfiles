@@ -1,0 +1,56 @@
+# Insert under jobs. Resolve pins with gh api repos/OWNER/REPO/commits/refs/tags/TAG --jq .sha
+  check-cold:
+    if: >-
+      ${{ !(vars.__CACHE_VAR__ == 'enabled' && github.repository == '__OWNER__/__REPO__' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, id-token: none }
+    steps:
+      - &check-checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - &check-nix
+        uses: DeterminateSystems/determinate-nix-action@cd3e3d6d91e9e7ba9b416a3ad5e5ea1fbc2c072f # v3.25.0
+        with:
+          extra-conf: |
+            allow-import-from-derivation = false
+            substituters = https://cache.nixos.org
+            post-build-hook =
+      - &check-build
+        name: Check flake
+        run: nix flake check --no-write-lock-file
+
+  check-cached:
+    if: >-
+      ${{ vars.__CACHE_VAR__ == 'enabled' && github.repository == '__OWNER__/__REPO__' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-24.04
+    environment: { name: flakehub-cache-reader, deployment: false }
+    permissions: { contents: read, id-token: write }
+    steps:
+      - name: Require a fresh hosted runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test ! -e /nix/store
+          test ! -e /nix/var/nix/daemon-socket/socket
+      - *check-checkout
+      - *check-nix
+      - run: bash __READER_SCRIPT__
+      - *check-build
+
+  check:
+    name: Check flake
+    if: always()
+    needs: [check-cold, check-cached]
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Require exactly one successful path
+        shell: bash
+        env:
+          COLD: ${{ needs.check-cold.result }}
+          CACHED: ${{ needs.check-cached.result }}
+        run: |
+          [[ "$COLD/$CACHED" == success/skipped || "$COLD/$CACHED" == skipped/success ]]
