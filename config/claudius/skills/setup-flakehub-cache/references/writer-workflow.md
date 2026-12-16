@@ -44,8 +44,12 @@ sequence and both installer paths before accepting new policy hashes.
   rotate compromised credentials before retry.
 - `warm` requires `history`. Keep the fresh runner check first, before installation and login.
   Use no shared runner state. Keep IFD off, GHA cache disabled and diagnostics empty. Check
-  for a nonempty writer hook. Replace the `targets` array with approved installables, e.g.
-  `".#devShells.$SYSTEM.default" ".#packages.$SYSTEM.cargoArtifacts"` when both exist.
+  for a nonempty writer hook. Replace the sample `targets` array with approved installables.
+  `verify` checks only the output paths printed by `nix build --print-out-paths`. A dev shell
+  alone gives no assurance that its dependencies are available remotely. List each shared
+  build tool or dependency output that needs verification explicitly. For example, use
+  `targets=(".#devShells.$SYSTEM.default" ".#packages.$SYSTEM.cargoArtifacts")` only when
+  the flake exposes both on every selected system.
   For two native systems use `system: [x86_64-linux, aarch64-linux]` in the shared matrix.
   The runner mapping selects Ubuntu 24.04 x64 or ARM. Each leg sets only its own output
   (`hashes` or `hashes_arm`) so completion order cannot discard another system's paths.

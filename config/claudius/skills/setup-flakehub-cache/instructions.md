@@ -76,7 +76,7 @@ report the blocker and the next change to propose. Keep the switch off pending v
    and verified trust. Follow the [writer procedure](references/writer-workflow.md) to render the
    [workflow](assets/flakehub-cache.yml.template). Include the [reader helper](assets/flakehub-reader.sh.template)
    even for writer-only setup because `verify` needs it. Run a full-history scan before any Nix
-   import. Only `warm` may write. Verify every NAR hash from the remote store.
+   import. Only `warm` may write. Verify the remote NAR hash of each selected output.
 3. **reader**. Require an existing or simultaneously selected writer. Use the
    [reader procedure](references/reader-integration.md) and [job pair](assets/cached-cold-job-pair.yml.snippet)
    in selected validation workflows. Use the helper's credential-free installer on both paths and
