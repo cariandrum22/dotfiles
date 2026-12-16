@@ -61,8 +61,9 @@ report the blocker and the next change to propose. Keep the switch off pending v
 
 1. **preflight**. Read the [trust model](references/trust-model.md) and
    [Nix audit](references/nix-cacheability-audit.md). Use a trusted PATH with Bash, gh, jq,
-   Python 3.15+ (`python3.15` preferred, then `python3`) and mikefarah yq v4. Confirm the local
-   checkout matches the intended owner/repository.
+   Python 3.15+ and mikefarah yq v4. The audit prefers `python3.15` and falls back to `python3`.
+   The checker requires 3.15+ in both cases. An older interpreter means the audit is incomplete
+   (exit 2). Confirm the local checkout matches the intended owner/repository.
    Run [the read-only audit](scripts/verify-hosted-flakehub-settings.sh) with
    `bash "$SKILL_DIR/scripts/verify-hosted-flakehub-settings.sh" OWNER/REPO PREFIX` where
    `SKILL_DIR` is the absolute directory containing this skill. Do not execute project code.
