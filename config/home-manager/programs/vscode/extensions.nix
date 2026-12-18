@@ -14,8 +14,8 @@
   {
     name = "Go";
     publisher = "golang";
-    version = "0.59.0";
-    sha256 = "0fpmcr38h2jmrqrziqvjvr47m4fdfvmcl8abd7s7fvqh1h59s26f";
+    version = "0.61.0";
+    sha256 = "1ygh73fgniyrjarmd5mpvflmyq7fzz5faa980avy0dgiddzacvx5";
   }
   {
     name = "HCL";
@@ -62,22 +62,22 @@
   {
     name = "chatgpt";
     publisher = "openai";
-    version = "26.51123.101703";
-    sha256 = "1mb17rnn7fn33mvidz3d49r5bcgzsq3c94lj5hsrlhwjg5f3y8sv";
+    version = "26.51215.22330";
+    sha256 = "05c8z3ipcs0zsrdby0zngbhp5nq0gv7021wivbpy7hp2sc9s8krj";
     arch = "linux-x64";
   }
   {
     name = "claude-code";
     publisher = "anthropic";
-    version = "2.1.336";
-    sha256 = "0x2fw66vydsix0bmnzrrkmfnli5dg39f29agpvl11s31cwl0nbsn";
+    version = "2.1.352";
+    sha256 = "13117gmghrklfzqyas7v982k7cf3kn1a4krzk28mkpilgv89jc08";
     arch = "linux-x64";
   }
   {
     name = "claude-dev";
     publisher = "saoudrizwan";
-    version = "4.1.28";
-    sha256 = "10i57072v2mvqv5nvbxdb1m544myd5n2m77iyf982fz8pd87zf43";
+    version = "4.1.30";
+    sha256 = "11zckcmwxkp84v3i9w6gfybpv2z7d18x510h9nf26ih7zxzrgwvk";
   }
   {
     name = "cmake";
@@ -88,8 +88,8 @@
   {
     name = "cmake-tools";
     publisher = "ms-vscode";
-    version = "1.26.1";
-    sha256 = "04ngmp3hkl5q0fabxagg05brpk9qrd1yk6ij003xz8ndavj4xnwb";
+    version = "1.26.5";
+    sha256 = "02i2ky14xkldjjajgil333c3lx4lk8sz5hl879r3ijpng6wkxxy5";
   }
   {
     name = "code-d";
@@ -100,8 +100,8 @@
   {
     name = "code-spell-checker";
     publisher = "streetsidesoftware";
-    version = "4.10.0";
-    sha256 = "0f2n8xb0vd5sxy00vkp3x8nsppxdpmxp53qmhakqg267qhw7ln0b";
+    version = "4.11.2";
+    sha256 = "1nkfz14rn35g7mpd90qsx9jw22i6dwn3gvc8swr3cfqx3q42hwjm";
   }
   {
     name = "copilot";
@@ -148,8 +148,8 @@
   {
     name = "emacs-mcx";
     publisher = "tuttieee";
-    version = "0.111.8";
-    sha256 = "05z01fwpmp6gpadlnlla3dspc7diwvs7z4w1bjanpwnlj0p0z16l";
+    version = "0.111.9";
+    sha256 = "02p7pal4hjzvqa86vy9jaylci42wx2a853brwcvjq7270agf643m";
   }
   {
     name = "enhanced-toml";
@@ -196,8 +196,8 @@
   {
     name = "gitlens";
     publisher = "eamodio";
-    version = "2026.12.30412";
-    sha256 = "1rgspiz58rh7vp8rh6kl4f4n0lydv860f6scd3h46ja9gl8bc6ja";
+    version = "2026.12.170408";
+    sha256 = "043ayx34g9v8djjf8czb35jzz5rv92wkzdy5b5iacsh4iskkag7p";
   }
   {
     name = "haskell";
@@ -220,8 +220,8 @@
   {
     name = "java";
     publisher = "redhat";
-    version = "1.59.2026120208";
-    sha256 = "0bpzfk533hy88mmqx7msgbimfv4yj58klaxyydwbxirk3zx4wll5";
+    version = "1.60.2026121708";
+    sha256 = "0js2nkvgj1nnhd12ds8v745ly4ra2x072jdmv0wa9l4n6wx6q7sn";
     arch = "linux-x64";
   }
   {
@@ -252,8 +252,8 @@
   {
     name = "lean4";
     publisher = "leanprover";
-    version = "0.0.245";
-    sha256 = "1ddl56nxr2h6wmh2hg160ih0zkhqw56dg7hmam8wsjgiqsxkqcgj";
+    version = "0.0.246";
+    sha256 = "05zha3d38hc9gaq19a3rfqyz37lzpfs4jfw6m3j200ivd6ps5kdn";
   }
   {
     name = "liquidhaskell-diagnostics";
@@ -276,8 +276,8 @@
   {
     name = "material-icon-theme";
     publisher = "PKief";
-    version = "5.40.0";
-    sha256 = "01mfw569i5431wdsffq1xwpxapz4zi9bxyds0zcby6l803r6bdam";
+    version = "5.41.0";
+    sha256 = "1llpd8iq3l6vs51qvx73vrswccr3vrm0bfgafbrpigmrjgry3pc0";
   }
   {
     name = "mesonbuild";
@@ -312,14 +312,14 @@
   {
     name = "protobuf-vsc";
     publisher = "DrBlury";
-    version = "1.6.19";
-    sha256 = "1z4bh4l8ar3zyw9wik4r3q47zm4706npq0kmsc5zifj9h4c0ksg7";
+    version = "1.6.32";
+    sha256 = "04s5ad8f0kpc43q97ny47b6bjhwgip5sxwwp2j4zsnqq25jblc1f";
   }
   {
     name = "python";
     publisher = "ms-python";
-    version = "2026.13.2026120202";
-    sha256 = "09wl3z9r45a5g1dcpj6h86iyc7n3bcf1r933acjc7grn0v6qcssj";
+    version = "2026.15.2026121701";
+    sha256 = "1rpdjqlhgnr408imysg3rwdbm2b035b50bzq4di7vkgpjwx48sla";
     arch = "linux-x64";
   }
   {
@@ -331,14 +331,14 @@
   {
     name = "remote-containers";
     publisher = "ms-vscode-remote";
-    version = "0.487.0";
-    sha256 = "1x8s4iy513ij5q9fj4hd5k3ga73hvhr2isp683xa47anq92zyaar";
+    version = "0.493.0";
+    sha256 = "0yccv6ah4km6sykf4jws1zz074irla395ij6m6h0nk5h9h1yv535";
   }
   {
     name = "remote-explorer";
     publisher = "ms-vscode";
-    version = "0.6.2026113009";
-    sha256 = "0m8wh2dd6x6rk8y4fplpd0gz11m92v6dj7avp0mp5zd2mfrf4yk4";
+    version = "0.6.2026121509";
+    sha256 = "049n1sc8km3m0v1zi3nax9iwsahm0rk8g60hfp1iwrq7djllhyk5";
   }
   {
     name = "remote-ssh";
@@ -355,21 +355,21 @@
   {
     name = "ruby-lsp";
     publisher = "Shopify";
-    version = "0.10.8";
-    sha256 = "1ma0ki8z0149zvng8r4j6r13ynflb6a7a083fi4qzi60gdlw2ivl";
+    version = "0.10.9";
+    sha256 = "12i3nzi2kh6j3g9zibxjvsvx93w3cdvn67w9a1q1jr8ry43zc9af";
   }
   {
     name = "ruff";
     publisher = "charliermarsh";
-    version = "2026.98.0";
-    sha256 = "0vfx9k00rxm78nd50c9jr9xxypvhksw36vmqddzivfk4vpqaa9l5";
+    version = "2026.102.0";
+    sha256 = "0mly917cy3vlcngnw4pqcq90n1nli04s56philx7f1xbypd3jrqj";
     arch = "linux-x64";
   }
   {
     name = "rust-analyzer";
     publisher = "rust-lang";
-    version = "0.4.3141";
-    sha256 = "0r4fp94c5y34s97hj11kx5vwsy61ylk9an1ly517fiwy50nkiqfk";
+    version = "0.4.3157";
+    sha256 = "1lg1ia3a1wdq1wnap7v7h5a3qip0zgd05r5n09k3d7934c0dpchw";
     arch = "linux-x64";
   }
   {
@@ -387,8 +387,8 @@
   {
     name = "shellcheck";
     publisher = "timonwong";
-    version = "0.48.5";
-    sha256 = "18nmklgrwmivs9q3yhsvmff2hj75zn66kr025k84wqcgi2qr89ad";
+    version = "0.48.7";
+    sha256 = "0h02q491v9rylimnlyccm050n1cwjpgvlm5gwxxhxcab26y6pnz7";
     arch = "linux-x64";
   }
   {
@@ -400,8 +400,8 @@
   {
     name = "svelte-vscode";
     publisher = "svelte";
-    version = "110.3.4";
-    sha256 = "1dq0gw7n0ipaf1s9c149rk1wll2ff2azhh6pyfxa5p5v81hk8adn";
+    version = "110.4.0";
+    sha256 = "1as093plgcca1bdl085al351y7wrfzqskn4fiq8aacy0vmajrywd";
   }
   {
     name = "tamarin-prover";
@@ -479,26 +479,26 @@
   {
     name = "vscode-gradle";
     publisher = "vscjava";
-    version = "3.19.0";
-    sha256 = "0zrqwxr68s5cg4q5g8axmxb9y2ddmp6vx9xxgg4zw1fppcpv9283";
+    version = "3.19.2026121502";
+    sha256 = "1gvp9ma8w86d1lqi57k787jrmx2l6g3nrdhjzkns7jr27qms4pbk";
   }
   {
     name = "vscode-graphql";
     publisher = "GraphQL";
-    version = "1.0.1";
-    sha256 = "0bacmmkkfwg8aw00gpw4wyvyc7izn1s71y35s17df9nkyssfwj6z";
+    version = "2.0.0";
+    sha256 = "001dqz8yfkffxpm694pgvb6aywnkm8gb70bzr5rybddz3wpfvscv";
   }
   {
     name = "vscode-graphql-syntax";
     publisher = "GraphQL";
-    version = "1.3.13";
-    sha256 = "0r4z3g4wxl02iih4l0qvxwn0hmbcn6csv2yjvggx483m8ivals44";
+    version = "2.0.1";
+    sha256 = "1f96an9ip3xc216k25sm3wa3fb5scisvzrvnrjq9vwbld35m2cgf";
   }
   {
     name = "vscode-ide";
     publisher = "tlaplus";
-    version = "2026.12.31942";
-    sha256 = "1fys1jjpyqrm3kycfm15pj3hl5y283zp8ha6izmzrvgb54d9gz0m";
+    version = "2026.12.160234";
+    sha256 = "0pag6x43j33h7wngny6x3dpkg0sp220g9mvmcailwwqz61kbl0ig";
   }
   {
     name = "vscode-java-debug";
