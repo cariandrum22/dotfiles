@@ -62,15 +62,15 @@
   {
     name = "chatgpt";
     publisher = "openai";
-    version = "26.51215.22330";
-    sha256 = "05c8z3ipcs0zsrdby0zngbhp5nq0gv7021wivbpy7hp2sc9s8krj";
+    version = "26.51215.40051";
+    sha256 = "0pc3b2lhnsscj84ax4z6n9in1jfi21xp1rvcdps6aarrg0zsfa9a";
     arch = "linux-x64";
   }
   {
     name = "claude-code";
     publisher = "anthropic";
-    version = "2.1.352";
-    sha256 = "13117gmghrklfzqyas7v982k7cf3kn1a4krzk28mkpilgv89jc08";
+    version = "2.1.353";
+    sha256 = "1jpihy0p4bnyy8i9ddsdvyy4lnj87sashwj12rm9534ijq0s09d4";
     arch = "linux-x64";
   }
   {
@@ -88,8 +88,8 @@
   {
     name = "cmake-tools";
     publisher = "ms-vscode";
-    version = "1.26.5";
-    sha256 = "02i2ky14xkldjjajgil333c3lx4lk8sz5hl879r3ijpng6wkxxy5";
+    version = "1.26.6";
+    sha256 = "097k96wlk3wx8zz6i1qz4cyq3v25hyxfj6q9gpvz83bnlm6bvv37";
   }
   {
     name = "code-d";
@@ -148,8 +148,8 @@
   {
     name = "emacs-mcx";
     publisher = "tuttieee";
-    version = "0.111.9";
-    sha256 = "02p7pal4hjzvqa86vy9jaylci42wx2a853brwcvjq7270agf643m";
+    version = "0.111.11";
+    sha256 = "0chpd4ic8c68yjhzwxhflmihd6k5i63im86mxxahsw49r91cjx9i";
   }
   {
     name = "enhanced-toml";
@@ -196,8 +196,8 @@
   {
     name = "gitlens";
     publisher = "eamodio";
-    version = "2026.12.170408";
-    sha256 = "043ayx34g9v8djjf8czb35jzz5rv92wkzdy5b5iacsh4iskkag7p";
+    version = "2026.12.180408";
+    sha256 = "0zc94j34iyzv9kj9sxnmjg1v38yf71xar88m59w6wh30c03vhqml";
   }
   {
     name = "haskell";
@@ -220,8 +220,8 @@
   {
     name = "java";
     publisher = "redhat";
-    version = "1.60.2026121708";
-    sha256 = "0js2nkvgj1nnhd12ds8v745ly4ra2x072jdmv0wa9l4n6wx6q7sn";
+    version = "1.60.2026121808";
+    sha256 = "1sgfm8x1jbcn9zv9hk3s5a8wmzwfqc805s4xg2v33n5p8kk3drgv";
     arch = "linux-x64";
   }
   {
@@ -368,8 +368,8 @@
   {
     name = "rust-analyzer";
     publisher = "rust-lang";
-    version = "0.4.3157";
-    sha256 = "1lg1ia3a1wdq1wnap7v7h5a3qip0zgd05r5n09k3d7934c0dpchw";
+    version = "0.4.3159";
+    sha256 = "1fax5b53yqs6y4jcwf3k6mdnc53vi8r3nbjcsf5z7k80jxqv3yrf";
     arch = "linux-x64";
   }
   {
