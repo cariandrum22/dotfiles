@@ -16,6 +16,20 @@ from pathlib import Path
 SOURCE = Path(__file__).resolve().parents[1] / "config/claudius"
 UNSAFE_TOOLS = {"browser_run_code", "browser_run_code_unsafe"}
 GOOGLE_SERVICES = ("gmail", "drive", "calendar")
+AUTO_APPROVED_COMMANDS = (
+    "python",
+    "python3",
+    "ssh",
+    "terraform plan",
+    "terragrunt plan",
+    "tofu plan",
+)
+CONFIRMED_COMMANDS = (
+    "git push",
+    "terraform apply",
+    "terragrunt apply",
+    "tofu apply",
+)
 ITEM = "op://Fixture/CLOUDFLARE AI Gateway"
 
 
@@ -273,17 +287,33 @@ class McpRegressionTests(unittest.TestCase):
             {f"mcp(playwright/{t})" for t in UNSAFE_TOOLS}
             <= set(agy_permissions["deny"]),
         )
-        for rule in ("command(python)", "command(python3)"):
+        for command in AUTO_APPROVED_COMMANDS:
+            rule = f"command({command})"
             self.assertIn(rule, agy_permissions["allow"])
             self.assertNotIn(rule, agy_permissions.get("ask", []))
             self.assertNotIn(rule, agy_permissions["deny"])
+        for command in CONFIRMED_COMMANDS:
+            rule = f"command({command})"
+            self.assertIn(rule, agy_permissions["ask"])
+            self.assertNotIn(rule, agy_permissions["allow"])
+            self.assertNotIn(rule, agy_permissions["deny"])
 
-        self.assertIn("Bash(terraform apply:*)", permissions["allow"])
         self.assertIn("Bash(docker:*)", permissions["allow"])
-        for command in ("terraform apply", "docker push"):
+        for command in AUTO_APPROVED_COMMANDS:
+            self.assertIn(f"Bash({command}:*)", permissions["allow"])
+        for command in (*AUTO_APPROVED_COMMANDS, "docker push"):
             rule = f"Bash({command}:*)"
             self.assertNotIn(rule, permissions["deny"])
             self.assertNotIn(rule, permissions.get("ask", []))
+        # Deny outranks ask in Claude Code, so these must be ask-only to stay
+        # runnable after an explicit approval.
+        for command in CONFIRMED_COMMANDS:
+            rule = f"Bash({command}:*)"
+            self.assertIn(rule, permissions["ask"])
+            self.assertNotIn(rule, permissions["allow"])
+            self.assertNotIn(rule, permissions["deny"])
+        for rule in ("Bash(git push --force:*)", "Bash(git push -f:*)"):
+            self.assertIn(rule, permissions["deny"])
 
     def _install_api_mocks(self) -> tuple[Path, Path]:
         mock_bin = self.root / "api mock bin"

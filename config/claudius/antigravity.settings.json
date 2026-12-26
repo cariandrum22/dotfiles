@@ -3,7 +3,20 @@
   "enableTerminalSandbox": true,
   "toolPermission": "proceed-in-sandbox",
   "permissions": {
-    "allow": ["command(python)", "command(python3)"],
+    "allow": [
+      "command(python)",
+      "command(python3)",
+      "command(ssh)",
+      "command(terraform plan)",
+      "command(terragrunt plan)",
+      "command(tofu plan)"
+    ],
+    "ask": [
+      "command(git push)",
+      "command(terraform apply)",
+      "command(terragrunt apply)",
+      "command(tofu apply)"
+    ],
     "deny": ["mcp(playwright/browser_run_code_unsafe)", "mcp(playwright/browser_run_code)"]
   }
 }

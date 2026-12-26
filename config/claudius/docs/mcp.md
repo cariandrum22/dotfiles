@@ -78,16 +78,23 @@ Remove corresponding project/local-scope registrations too if you created them. 
 credential files until the replacement is verified. The `google-calendar` and `github` names are
 retained, so syncing replaces their old launch commands.
 
-Claude Code uses `acceptEdits` and permits `terraform apply` and `docker push`. Its automatic
-MCP permissions cover AWS documentation and Brave search. Codex uses `on-request` for shell
+Claude Code uses `acceptEdits` and automatically approves `python`, `python3`, `ssh`, and
+`plan` for Terraform, Terragrunt, and OpenTofu, as well as `docker push`. `git push` and `apply`
+for those three tools are `ask` rules: they run only after you approve each call. Force pushes stay
+denied. Claude Code evaluates deny before ask, so keep these commands out of the deny list. Its
+automatic MCP permissions cover AWS documentation and Brave search. Codex uses `on-request` for shell
 approvals and automatically approves reads and writes on the MCP servers managed by these
 dotfiles. OAuth scopes and token permissions determine which account operations can succeed.
 
 After the global Antigravity sync, new `agy` sessions accept workspace edits automatically and run
 terminal commands inside the sandbox without a confirmation prompt. Commands that need to run
 outside the sandbox prompt for approval unless an explicit permission rule applies. The
-`command(python)` and `command(python3)` rules allow those interpreters with arguments,
-including outside the sandbox. A global Claudius sync replaces the CLI's allow and deny lists
+`command(python)`, `command(python3)`, and `command(ssh)` rules allow those commands with
+arguments, including outside the sandbox, as do the `plan` rules for Terraform, Terragrunt, and
+OpenTofu. `git push` and their `apply` subcommands are in `permissions.ask`, so Antigravity asks
+even when the sandbox would otherwise run them unattended. Prefer adding a rule here over choosing
+"always allow for commands that start with" in the prompt: that answer records a literal prefix,
+so each new argument list adds another rule. A global Claudius sync replaces the CLI's allow and deny lists
 with the arrays in `antigravity.settings.json`. Put any additional rules that should survive
 that sync in the corresponding list.
 
