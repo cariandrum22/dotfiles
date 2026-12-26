@@ -60,7 +60,8 @@ files is missing.
 ## Migration and permissions
 
 The removed entries are the obsolete `codex mcp-server`, Perplexity MCP, and the community Calendar
-server. Figma, Notion, and Todoist explicitly use native Streamable HTTP transport. Claudius merges
+server. Figma, Notion, Recraft, Todoist, and UX Pilot explicitly use native Streamable HTTP
+transport. Claudius merges
 existing agent configuration, so deleting a source entry does not remove an already synchronized
 entry. Before syncing, remove `codex` and `perplexity-ask` from each agent where they appear:
 

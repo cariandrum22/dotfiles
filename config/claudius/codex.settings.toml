@@ -47,7 +47,13 @@ default_tools_approval_mode = "approve"
 [mcp_servers.notion]
 default_tools_approval_mode = "approve"
 
+[mcp_servers.recraft]
+default_tools_approval_mode = "approve"
+
 [mcp_servers.todoist]
+default_tools_approval_mode = "approve"
+
+[mcp_servers.ux-pilot]
 default_tools_approval_mode = "approve"
 
 [mcp_servers.x]
