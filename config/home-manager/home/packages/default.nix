@@ -33,7 +33,7 @@
         dust
         duf
         tldr
-        (callPackage ./glances.nix { inherit pkgs; })
+        glances
         gtop
         hyperfine
         gping
