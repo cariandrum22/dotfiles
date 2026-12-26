@@ -90,10 +90,22 @@
       "command": "npx",
       "env": {}
     },
+    "recraft": {
+      "args": [],
+      "env": {},
+      "url": "https://mcp.recraft.ai/mcp",
+      "type": "http"
+    },
     "todoist": {
       "args": [],
       "env": {},
       "url": "https://ai.todoist.net/mcp",
+      "type": "http"
+    },
+    "ux-pilot": {
+      "args": [],
+      "env": {},
+      "url": "https://mcp.uxpilot.net/mcp",
       "type": "http"
     },
     "x": {

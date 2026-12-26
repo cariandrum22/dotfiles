@@ -64,7 +64,9 @@ let
   nonHeadlessMcpServerNames = [
     "figma"
     "notion"
+    "recraft"
     "todoist"
+    "ux-pilot"
   ];
   # These servers either need a local desktop app or browser-mediated
   # authentication, so do not publish them on headless hosts.

@@ -63,6 +63,7 @@
       "Bash(process-compose:*)",
       "Bash(pytest:*)",
       "Bash(python:*)",
+      "Bash(python3:*)",
       "Bash(rg:*)",
       "Bash(rye:*)",
       "Bash(rust-analyzer:*)",
@@ -71,9 +72,9 @@
       "Bash(sbt:*)",
       "Bash(sed:*)",
       "Bash(shellcheck:*)",
+      "Bash(ssh:*)",
       "Bash(sqlc:*)",
       "Bash(tar:*)",
-      "Bash(terraform apply:*)",
       "Bash(terraform plan:*)",
       "Bash(terragrunt plan:*)",
       "Bash(tofu plan:*)",
@@ -90,6 +91,12 @@
       "WebSearch",
       "mcp__awslabs_aws-documentation-mcp-server",
       "mcp__brave-search"
+    ],
+    "ask": [
+      "Bash(git push:*)",
+      "Bash(terraform apply:*)",
+      "Bash(terragrunt apply:*)",
+      "Bash(tofu apply:*)"
     ],
     "deny": [
       "Bash(sudo: --login:*)",
@@ -110,8 +117,6 @@
       "Bash(kubectl rollout:*)",
       "Bash(kubectl scale:*)",
       "Bash(kubectl set:*)",
-      "Bash(terragrunt apply:*)",
-      "Bash(tofu apply:*)",
       "Bash(cargo publish:*)",
       "Bash(npm publish:*)",
       "Read(~/.ssh/**)",
