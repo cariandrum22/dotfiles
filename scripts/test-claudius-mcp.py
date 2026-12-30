@@ -581,7 +581,8 @@ class AgentPermissionTests(unittest.TestCase):
         policy = {kw.arg: ast.literal_eval(kw.value) for kw in first.keywords}
         self.assertEqual(policy["decision"], "allow")
         (tools,) = policy["pattern"]
-        self.assertTrue({"tree", "echo", "ls", "gh", "grep", "rg"} <= set(tools))
+        self.assertTrue({"tree", "echo", "ls", "gh", "grep"} <= set(tools))
+        self.assertNotIn("rg", tools)
         agy = json.loads((self.config / "antigravity.settings.json").read_text())
         claude = json.loads((self.config / "claude.settings.json").read_text())
         self.sync_opencode()
@@ -591,14 +592,52 @@ class AgentPermissionTests(unittest.TestCase):
             for rule in opencode["permissions"]
             if rule["action"] == "shell"
         }
-        for tool in tools:
+        for tool in [*tools, "rg"]:
             with self.subTest(tool=tool):
                 self.assertIn(f"command({tool})", agy["permissions"]["allow"])
                 self.assertIn(f"Bash({tool}:*)", claude["permissions"]["allow"])
                 self.assertEqual(shell[f"{tool} *"], "allow")
         self.assertEqual(shell["*"], "ask")
-        self.assertEqual(shell["git -C * push *"], "deny")
-        self.assertIn("Bash(git -C * push *)", claude["permissions"]["ask"])
+        self.assertEqual(shell["git push *"], "deny")
+        self.assertFalse(any(rule.startswith("git -C *") for rule in shell))
+        self.assertIn("Bash(git -C*)", claude["permissions"]["ask"])
+        for exe in ("bash", "/bin/bash"):
+            self.assertEqual(shell[f"{exe} -n -- *"], "allow")
+            self.assertNotIn(f"{exe} -n *", shell)
+            self.assertNotIn(f"{exe} *.sh", shell)
+            allows = claude["permissions"]["allow"]
+            self.assertIn(f"Bash({exe} -n --:*)", allows)
+            self.assertNotIn(f"Bash({exe} -n:*)", allows)
+            self.assertNotIn(f"Bash({exe} *.sh)", allows)
+
+    def test_git_guard_distinguishes_flags_from_message_text(self) -> None:
+        settings = json.loads((self.config / "claude.settings.json").read_text())
+        hook = settings["hooks"]["PreToolUse"][0]
+        self.assertEqual(hook["matcher"], "Bash")
+        self.assertIn("claude-git-guard.py", hook["hooks"][0]["command"])
+        guard = self.config / "bin/claude-git-guard.py"
+        cases = {
+            "git -C . push origin main --force": "deny",
+            "git -C '/tmp/my repo' push origin main -f": "deny",
+            "git -C . reset HEAD --hard": "deny",
+            "git -C . clean -fdx": "deny",
+            "git -C . commit -m 'fix push --force behavior'": None,
+            "git -C . commit -m 'reset --hard documentation'": None,
+            "git -C . push origin main": None,
+        }
+        for command, expected in cases.items():
+            with self.subTest(command=command):
+                response = subprocess.run(
+                    [sys.executable, "-I", str(guard)],
+                    input=json.dumps({"tool_input": {"command": command}}),
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                    timeout=10,
+                )
+                output = json.loads(response.stdout or "{}")
+                detail = output.get("hookSpecificOutput", {})
+                self.assertEqual(detail.get("permissionDecision"), expected)
 
     def test_agy_git_and_aws_rules(self) -> None:
         settings = json.loads((self.config / "antigravity.settings.json").read_text())
@@ -607,6 +646,9 @@ class AgentPermissionTests(unittest.TestCase):
         cases = {
             "git -C ~/src status --short": "allow",
             "git -C '/tmp/my repo' fetch origin": "allow",
+            "git -C 'dir -c setting' status": None,
+            "git -C '$variable' status": None,
+            "git -C -arg status": None,
             "git -C /tmp/repo commit -m change": "allow",
             "git -C /tmp/repo push origin main": "ask",
             "git push": "ask",
@@ -615,10 +657,14 @@ class AgentPermissionTests(unittest.TestCase):
             "aws s3 ls": "allow",
             "aws --profile dev --region us-west-2 ec2 describe-instances": "allow",
             "aws iam list-roles": "allow",
+            "aws --profile describe-test ec2 help": None,
+            "aws --region '$variable' ec2 describe-instances": None,
             "aws s3 rm s3://example/file": None,
             "aws --profile dev ec2 terminate-instances": None,
-            "bash -n check.sh": "allow",
-            "/bin/bash scripts/check.sh": "allow",
+            "bash -n -- check.sh": "allow",
+            "/bin/bash -- scripts/check.sh": "allow",
+            "bash -n check.sh": None,
+            "/bin/bash scripts/check.sh": None,
             "bash -c anything": None,
             "lsblk": None,
         }
@@ -643,12 +689,15 @@ class AgentPermissionTests(unittest.TestCase):
         self.env["OPENCODE_CONFIG_DIR"] = str(directory)
         target = directory / "opencode.json"
         local = {"action": "shell", "resource": "gh *", "effect": "ask"}
-        target.write_text(json.dumps({"model": "local/model", "permissions": [local]}))
+        old = {"action": "shell", "resource": "bash *.sh", "effect": "allow"}
+        previous = {"model": "local/model", "permissions": [old, local]}
+        target.write_text(json.dumps(previous))
         self.sync_opencode("--global", "--sync-permissions")
         current = target.read_bytes()
         rendered = json.loads(current)
         self.assertEqual(rendered["model"], "local/model")
         self.assertEqual(rendered["permissions"][-1], local)
+        self.assertNotIn(old, rendered["permissions"])
         self.assertIn(
             {"action": "shell", "resource": "tree *", "effect": "allow"},
             rendered["permissions"],
@@ -656,6 +705,41 @@ class AgentPermissionTests(unittest.TestCase):
         self.sync_opencode("--global", "--sync-permissions")
         self.assertEqual(target.read_bytes(), current)
         self.assertEqual(len(list(directory.glob("opencode.json.bak.*"))), 1)
+
+    def test_opencode_retires_previous_directory_and_script_globs(self) -> None:
+        directory = self.root / "opencode"
+        directory.mkdir()
+        self.env["OPENCODE_CONFIG_DIR"] = str(directory)
+        target = directory / "opencode.json"
+        verbs = ("status", "diff", "log", "fetch", "commit", "show", "rev-parse")
+        grants = [f"git -C * {verb} *" for verb in verbs]
+        for shell in ("bash", "/bin/bash"):
+            grants.extend([f"{shell} *.sh", f"{shell} -n *"])
+        old = [
+            {"action": "shell", "resource": resource, "effect": "allow"}
+            for resource in grants
+        ]
+        old.extend(
+            {
+                "action": "shell",
+                "resource": f"git -C * {verb} *",
+                "effect": "deny",
+            }
+            for verb in ("push", "reset --hard")
+        )
+        local = {"action": "shell", "resource": "gh issue *", "effect": "deny"}
+        target.write_text(json.dumps({"permissions": [*old, local]}))
+        self.sync_opencode("--global", "--sync-permissions")
+        rules = json.loads(target.read_text())["permissions"]
+        self.assertEqual(rules[-1], local)
+        self.assertFalse(any(rule in rules for rule in old))
+        message = "git -C . commit -m 'fix push behavior'"
+        matches = [
+            rule["effect"]
+            for rule in rules
+            if rule["action"] == "shell" and fnmatchcase(message, rule["resource"])
+        ]
+        self.assertEqual(matches[-1], "ask")
 
 
 class CodexCloudflareLauncherTests(unittest.TestCase):
@@ -804,6 +888,35 @@ class CodexConfigSyncTests(unittest.TestCase):
             timeout=30,
             check=True,
         )
+
+    def test_codex_rules_are_regular_files_in_both_homes(self) -> None:
+        source = self.root / "hash-codex.rules"
+        source.write_bytes((SOURCE / "codex.rules").read_bytes())
+        for home in (".codex", ".codex-api"):
+            directory = self.root / home / "rules"
+            directory.mkdir(parents=True)
+            manual = directory / "default.rules"
+            manual.write_text("# Personal approvals\n")
+            target = directory / "claudius.rules"
+            target.symlink_to(
+                f"/nix/store/hash-home-manager-files/{home}/rules/claudius.rules",
+            )
+            self._sync_codex_config(source, target)
+            with os.scandir(directory) as entries:
+                regular = {e.name for e in entries if e.is_file(follow_symlinks=False)}
+            self.assertEqual(regular, {"default.rules", "claudius.rules"})
+            self.assertEqual(target.read_bytes(), source.read_bytes())
+            stamp = target.stat().st_ino
+            self._sync_codex_config(source, target)
+            self.assertEqual(target.stat().st_ino, stamp)
+            self.assertEqual(manual.read_text(), "# Personal approvals\n")
+
+    def test_codex_rules_preserve_unmanaged_file(self) -> None:
+        target = self.root / "claudius.rules"
+        target.write_text("# Personal rules\n")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self._sync_codex_config(SOURCE / "codex.rules", target)
+        self.assertEqual(target.read_text(), "# Personal rules\n")
 
     def test_codex_config_sync_replaces_store_link_and_preserves_trust(self) -> None:
         source = self.root / "managed profile.toml"

@@ -66,25 +66,33 @@ files is missing.
 ## Shell permissions
 
 The four agents share defaults for common commands including `tree`, `echo`, `ls`, `gh`,
-`grep`, `rg`, `jq`, and utilities for inspecting files and paths. The `gh` permission
+`grep`, `jq`, and utilities for inspecting files and paths. The `gh` permission
 includes operations that modify GitHub resources. The command tests in
 `scripts/test-claudius-mcp.py` check the tool list against the agent settings.
 
-Home Manager installs `codex.rules` as `rules/claudius.rules` in both `~/.codex` and
-`~/.codex-api`, alongside interactive approvals in `default.rules`. Restart Codex to
-reload the rules. Check a command without executing it with
+Home Manager installs `codex.rules` as a regular `rules/claudius.rules` file in both
+`~/.codex` and `~/.codex-api`, alongside interactive approvals in `default.rules`.
+Codex skips symlinks during rule discovery. Restart Codex to reload the rules.
+Use `rg -- PATTERN PATH` for an explicitly approved search. Other ripgrep options
+remain subject to Codex's own checks. Check a rule file without executing the command with
 `codex execpolicy check -r ~/.codex/rules/claudius.rules -- tree -L 2`.
 
-Use `bash -n script.sh` to check syntax and `bash -- script.sh` to run a script with
+Use `bash -n -- script.sh` to check syntax and `bash -- script.sh` to run a script with
 arguments across all four agents. Only run scripts you trust. The shared defaults do
 not grant arbitrary inline shell programs blanket approval.
 
 Antigravity accepts common Git subcommands with and without a leading `-C <directory>`,
 including `status`, `diff`, `fetch`, and `commit`. The separate `git -C <directory> push`
-rule preserves confirmation for that form. AWS CLI defaults cover `list-*`, `describe-*`,
+rule preserves confirmation for that form. Use literal directory names and profile
+values. AWS CLI defaults cover `list-*`, `describe-*`,
 `sts get-caller-identity`, and `s3 ls`, including leading `--profile NAME` and
 `--region REGION`. They do not grant blanket AWS write access. Complex shell expressions,
 workspace access, and sandbox restrictions can still trigger prompts.
+
+OpenCode leaves `git -C` to the normal shell prompt because a directory glob can span
+multiple arguments. Claude Code asks for `git -C` and runs a Bash PreToolUse hook to
+block destructive Git flags, including flags after the remote or revision. The hook
+checks direct Git invocations and simple chains. It never grants permission.
 
 See the permission matching rules for [Antigravity](https://antigravity.google/docs/permissions/?tab=cli),
 [Claude Code](https://code.claude.com/docs/en/permissions),

@@ -68,11 +68,26 @@ fi
 
 if "$sync_permissions"; then
   # The last matching OpenCode rule wins. Keep local exceptions after the
-  # defaults, including local asks and denies. Never accumulate duplicate rules.
+  # defaults, including local asks and denies. Retire only the superseded
+  # managed grants so an upgrade cannot re-add them as local exceptions.
   jq -e --slurpfile settings "$config_dir/opencode.settings.json" '
+    def retired:
+      [
+        (("bash", "/bin/bash") as $bash | (" -n *", " *.sh") |
+          {action:"shell", resource:($bash + .), effect:"allow"}),
+        (("status", "diff", "log", "fetch", "commit", "show", "rev-parse") |
+          {action:"shell", resource:("git -C * " + . + " *"), effect:"allow"})
+      ];
     $settings[0].permissions as $defaults |
     if ($defaults | type) != "array" then error("Missing OpenCode permissions") end |
-    .permissions = ($defaults + ((.permissions // []) - $defaults))
+    # The previous full policy also had two directory globs that treated
+    # commit messages as commands. Preserve standalone local denials.
+    (.permissions // []) as $current |
+    (if (retired - $current) == [] then [
+      {action:"shell", resource:"git -C * push *", effect:"deny"},
+      {action:"shell", resource:"git -C * reset --hard *", effect:"deny"}
+    ] else [] end) as $old_globs |
+    .permissions = ($defaults + ($current - $defaults - retired - $old_globs))
   ' "$work_dir/opencode.json" >"$work_dir/permissions.json"
   cat "$work_dir/permissions.json" >"$work_dir/opencode.json"
 fi

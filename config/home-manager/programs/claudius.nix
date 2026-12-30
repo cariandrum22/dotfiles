@@ -178,11 +178,6 @@ in
   };
 
   home = {
-    # Keep user approvals in default.rules writable. The API launcher has its
-    # own CODEX_HOME, but should load the same shell policy.
-    file.".codex/rules/claudius.rules".source = claudiusSource + "/codex.rules";
-    file.".codex-api/rules/claudius.rules".source = claudiusSource + "/codex.rules";
-
     packages = [
       pkgs.github-mcp-server
       syncOpenCodeMcp
@@ -192,6 +187,15 @@ in
     ];
 
     activation = {
+      # Codex discovers only regular directory entries. home.file symlinks
+      # are skipped even though execpolicy check -r follows them.
+      syncCodexRules = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+        for codex_home in "$HOME/.codex" "$HOME/.codex-api"; do
+          run ${lib.getExe syncCodexConfig} ${claudiusSource + "/codex.rules"} \
+            "$codex_home/rules/claudius.rules"
+        done
+      '';
+
       syncCodexWritableConfigs = lib.hm.dag.entryAfter [ "linkGeneration" ] (
         lib.concatStringsSep "\n" (
           lib.mapAttrsToList (target: source: ''
