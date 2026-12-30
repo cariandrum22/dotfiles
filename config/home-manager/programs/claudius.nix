@@ -178,6 +178,11 @@ in
   };
 
   home = {
+    # Keep user approvals in default.rules writable. The API launcher has its
+    # own CODEX_HOME, but should load the same shell policy.
+    file.".codex/rules/claudius.rules".source = claudiusSource + "/codex.rules";
+    file.".codex-api/rules/claudius.rules".source = claudiusSource + "/codex.rules";
+
     packages = [
       pkgs.github-mcp-server
       syncOpenCodeMcp
@@ -260,7 +265,11 @@ in
       '';
 
       syncClaudiusOpenCodeMcp = lib.hm.dag.entryAfter [ "syncClaudiusManagedSkills" ] ''
-        ${lib.getExe syncOpenCodeMcp} --global
+        if [[ "''${DOTFILES_SYNC_AGENT_CONFIGS:-}" == 1 ]]; then
+          ${lib.getExe syncOpenCodeMcp} --global --sync-permissions
+        else
+          ${lib.getExe syncOpenCodeMcp} --global
+        fi
       '';
 
       syncClaudiusAgentConfigs = lib.hm.dag.entryAfter [ "linkGeneration" "syncClaudiusManagedSkills" ] ''

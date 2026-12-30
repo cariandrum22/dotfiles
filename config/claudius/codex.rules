@@ -1,0 +1,18 @@
+# Home Manager installs this alongside (not over) the CLI's default.rules.
+prefix_rule(
+    pattern=[[
+        "basename", "cat", "cd", "cut", "date", "diff", "dirname", "du", "echo",
+        "file", "gh", "grep", "head", "jq", "ls", "lychee", "pwd", "readlink",
+        "realpath", "rg", "stat", "tail", "tree", "uniq", "wc", "which",
+    ]],
+    decision="allow",
+    match=["tree -L 2", "gh pr list", "rg --files"],
+    not_match=["ghx", "lsblk", "sudo ls"],
+)
+
+prefix_rule(
+    pattern=[["bash", "/bin/bash"], ["--version", "-n", "--"]],
+    decision="allow",
+    match=["bash -n scripts/check.sh", "/bin/bash -- scripts/check.sh"],
+    not_match=["bash -c anything"],
+)

@@ -5,6 +5,7 @@ set -euo pipefail
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/claudius"
 source_config="${CLAUDIUS_CONFIG:-$config_dir/mcpServers.json}"
 sync_args=(--agent opencode)
+sync_permissions=false
 case "${1:-}" in
 --global)
   target_dir="${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}"
@@ -13,12 +14,16 @@ case "${1:-}" in
   ;;
 "") target_dir="$PWD" ;;
 *)
-  echo 'Usage: sync-opencode-mcp [--global]' >&2
+  echo 'Usage: sync-opencode-mcp [--global [--sync-permissions]]' >&2
   exit 2
   ;;
 esac
+if [[ ${1:-} == --sync-permissions ]]; then
+  sync_permissions=true
+  shift
+fi
 if [ "$#" -ne 0 ]; then
-  echo 'Usage: sync-opencode-mcp [--global]' >&2
+  echo 'Usage: sync-opencode-mcp [--global [--sync-permissions]]' >&2
   exit 2
 fi
 target="${TARGET_CONFIG_PATH:-$target_dir/opencode.json}"
@@ -51,12 +56,23 @@ jq '.mcp.servers |= with_entries(select(
        .value.command == null and .value.url == null)
     ))' "$work_dir/opencode.json" >"$work_dir/pruned.json"
 if [ -f "$target" ]; then
-  # A MCP-only sync must not overwrite existing provider or permission settings.
+  # Retain local providers and settings even during an explicit permission sync.
   jq --slurpfile original "$target" '$original[0] + {mcp: .mcp}' \
     "$work_dir/pruned.json" >"$work_dir/preserved.json"
   cat "$work_dir/preserved.json" >"$work_dir/opencode.json"
 else
   cat "$work_dir/pruned.json" >"$work_dir/opencode.json"
+fi
+
+if "$sync_permissions"; then
+  # The last matching OpenCode rule wins. Keep local exceptions after the
+  # defaults, including local asks and denies. Never accumulate duplicate rules.
+  jq -e --slurpfile settings "$config_dir/opencode.settings.json" '
+    $settings[0].permissions as $defaults |
+    if ($defaults | type) != "array" then error("Missing OpenCode permissions") end |
+    .permissions = ($defaults + ((.permissions // []) - $defaults))
+  ' "$work_dir/opencode.json" >"$work_dir/permissions.json"
+  cat "$work_dir/permissions.json" >"$work_dir/opencode.json"
 fi
 
 if [ -f "$target" ]; then

@@ -12,7 +12,7 @@ claudius-sync-opencode --global
 ```
 
 Set `DOTFILES_SYNC_AGENT_CONFIGS=1` for a single switch to sync global settings and MCP servers
-for both Antigravity CLI and Claude Code.
+for Antigravity CLI and Claude Code and refresh OpenCode's default permissions.
 
 ```bash
 DOTFILES_SYNC_AGENT_CONFIGS=1 nix run --impure .#switch
@@ -37,6 +37,12 @@ Use `claudius-sync-opencode` without `--global` for a project-local `opencode.js
 For OpenCode, use this command instead of `claudius config sync --agent opencode`, which would
 register all shared servers again. Restart an already running OpenCode session after syncing.
 
+To refresh just OpenCode's MCP and shell defaults, run
+`claudius-sync-opencode --global --sync-permissions`. It puts the shared rules first and
+keeps distinct local rules last, where they can override the defaults. Review previously
+added local exceptions when retiring a shared rule. The ordinary MCP sync keeps all
+existing permissions as they are.
+
 Credentials below live under `${XDG_CONFIG_HOME:-$HOME/.config}/claudius/credentials/mcp/`. Each
 file is loaded as an environment variable by `mcp-with-credentials`. Store `op://` references to
 1Password fields in these files; the loader resolves them using `op read`. Keep credentials out of
@@ -56,6 +62,34 @@ printf '%s\n' 'Display name' > ~/.config/opencode/local-model/name
 
 OpenCode fails to load the configuration with a `bad file reference` error while any of these
 files is missing.
+
+## Shell permissions
+
+The four agents share defaults for common commands including `tree`, `echo`, `ls`, `gh`,
+`grep`, `rg`, `jq`, and utilities for inspecting files and paths. The `gh` permission
+includes operations that modify GitHub resources. The command tests in
+`scripts/test-claudius-mcp.py` check the tool list against the agent settings.
+
+Home Manager installs `codex.rules` as `rules/claudius.rules` in both `~/.codex` and
+`~/.codex-api`, alongside interactive approvals in `default.rules`. Restart Codex to
+reload the rules. Check a command without executing it with
+`codex execpolicy check -r ~/.codex/rules/claudius.rules -- tree -L 2`.
+
+Use `bash -n script.sh` to check syntax and `bash -- script.sh` to run a script with
+arguments across all four agents. Only run scripts you trust. The shared defaults do
+not grant arbitrary inline shell programs blanket approval.
+
+Antigravity accepts common Git subcommands with and without a leading `-C <directory>`,
+including `status`, `diff`, `fetch`, and `commit`. The separate `git -C <directory> push`
+rule preserves confirmation for that form. AWS CLI defaults cover `list-*`, `describe-*`,
+`sts get-caller-identity`, and `s3 ls`, including leading `--profile NAME` and
+`--region REGION`. They do not grant blanket AWS write access. Complex shell expressions,
+workspace access, and sandbox restrictions can still trigger prompts.
+
+See the permission matching rules for [Antigravity](https://antigravity.google/docs/permissions/?tab=cli),
+[Claude Code](https://code.claude.com/docs/en/permissions),
+[Codex](https://developers.openai.com/codex/rules/), and
+[OpenCode](https://opencode.ai/docs/permissions/).
 
 ## Migration and permissions
 
