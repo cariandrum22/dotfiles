@@ -601,6 +601,7 @@ class AgentPermissionTests(unittest.TestCase):
         self.assertEqual(shell["git push *"], "deny")
         self.assertFalse(any(rule.startswith("git -C *") for rule in shell))
         self.assertIn("Bash(git -C*)", claude["permissions"]["ask"])
+        self.assertNotIn("Bash(git:*)", claude["permissions"]["allow"])
         for exe in ("bash", "/bin/bash"):
             self.assertEqual(shell[f"{exe} -n -- *"], "allow")
             self.assertNotIn(f"{exe} -n *", shell)
@@ -619,8 +620,16 @@ class AgentPermissionTests(unittest.TestCase):
         cases = {
             "git -C . push origin main --force": "deny",
             "git -C '/tmp/my repo' push origin main -f": "deny",
+            "git -C . push -vf origin main": "deny",
+            "git push origin +topic:main": "deny",
+            "git push origin main --force-with-lease": "deny",
+            "git push --mirror": "deny",
             "git -C . reset HEAD --hard": "deny",
             "git -C . clean -fdx": "deny",
+            "git -C . clean -xdf": "deny",
+            "git clean -d -f -x": "deny",
+            "git clean --force -d": "deny",
+            "git clean -ndx": None,
             "git -C . commit -m 'fix push --force behavior'": None,
             "git -C . commit -m 'reset --hard documentation'": None,
             "git -C . push origin main": None,
