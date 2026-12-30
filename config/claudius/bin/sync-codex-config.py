@@ -66,6 +66,31 @@ def sorted_tables(value: object) -> object:
     return value
 
 
+def sync_rules(source: Path, target: Path) -> None:
+    """Install the managed Codex policy as a discoverable regular file."""
+    rules = source.read_text(encoding="utf-8")
+    if target.is_symlink():
+        # linkGeneration normally unlinks the old managed link. If one
+        # remains, replace the link itself and never write through it.
+        home = target.parent.parent.name
+        managed = f"/nix/store/*-home-manager-files/{home}/rules/claudius.rules"
+        if home not in {".codex", ".codex-api"} or not target.readlink().match(managed):
+            message = f"Refusing to replace unmanaged link at {target}"
+            raise ValueError(message)
+    elif target.exists():
+        if not target.is_file():
+            message = f"Expected a regular file at {target}"
+            raise ValueError(message)
+        current = target.read_text(encoding="utf-8")
+        if current == rules:
+            return
+        if not current.startswith("# Managed by Home Manager (Claudius).\n"):
+            message = f"Refusing to overwrite unmanaged rules at {target}"
+            raise ValueError(message)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(target, rules)
+
+
 def sync(source: Path, target: Path) -> None:
     """Reconcile managed settings and persist recoverable ownership records."""
     managed = tomllib.loads(source.read_text(encoding="utf-8"))
@@ -116,4 +141,10 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("target", type=Path)
     arguments = parser.parse_args()
-    sync(arguments.source, arguments.target)
+    if (
+        arguments.source.suffix == ".rules"
+        and arguments.target.name == "claudius.rules"
+    ):
+        sync_rules(arguments.source, arguments.target)
+    else:
+        sync(arguments.source, arguments.target)

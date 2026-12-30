@@ -1,0 +1,34 @@
+# Managed by Home Manager (Claudius).
+prefix_rule(
+    pattern=[[
+        "basename", "cat", "cd", "cut", "date", "diff", "dirname", "du", "echo",
+        "file", "gh", "grep", "head", "jq", "ls", "lychee", "pwd", "readlink",
+        "realpath", "stat", "tail", "tree", "uniq", "wc", "which",
+    ]],
+    decision="allow",
+    match=["tree -L 2", "gh pr list"],
+    not_match=["ghx", "lsblk", "sudo ls"],
+)
+
+prefix_rule(
+    pattern=[["bash", "/bin/bash"], ["--version", "--"]],
+    decision="allow",
+    match=["bash --version", "/bin/bash -- scripts/check.sh"],
+    not_match=["bash -c anything", "bash -n"],
+)
+
+prefix_rule(
+    pattern=[["bash", "/bin/bash"], "-n", "--"],
+    decision="allow",
+    match=["bash -n -- scripts/check.sh"],
+    not_match=["bash -n scripts/check.sh"],
+)
+
+# End option parsing before the search pattern. Other invocations use the
+# agent's normal command classifier, including its checks on preprocessors.
+prefix_rule(
+    pattern=["rg", "--"],
+    decision="allow",
+    match=["rg -- needle src"],
+    not_match=["rg --pre", "rg --files"],
+)

@@ -474,7 +474,7 @@
               language = "system";
               pass_filenames = false;
               # The test copies every top-level JSON/TOML file and bin/.
-              files = "^config/claudius/(bin/|codex-profiles/|[^/]+\\.(json|toml)$)|^config/home-manager/programs/claudius\\.nix$|^scripts/test-claudius-mcp\\.py$";
+              files = "^config/claudius/(bin/|codex-profiles/|[^/]+\\.(json|toml|rules)$)|^config/home-manager/programs/claudius\\.nix$|^scripts/test-claudius-mcp\\.py$";
             };
             claudius-skill-guardrails = {
               enable = true;

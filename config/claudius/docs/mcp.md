@@ -8,11 +8,11 @@ nix run --impure .#switch
 claudius config sync --global --agent antigravity
 claudius config sync --global --agent claude-code
 claudius config sync --global --agent codex
-claudius-sync-opencode --global
+claudius-sync-opencode --global --sync-permissions
 ```
 
 Set `DOTFILES_SYNC_AGENT_CONFIGS=1` for a single switch to sync global settings and MCP servers
-for both Antigravity CLI and Claude Code.
+for Antigravity CLI and Claude Code and refresh OpenCode's default permissions.
 
 ```bash
 DOTFILES_SYNC_AGENT_CONFIGS=1 nix run --impure .#switch
@@ -27,7 +27,7 @@ Home Manager also syncs the shared skills to Antigravity CLI (`~/.gemini/config/
 Code, Codex, and OpenCode (`~/.config/opencode/skills`) on activation. Antigravity CLI reads MCP
 servers from `~/.gemini/config/mcp_config.json`, shared with Antigravity 2.0 and the IDE.
 
-OpenCode receives only `playwright` and `chrome-devtools`. Home Manager runs
+OpenCode receives only `playwright`, `chrome-devtools`, and `github`. Home Manager runs
 `claudius-sync-opencode --global` on activation. This command filters the shared definitions,
 renders OpenCode configuration through Claudius, and removes all other MCP registrations (including
 legacy flat entries) from the OpenCode target. It keeps a timestamped backup when the target
@@ -36,6 +36,12 @@ settings. Other agents continue to receive all shared servers.
 Use `claudius-sync-opencode` without `--global` for a project-local `opencode.json`.
 For OpenCode, use this command instead of `claudius config sync --agent opencode`, which would
 register all shared servers again. Restart an already running OpenCode session after syncing.
+
+To refresh just OpenCode's MCP registrations and permission defaults, run
+`claudius-sync-opencode --global --sync-permissions`. It puts the shared rules first and
+keeps distinct local rules last, where they can override the defaults. Review previously
+added local exceptions when retiring a shared rule. The ordinary MCP sync keeps all
+existing permissions as they are.
 
 Credentials below live under `${XDG_CONFIG_HOME:-$HOME/.config}/claudius/credentials/mcp/`. Each
 file is loaded as an environment variable by `mcp-with-credentials`. Store `op://` references to
@@ -56,6 +62,42 @@ printf '%s\n' 'Display name' > ~/.config/opencode/local-model/name
 
 OpenCode fails to load the configuration with a `bad file reference` error while any of these
 files is missing.
+
+## Shell permissions
+
+The four agents share defaults for common commands including `tree`, `echo`, `ls`, `gh`,
+`grep`, `jq`, and utilities for inspecting files and paths. The `gh` permission
+includes operations that modify GitHub resources. The command tests in
+`scripts/test-claudius-mcp.py` check the tool list against the agent settings.
+
+Home Manager installs `codex.rules` as a regular `rules/claudius.rules` file in both
+`~/.codex` and `~/.codex-api`, alongside interactive approvals in `default.rules`.
+Codex skips symlinks during rule discovery. Restart Codex to reload the rules.
+Use `rg -- PATTERN PATH` for an explicitly approved search. Other ripgrep options
+remain subject to Codex's own checks. Check a rule file without executing the command with
+`codex execpolicy check -r ~/.codex/rules/claudius.rules -- tree -L 2`.
+
+Use `bash -n -- script.sh` to check syntax and `bash -- script.sh` to run a script with
+arguments across all four agents. Only run scripts you trust. The shared defaults do
+not grant arbitrary inline shell programs blanket approval.
+
+Antigravity accepts common Git subcommands with and without a leading `-C <directory>`,
+including `status`, `diff`, `fetch`, and `commit`. The separate `git -C <directory> push`
+rule preserves confirmation for that form. Use literal directory names and profile
+values. AWS CLI defaults cover `list-*`, `describe-*`,
+`sts get-caller-identity`, and `s3 ls`, including leading `--profile NAME` and
+`--region REGION`. They do not grant blanket AWS write access. Complex shell expressions,
+workspace access, and sandbox restrictions can still trigger prompts.
+
+OpenCode leaves `git -C` to the normal shell prompt because a directory glob can span
+multiple arguments. Claude Code asks for `git -C` and runs a Bash PreToolUse hook to
+block destructive Git flags, including flags after the remote or revision. The hook
+checks direct Git invocations and simple chains. It never grants permission.
+
+See the permission matching rules for [Antigravity](https://antigravity.google/docs/permissions/?tab=cli),
+[Claude Code](https://code.claude.com/docs/en/permissions),
+[Codex](https://developers.openai.com/codex/rules/), and
+[OpenCode](https://opencode.ai/docs/permissions/).
 
 ## Migration and permissions
 
@@ -82,7 +124,7 @@ Claude Code uses `acceptEdits` and automatically approves `python`, `python3`, `
 `plan` for Terraform, Terragrunt, and OpenTofu, as well as `docker push`. `git push` and `apply`
 for those three tools are `ask` rules: they run only after you approve each call. Force pushes stay
 denied. Claude Code evaluates deny before ask, so keep these commands out of the deny list. Its
-automatic MCP permissions cover AWS documentation and Brave search. Codex uses `on-request` for shell
+automatic MCP permissions cover AWS documentation, Brave search, and GitHub. Codex uses `on-request` for shell
 approvals and automatically approves reads and writes on the MCP servers managed by these
 dotfiles. OAuth scopes and token permissions determine which account operations can succeed.
 
@@ -259,6 +301,17 @@ Extend that local module with additional subcommands or wrappers as needed. Keep
 names, account associations, and credential references out of public examples and pull requests.
 
 ## GitHub
+
+GitHub MCP tools are allowed by default, including issue changes, pull request creation,
+reviews, and merges when permitted by the account. The rules target the `github` server
+in [Antigravity](https://antigravity.google/docs/permissions/?tab=cli) (`mcp(github/*)`),
+[Claude Code](https://code.claude.com/docs/en/permissions) (`mcp__github__*`), and
+[OpenCode](https://opencode.ai/docs/permissions/) (`github_*`).
+
+Three tools write files directly to a branch. For `create_or_update_file`, `delete_file`,
+and `push_files`, Antigravity and Claude Code ask for confirmation and OpenCode denies
+the call, following their respective `git push` rules. Codex retains its existing server-wide
+`approve` setting in both homes. These MCP rules leave shell permissions for `gh` unchanged.
 
 GitHub uses the [official local MCP server](https://github.com/github/github-mcp-server), supplied
 by the pinned Nixpkgs input, with `--lockdown-mode`. Its existing

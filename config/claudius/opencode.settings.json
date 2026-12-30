@@ -49,61 +49,57 @@
     ]
   },
   "permissions": [
-    {
-      "action": "external_directory",
-      "resource": "*",
-      "effect": "deny"
-    },
-    {
-      "action": "shell",
-      "resource": "*",
-      "effect": "ask"
-    },
-    {
-      "action": "shell",
-      "resource": "git status *",
-      "effect": "allow"
-    },
-    {
-      "action": "shell",
-      "resource": "git diff *",
-      "effect": "allow"
-    },
-    {
-      "action": "shell",
-      "resource": "git log *",
-      "effect": "allow"
-    },
-    {
-      "action": "shell",
-      "resource": "pytest *",
-      "effect": "allow"
-    },
-    {
-      "action": "shell",
-      "resource": "python -m pytest *",
-      "effect": "allow"
-    },
-    {
-      "action": "shell",
-      "resource": "uv run pytest *",
-      "effect": "allow"
-    },
-    {
-      "action": "shell",
-      "resource": "git push *",
-      "effect": "deny"
-    },
-    {
-      "action": "shell",
-      "resource": "git reset --hard *",
-      "effect": "deny"
-    },
-    {
-      "action": "shell",
-      "resource": "sudo *",
-      "effect": "deny"
-    }
+    {"action": "external_directory", "resource": "*", "effect": "deny"},
+    {"action": "github_*", "resource": "*", "effect": "allow"},
+    {"action": "github_create_or_update_file", "resource": "*", "effect": "deny"},
+    {"action": "github_delete_file", "resource": "*", "effect": "deny"},
+    {"action": "github_push_files", "resource": "*", "effect": "deny"},
+    {"action": "shell", "resource": "*", "effect": "ask"},
+    {"action": "shell", "resource": "bash --version", "effect": "allow"},
+    {"action": "shell", "resource": "bash -n -- *", "effect": "allow"},
+    {"action": "shell", "resource": "bash -- *", "effect": "allow"},
+    {"action": "shell", "resource": "/bin/bash --version", "effect": "allow"},
+    {"action": "shell", "resource": "/bin/bash -n -- *", "effect": "allow"},
+    {"action": "shell", "resource": "/bin/bash -- *", "effect": "allow"},
+    {"action": "shell", "resource": "basename *", "effect": "allow"},
+    {"action": "shell", "resource": "cat *", "effect": "allow"},
+    {"action": "shell", "resource": "cd *", "effect": "allow"},
+    {"action": "shell", "resource": "cut *", "effect": "allow"},
+    {"action": "shell", "resource": "date *", "effect": "allow"},
+    {"action": "shell", "resource": "diff *", "effect": "allow"},
+    {"action": "shell", "resource": "dirname *", "effect": "allow"},
+    {"action": "shell", "resource": "du *", "effect": "allow"},
+    {"action": "shell", "resource": "echo *", "effect": "allow"},
+    {"action": "shell", "resource": "file *", "effect": "allow"},
+    {"action": "shell", "resource": "gh *", "effect": "allow"},
+    {"action": "shell", "resource": "grep *", "effect": "allow"},
+    {"action": "shell", "resource": "head *", "effect": "allow"},
+    {"action": "shell", "resource": "jq *", "effect": "allow"},
+    {"action": "shell", "resource": "ls *", "effect": "allow"},
+    {"action": "shell", "resource": "lychee *", "effect": "allow"},
+    {"action": "shell", "resource": "pwd *", "effect": "allow"},
+    {"action": "shell", "resource": "readlink *", "effect": "allow"},
+    {"action": "shell", "resource": "realpath *", "effect": "allow"},
+    {"action": "shell", "resource": "rg *", "effect": "allow"},
+    {"action": "shell", "resource": "stat *", "effect": "allow"},
+    {"action": "shell", "resource": "tail *", "effect": "allow"},
+    {"action": "shell", "resource": "tree *", "effect": "allow"},
+    {"action": "shell", "resource": "uniq *", "effect": "allow"},
+    {"action": "shell", "resource": "wc *", "effect": "allow"},
+    {"action": "shell", "resource": "which *", "effect": "allow"},
+    {"action": "shell", "resource": "git status *", "effect": "allow"},
+    {"action": "shell", "resource": "git diff *", "effect": "allow"},
+    {"action": "shell", "resource": "git log *", "effect": "allow"},
+    {"action": "shell", "resource": "pytest *", "effect": "allow"},
+    {"action": "shell", "resource": "python -m pytest *", "effect": "allow"},
+    {"action": "shell", "resource": "uv run pytest *", "effect": "allow"},
+    {"action": "shell", "resource": "git push *", "effect": "deny"},
+    {"action": "shell", "resource": "git reset --hard *", "effect": "deny"},
+    {"action": "shell", "resource": "sudo *", "effect": "deny"},
+    {"action": "shell", "resource": "bash -c *", "effect": "ask"},
+    {"action": "shell", "resource": "bash -lc *", "effect": "ask"},
+    {"action": "shell", "resource": "/bin/bash -c *", "effect": "ask"},
+    {"action": "shell", "resource": "/bin/bash -lc *", "effect": "ask"}
   ],
   "agents": {
     "build": {

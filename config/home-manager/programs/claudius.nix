@@ -187,6 +187,15 @@ in
     ];
 
     activation = {
+      # Codex discovers only regular directory entries. home.file symlinks
+      # are skipped even though execpolicy check -r follows them.
+      syncCodexRules = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+        for codex_home in "$HOME/.codex" "$HOME/.codex-api"; do
+          run ${lib.getExe syncCodexConfig} ${claudiusSource + "/codex.rules"} \
+            "$codex_home/rules/claudius.rules"
+        done
+      '';
+
       syncCodexWritableConfigs = lib.hm.dag.entryAfter [ "linkGeneration" ] (
         lib.concatStringsSep "\n" (
           lib.mapAttrsToList (target: source: ''
@@ -260,7 +269,11 @@ in
       '';
 
       syncClaudiusOpenCodeMcp = lib.hm.dag.entryAfter [ "syncClaudiusManagedSkills" ] ''
-        ${lib.getExe syncOpenCodeMcp} --global
+        if [[ "''${DOTFILES_SYNC_AGENT_CONFIGS:-}" == 1 ]]; then
+          ${lib.getExe syncOpenCodeMcp} --global --sync-permissions
+        else
+          ${lib.getExe syncOpenCodeMcp} --global
+        fi
       '';
 
       syncClaudiusAgentConfigs = lib.hm.dag.entryAfter [ "linkGeneration" "syncClaudiusManagedSkills" ] ''
