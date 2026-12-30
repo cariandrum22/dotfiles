@@ -50,6 +50,10 @@
   },
   "permissions": [
     {"action": "external_directory", "resource": "*", "effect": "deny"},
+    {"action": "github_*", "resource": "*", "effect": "allow"},
+    {"action": "github_create_or_update_file", "resource": "*", "effect": "deny"},
+    {"action": "github_delete_file", "resource": "*", "effect": "deny"},
+    {"action": "github_push_files", "resource": "*", "effect": "deny"},
     {"action": "shell", "resource": "*", "effect": "ask"},
     {"action": "shell", "resource": "git -C * status *", "effect": "allow"},
     {"action": "shell", "resource": "git -C * diff *", "effect": "allow"},

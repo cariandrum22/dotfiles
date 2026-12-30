@@ -8,7 +8,7 @@ nix run --impure .#switch
 claudius config sync --global --agent antigravity
 claudius config sync --global --agent claude-code
 claudius config sync --global --agent codex
-claudius-sync-opencode --global
+claudius-sync-opencode --global --sync-permissions
 ```
 
 Set `DOTFILES_SYNC_AGENT_CONFIGS=1` for a single switch to sync global settings and MCP servers
@@ -27,7 +27,7 @@ Home Manager also syncs the shared skills to Antigravity CLI (`~/.gemini/config/
 Code, Codex, and OpenCode (`~/.config/opencode/skills`) on activation. Antigravity CLI reads MCP
 servers from `~/.gemini/config/mcp_config.json`, shared with Antigravity 2.0 and the IDE.
 
-OpenCode receives only `playwright` and `chrome-devtools`. Home Manager runs
+OpenCode receives only `playwright`, `chrome-devtools`, and `github`. Home Manager runs
 `claudius-sync-opencode --global` on activation. This command filters the shared definitions,
 renders OpenCode configuration through Claudius, and removes all other MCP registrations (including
 legacy flat entries) from the OpenCode target. It keeps a timestamped backup when the target
@@ -37,7 +37,7 @@ Use `claudius-sync-opencode` without `--global` for a project-local `opencode.js
 For OpenCode, use this command instead of `claudius config sync --agent opencode`, which would
 register all shared servers again. Restart an already running OpenCode session after syncing.
 
-To refresh just OpenCode's MCP and shell defaults, run
+To refresh just OpenCode's MCP registrations and permission defaults, run
 `claudius-sync-opencode --global --sync-permissions`. It puts the shared rules first and
 keeps distinct local rules last, where they can override the defaults. Review previously
 added local exceptions when retiring a shared rule. The ordinary MCP sync keeps all
@@ -116,7 +116,7 @@ Claude Code uses `acceptEdits` and automatically approves `python`, `python3`, `
 `plan` for Terraform, Terragrunt, and OpenTofu, as well as `docker push`. `git push` and `apply`
 for those three tools are `ask` rules: they run only after you approve each call. Force pushes stay
 denied. Claude Code evaluates deny before ask, so keep these commands out of the deny list. Its
-automatic MCP permissions cover AWS documentation and Brave search. Codex uses `on-request` for shell
+automatic MCP permissions cover AWS documentation, Brave search, and GitHub. Codex uses `on-request` for shell
 approvals and automatically approves reads and writes on the MCP servers managed by these
 dotfiles. OAuth scopes and token permissions determine which account operations can succeed.
 
@@ -293,6 +293,17 @@ Extend that local module with additional subcommands or wrappers as needed. Keep
 names, account associations, and credential references out of public examples and pull requests.
 
 ## GitHub
+
+GitHub MCP tools are allowed by default, including issue changes, pull request creation,
+reviews, and merges when permitted by the account. The rules target the `github` server
+in [Antigravity](https://antigravity.google/docs/permissions/?tab=cli) (`mcp(github/*)`),
+[Claude Code](https://code.claude.com/docs/en/permissions) (`mcp__github__*`), and
+[OpenCode](https://opencode.ai/docs/permissions/) (`github_*`).
+
+Three tools write files directly to a branch. For `create_or_update_file`, `delete_file`,
+and `push_files`, Antigravity and Claude Code ask for confirmation and OpenCode denies
+the call, following their respective `git push` rules. Codex retains its existing server-wide
+`approve` setting in both homes. These MCP rules leave shell permissions for `gh` unchanged.
 
 GitHub uses the [official local MCP server](https://github.com/github/github-mcp-server), supplied
 by the pinned Nixpkgs input, with `--lockdown-mode`. Its existing

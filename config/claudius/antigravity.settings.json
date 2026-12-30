@@ -46,14 +46,18 @@
       "command(tree)",
       "command(uniq)",
       "command(wc)",
-      "command(which)"
+      "command(which)",
+      "mcp(github/*)"
     ],
     "ask": [
       "command(git push)",
       "command(regex:git -C .+ push)",
       "command(terraform apply)",
       "command(terragrunt apply)",
-      "command(tofu apply)"
+      "command(tofu apply)",
+      "mcp(github/create_or_update_file)",
+      "mcp(github/delete_file)",
+      "mcp(github/push_files)"
     ],
     "deny": ["mcp(playwright/browser_run_code_unsafe)", "mcp(playwright/browser_run_code)"]
   }

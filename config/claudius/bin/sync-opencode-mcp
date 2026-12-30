@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# OpenCode uses only the browser MCP servers; other agents use the shared source.
+# Only publish the browser servers and the shared GitHub launcher to OpenCode.
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/claudius"
 source_config="${CLAUDIUS_CONFIG:-$config_dir/mcpServers.json}"
 sync_args=(--agent opencode)
@@ -33,9 +33,10 @@ trap 'rm -rf "$work_dir"' EXIT
 
 jq -e '{mcpServers: {
   playwright: .mcpServers.playwright,
-  "chrome-devtools": .mcpServers["chrome-devtools"]
+  "chrome-devtools": .mcpServers["chrome-devtools"],
+  github: .mcpServers.github
 }} | if all(.mcpServers[]; type == "object") then .
-     else error("Both browser MCP definitions are required") end' \
+     else error("Both browser MCP definitions and GitHub are required") end' \
   "$source_config" >"$work_dir/mcpServers.json"
 
 if [ -f "$target" ]; then
@@ -46,8 +47,9 @@ fi
 
 # Claudius preserves entries missing from the source. Remove those registrations
 # and legacy flat MCP entries, while retaining other OpenCode settings/options.
-jq '.mcp.servers |= with_entries(select(
-      .key == "playwright" or .key == "chrome-devtools"
+jq --slurpfile source "$work_dir/mcpServers.json" '
+    .mcp.servers |= with_entries(select(
+      .key as $name | $source[0].mcpServers | has($name)
     )) |
     .mcp |= with_entries(select(
       .key == "servers" or
@@ -82,4 +84,4 @@ if [ -f "$target" ]; then
   cp -p "$target" "$target.bak.$(date -u +%Y%m%dT%H%M%S).$$"
 fi
 mv "$work_dir/opencode.json" "$target"
-echo "OpenCode MCP servers: playwright, chrome-devtools ($target)"
+echo "OpenCode MCP servers: playwright, chrome-devtools, github ($target)"

@@ -118,7 +118,8 @@
       "WebFetch(domain:*)",
       "WebSearch",
       "mcp__awslabs_aws-documentation-mcp-server",
-      "mcp__brave-search"
+      "mcp__brave-search",
+      "mcp__github__*"
     ],
     "ask": [
       "Bash(git push:*)",
@@ -130,7 +131,10 @@
       "Bash(/bin/bash -lc:*)",
       "Bash(terraform apply:*)",
       "Bash(terragrunt apply:*)",
-      "Bash(tofu apply:*)"
+      "Bash(tofu apply:*)",
+      "mcp__github__create_or_update_file",
+      "mcp__github__delete_file",
+      "mcp__github__push_files"
     ],
     "deny": [
       "Bash(sudo: --login:*)",

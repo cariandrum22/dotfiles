@@ -13,12 +13,14 @@ import sys
 import tempfile
 import tomllib
 import unittest
+from fnmatch import fnmatchcase
 from itertools import starmap
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[1] / "config/claudius"
 UNSAFE_TOOLS = {"browser_run_code", "browser_run_code_unsafe"}
 GOOGLE_SERVICES = ("gmail", "drive", "calendar")
+GITHUB_FILE_WRITES = ("create_or_update_file", "delete_file", "push_files")
 AUTO_APPROVED_COMMANDS = (
     "python",
     "python3",
@@ -229,14 +231,17 @@ class McpRegressionTests(unittest.TestCase):
     def assert_opencode_servers(self) -> None:
         rendered = json.loads((self.root / "opencode.json").read_text())
         opencode = rendered["mcp"]["servers"]
-        self.assertEqual(set(opencode), {"playwright", "chrome-devtools"})
+        self.assertEqual(set(opencode), {"playwright", "chrome-devtools", "github"})
         for name, server in opencode.items():
             self.assertEqual(server["type"], "local")
             self.assertEqual(
                 server["command"],
                 [self.servers[name]["command"], *self.servers[name]["args"]],
             )
-            self.assertIn("--isolated", server["command"])
+            if name == "github":
+                self.assertIn("--lockdown-mode", server["command"][-1])
+            else:
+                self.assertIn("--isolated", server["command"])
 
     def sync_opencode(self, *args: str) -> None:
         self.run_command(
@@ -300,6 +305,13 @@ class McpRegressionTests(unittest.TestCase):
         )
         agy = self.root / ".gemini/antigravity-cli/settings.json"
         agy_permissions = json.loads(agy.read_text())["permissions"]
+        self.assertIn("mcp(github/*)", agy_permissions["allow"])
+        self.assertNotIn("mcp(*)", agy_permissions["allow"])
+        self.assertIn("mcp__github__*", permissions["allow"])
+        self.assertNotIn("mcp__*", permissions["allow"])
+        for tool in GITHUB_FILE_WRITES:
+            self.assertIn(f"mcp(github/{tool})", agy_permissions["ask"])
+            self.assertIn(f"mcp__github__{tool}", permissions["ask"])
         self.assertTrue(
             {f"mcp(playwright/{t})" for t in UNSAFE_TOOLS}
             <= set(agy_permissions["deny"]),
@@ -517,7 +529,7 @@ class McpRegressionTests(unittest.TestCase):
         rendered = json.loads((directory / "opencode.json").read_text())
         self.assertEqual(
             set(rendered["mcp"]["servers"]),
-            {"playwright", "chrome-devtools"},
+            {"playwright", "chrome-devtools", "github"},
         )
         self.assertFalse((self.root / "opencode.json").exists())
 
@@ -525,7 +537,10 @@ class McpRegressionTests(unittest.TestCase):
         target = self.root / "opencode.json"
         original = '{"custom-setting": "keep me"}'
         target.write_text(original)
-        (self.config / "mcpServers.json").write_text('{"mcpServers": {}}')
+        del self.servers["github"]
+        (self.config / "mcpServers.json").write_text(
+            json.dumps({"mcpServers": self.servers}),
+        )
         with self.assertRaises(subprocess.CalledProcessError):
             self.sync_opencode()
         self.assertEqual(target.read_text(), original)
@@ -533,10 +548,30 @@ class McpRegressionTests(unittest.TestCase):
         self.assertEqual(list(self.root.glob(".claudius-opencode.*")), [])
 
 
-class ShellPermissionTests(unittest.TestCase):
+class AgentPermissionTests(unittest.TestCase):
     setUp = McpRegressionTests.setUp
     run_command = McpRegressionTests.run_command
     sync_opencode = McpRegressionTests.sync_opencode
+
+    def test_opencode_github_permissions_use_last_matching_rule(self) -> None:
+        self.sync_opencode()
+        rules = json.loads((self.root / "opencode.json").read_text())["permissions"]
+
+        def effect(action: str) -> str | None:
+            return next(
+                (
+                    rule["effect"]
+                    for rule in reversed(rules)
+                    if rule["resource"] == "*" and fnmatchcase(action, rule["action"])
+                ),
+                None,
+            )
+
+        self.assertEqual(effect("github_pull_request_read"), "allow")
+        self.assertEqual(effect("github_create_pull_request"), "allow")
+        self.assertIsNone(effect("playwright_browser_navigate"))
+        for tool in GITHUB_FILE_WRITES:
+            self.assertEqual(effect(f"github_{tool}"), "deny")
 
     def test_automatic_toolchain_is_consistent(self) -> None:
         # Read the literal tool union without executing the Starlark policy.
