@@ -1,0 +1,5 @@
+rules = [
+  "configuration-symmetry-and-promotion",
+  "deployment-execution-policy",
+  "directive-persistence",
+]

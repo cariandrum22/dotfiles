@@ -12,6 +12,13 @@ let
   };
   claudiusSource = ../../claudius;
   claudiusExe = lib.getExe' pkgs.claudius "claudius";
+  syncGlobalContext = pkgs.writeShellApplication {
+    name = "claudius-global-context";
+    text = ''
+      exec ${pkgs.python3}/bin/python3 -I -B \
+        ${claudiusSource + "/bin/sync-global-context.py"} ${claudiusExe} "$@"
+    '';
+  };
   syncOpenCodeMcp = pkgs.writeShellApplication {
     name = "claudius-sync-opencode";
     runtimeInputs = [
@@ -151,6 +158,7 @@ in
       source = claudiusSource + "/rules";
       recursive = true;
     };
+    "claudius/global_context.toml".source = claudiusSource + "/global_context.toml";
     # Keep only actual syncable skill directories under config/claudius/skills.
     # Design notes and catalogs belong outside that tree because Claudius treats
     # top-level Markdown files there as legacy skills during agent sync.
@@ -180,6 +188,7 @@ in
   home = {
     packages = [
       pkgs.github-mcp-server
+      syncGlobalContext
       syncOpenCodeMcp
       openaiCodex
       codexApi
@@ -187,6 +196,19 @@ in
     ];
 
     activation = {
+      # Only previously migrated homes participate. Check the final agent settings.
+      syncClaudiusGlobalContext =
+        lib.hm.dag.entryAfter
+          [
+            "linkGeneration"
+            "syncCodexWritableConfigs"
+            "syncClaudiusAgentConfigs"
+            "syncClaudiusOpenCodeMcp"
+          ]
+          ''
+            run ${lib.getExe syncGlobalContext} activate
+          '';
+
       # Codex discovers only regular directory entries. home.file symlinks
       # are skipped even though execpolicy check -r follows them.
       syncCodexRules = lib.hm.dag.entryAfter [ "linkGeneration" ] ''

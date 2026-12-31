@@ -14,6 +14,16 @@
    single remote peer to recover. Arm an independent rollback timer before switching. Verify
    convergence and recovery on that peer before disarming the timer and advancing to the next peer.
 
+Use direct management SSH for routine operations. Reserve alternate access paths for bootstrap and
+emergency recovery. For Nix closures, compare `narHash`, `narSize`, and `references` from
+`nix path-info --recursive --json` with the expected metadata. Transfer only missing paths. Stop on
+mismatches. Avoid rehashing the entire store or resending existing closures. Where available, fetch
+signed releases through private endpoints.
+
+Switch online when the boot specification and cold-start topology are unchanged. For changes that
+require a reboot, use a guarded one-shot boot and promote the verified entry in place. Avoid a
+second reboot or a disruptive live restart of a parent service.
+
 ### Protect live traffic during transfer
 
 Use idle CPU and I/O scheduling (`SCHED_IDLE` or `nice -n 19`, and `ionice -c 3`), low-priority
@@ -26,6 +36,8 @@ fixed global bandwidth cap. For store imports, disable automatic optimization du
 Keep the active and booted generations, every bootloader reference, and explicit recovery roots.
 Also retain the two immediately preceding generations of each system and deployment profile. Only
 with explicit authorization, collect older unreferenced generations at idle CPU and I/O priority.
+For GRUB, set `boot.loader.grub.configurationLimit = 3`. Keep package collection sources and HTML
+manuals out of headless router and worker closures.
 
 ### Retry and stop conditions
 
@@ -48,3 +60,6 @@ with explicit authorization, collect older unreferenced generations at idle CPU 
 - Reuse accepted checks, scans, and completed phases for the same revision, artifacts, and
   applicable inputs. Verify that saved plans still match the current state. Repeat only invalidated
   checks.
+- For tooling, CI, and documentation changes that leave host modules untouched, run scoped lint,
+  type checks, and unit tests. Aim for under 15 seconds locally. Vendor small static schemas used by
+  CI to avoid repeated network fetches.
