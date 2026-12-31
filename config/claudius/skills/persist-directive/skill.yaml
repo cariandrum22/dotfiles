@@ -1,0 +1,5 @@
+version: 1
+name: persist-directive
+description: >-
+  Record a user's standing instruction or lasting correction in the appropriate project, shared, or
+  private source. Skip one-time requests and session summaries.

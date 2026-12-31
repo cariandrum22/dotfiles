@@ -79,6 +79,16 @@ skills:
       This is a genuine agent workflow helper and is orthogonal to repository
       baseline setup.
 
+  persist-directive:
+    topic: workflow
+    role: utility
+    exposure: primary
+    future_action: keep-standalone
+    successor: []
+    rationale: >-
+      Recording a standing instruction requires choosing its audience and maintaining
+      one authoritative source across projects and private contexts.
+
   suggest-commit:
     topic: workflow
     role: utility

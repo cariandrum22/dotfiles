@@ -31,6 +31,12 @@ Before changing an existing context document, present the intended
 reorganization approach and ask the user to confirm. Do not replace custom
 project sections unless the user approves that change.
 
+Separate standing directives from dated session history. Use `persist-directive` to identify
+the authoritative source for a lasting rule. Keep a reference in the project document when
+appropriate. Propose moving dated entries to a separate archive with the same access restrictions.
+Preserve private sections and generated blocks in place. Omit private material from previews,
+diffs, reports, and repository backups.
+
 ## Analysis Process
 
 Perform these steps:
