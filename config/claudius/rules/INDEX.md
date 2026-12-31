@@ -10,6 +10,11 @@
 - `build-tool-just.md`
 - `intermediate-artifacts-policy.md`
 
+### Operations and Standing Directives
+- `configuration-symmetry-and-promotion.md`
+- `deployment-execution-policy.md`
+- `directive-persistence.md`
+
 ### Continuous Integration and Quality Gates
 - `ci-policy-common.md`
 - `ci-policy-github-actions.md`

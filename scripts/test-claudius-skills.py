@@ -1706,6 +1706,21 @@ def check_shell_template_formatting(errors: list[str]) -> None:
         errors.append(f"shell templates are not shfmt-formatted:\n{details}")
 
 
+def check_rule_index(errors: list[str]) -> None:
+    rules = ROOT / "config/claudius/rules"
+    index = read("config/claudius/rules/INDEX.md")
+    entries = re.findall(r"^- `([^`]+\.md)`", index, re.MULTILINE)
+    sources = {path.name for path in rules.glob("*.md") if path.name != "INDEX.md"}
+    indexed = set(entries)
+    if len(entries) != len(indexed):
+        errors.append("Duplicate entries in the shared rule index")
+    if indexed != sources:
+        errors.append(
+            "Shared rule index differs from its sources "
+            f"(missing={sorted(sources - indexed)}, stale={sorted(indexed - sources)})",
+        )
+
+
 def check_skill_catalog_inventory(errors: list[str]) -> None:
     skills_dir = ROOT / "config/claudius/skills"
     skill_names = {path.name for path in skills_dir.iterdir() if path.is_dir()}
@@ -3711,6 +3726,7 @@ def main() -> int:
     check_google_workspace_iac_skill(errors)
     check_multicloud_iac_structure_skill(errors)
     check_typed_eslint_profile_selection(errors)
+    check_rule_index(errors)
     check_skill_catalog_inventory(errors)
     check_setup_skill_safety_policy(errors)
     check_rendered_skills_all_agents(errors)

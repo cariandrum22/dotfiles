@@ -58,6 +58,9 @@ skills:
   organize-context:
     category: workflow
     kind: utility
+  persist-directive:
+    category: workflow
+    kind: utility
   suggest-commit:
     category: workflow
     kind: utility
