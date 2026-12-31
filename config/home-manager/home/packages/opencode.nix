@@ -3,16 +3,16 @@
 let
   pname = "opencode";
   # OpenCode V2 (opencode2). nixpkgs only ships V1, which rejects V2 config.
-  version = "2.6.7";
+  version = "2.7.0";
 
   sources = {
     aarch64-darwin = {
       url = "https://registry.npmjs.org/@opencode/cli-darwin-arm64/-/cli-darwin-arm64-${version}.tgz";
-      hash = "sha256-AmUK73gAZvLvlZ/6GyVg+I6ZuYaROdzQ0E0HyX2hhjU=";
+      hash = "sha256-YBtVKIOua/0w58FTsf2aEcC+aoAaQShShhDmPelUU8g=";
     };
     x86_64-linux = {
       url = "https://registry.npmjs.org/@opencode/cli-linux-x64/-/cli-linux-x64-${version}.tgz";
-      hash = "sha256-1KvSsCHK+tIlGtOks71Na3zm8RCa4eqiqqMUXKokCuQ=";
+      hash = "sha256-8JWsqyB0no6k8ToiW/jKiyhlAZfrzJpgIu5zOKkhZBw=";
     };
   };
 
