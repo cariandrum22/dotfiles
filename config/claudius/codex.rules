@@ -1,12 +1,12 @@
 # Managed by Home Manager (Claudius).
 prefix_rule(
     pattern=[[
-        "basename", "cat", "cd", "cut", "date", "diff", "dirname", "du", "echo",
-        "file", "gh", "grep", "head", "jq", "ls", "lychee", "pwd", "readlink",
-        "realpath", "stat", "tail", "tree", "uniq", "wc", "which",
+        "base64", "basename", "cat", "cd", "cut", "date", "diff", "dirname", "du",
+        "echo", "file", "gh", "grep", "head", "jq", "ls", "lychee", "mkdir", "nl",
+        "pwd", "readlink", "realpath", "stat", "tail", "tr", "tree", "uniq", "wc", "which",
     ]],
     decision="allow",
-    match=["tree -L 2", "gh pr list"],
+    match=["tree -L 2", "gh pr list", "mkdir -p build/logs", "grep -n word file"],
     not_match=["ghx", "lsblk", "sudo ls"],
 )
 
@@ -31,4 +31,11 @@ prefix_rule(
     decision="allow",
     match=["rg -- needle src"],
     not_match=["rg --pre", "rg --files"],
+)
+
+prefix_rule(
+    pattern=["rg", ["-n", "-l", "-i", "-F", "--files"], "--"],
+    decision="allow",
+    match=["rg -n -- needle src", "rg --files -- src"],
+    not_match=["rg -n --pre something", "rg --files --pre something"],
 )

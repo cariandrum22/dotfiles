@@ -1,7 +1,7 @@
-"""Deny destructive Git flags without matching text inside commit messages.
+"""Check Claude Code Bash calls and handle selected Codex approval requests.
 
-This PreToolUse hook adds denials only. Claude Code's own permission checks
-still decide every other command, including commands with a -C option.
+Only grant access to a single literal command. A glob after git -C can consume
+both the path and other arguments, including the actual subcommand.
 """
 
 import json
@@ -9,6 +9,85 @@ import re
 import shlex
 import sys
 from pathlib import Path
+
+GIT_VERBS = frozenset(
+    [
+        "add",
+        "blame",
+        "commit",
+        "describe",
+        "diff",
+        "fetch",
+        "grep",
+        "log",
+        "ls-files",
+        "ls-remote",
+        "merge-base",
+        "rev-list",
+        "rev-parse",
+        "show",
+        "status",
+        "verify-commit",
+        "verify-tag",
+    ],
+)
+GIT_FLAGS = frozenset(
+    [
+        "--",
+        "-1",
+        "-A",
+        "-b",
+        "-m",
+        "-n",
+        "-p",
+        "-s",
+        "-sb",
+        "-u",
+        "-v",
+        "--abbrev-ref",
+        "--branch",
+        "--cached",
+        "--check",
+        "--count",
+        "--decorate",
+        "--graph",
+        "--left-right",
+        "--name-only",
+        "--name-status",
+        "--no-patch",
+        "--oneline",
+        "--porcelain",
+        "--porcelain=v1",
+        "--porcelain=v2",
+        "--short",
+        "--show-toplevel",
+        "--staged",
+        "--stat",
+        "--verify",
+    ],
+)
+
+
+def routine_command(command: str) -> bool:
+    """Accept literal arguments, excluding shell evaluation and compound commands."""
+    if not re.fullmatch(r"""[\w ./~@+,:=%^'"-]+""", command):
+        return False
+    args = shlex.split(command)
+    if args[:1] == ["rg"]:
+        flags = {"-n", "-i", "-l", "-F", "-S", "--files", "--hidden", "--"}
+        return all(not arg.startswith("-") or arg in flags for arg in args[1:])
+    if args[:2] != ["git", "-C"] or not args[3:]:
+        return False
+    if not re.fullmatch(r"[\w./~@+][\w./~@+-]*( [\w./~@+][\w./~@+-]*)*", args[2]):
+        return False
+    verb, *tail = args[3:]
+    if verb == "worktree":
+        return tail in (["list"], ["list", "--porcelain"])
+    if verb in {"branch", "remote", "tag"}:
+        return tail in ([], ["--list"], ["--show-current"], ["-v"])
+    return verb in GIT_VERBS and all(
+        (arg in GIT_FLAGS if arg.startswith("-") else "::" not in arg) for arg in tail
+    )
 
 
 def subcommand(argv: list[str]) -> int:
@@ -62,28 +141,50 @@ def check(command: str) -> bool:
     return destructive_git(argv)
 
 
-if __name__ == "__main__":
-    command = json.load(sys.stdin)["tool_input"]["command"]
+def claude_decision(command: str) -> tuple[str, str] | None:
+    """Preserve destructive-operation denials and prompt on other -C forms."""
     if "git" not in command:
-        sys.exit(0)
+        return None
     try:
-        blocked = check(command)
+        if check(command):
+            return "deny", "Destructive Git operation blocked by the dotfiles policy."
+        if command.lstrip().startswith("git ") and routine_command(command):
+            return "allow", "Routine Git operation in a literal directory."
     except ValueError:
-        # Quoting or shell syntax outside shlex's grammar cannot grant access.
-        decision = "ask"
-        reason = "Review the shell syntax before running this command."
-    else:
-        if not blocked:
-            sys.exit(0)
-        decision = "deny"
-        reason = "Destructive Git operation blocked by the dotfiles policy."
-    json.dump(
-        {
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": decision,
-                "permissionDecisionReason": reason,
-            },
-        },
-        sys.stdout,
-    )
+        return "ask", "Review the shell syntax before running this command."
+    if re.search(r"\bgit\s+-C", command):
+        return "ask", "Review the Git operation or shell syntax."
+    return None
+
+
+def hook_output(event: dict) -> dict | None:
+    """Use the appropriate response protocol, with no Codex fallback approval."""
+    command = event["tool_input"]["command"]
+    if sys.argv[1:] == ["--codex"]:
+        if (
+            event.get("hook_event_name") != "PermissionRequest"
+            or event.get("tool_name") != "Bash"
+        ):
+            return None
+        try:
+            if routine_command(command):
+                return {
+                    "hookEventName": "PermissionRequest",
+                    "decision": {"behavior": "allow"},
+                }
+        except ValueError:
+            return None
+        return None
+    if result := claude_decision(command):
+        decision, reason = result
+        return {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": decision,
+            "permissionDecisionReason": reason,
+        }
+    return None
+
+
+if __name__ == "__main__":
+    if output := hook_output(json.load(sys.stdin)):
+        json.dump({"hookSpecificOutput": output}, sys.stdout)

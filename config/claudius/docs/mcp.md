@@ -1,34 +1,35 @@
 # Claudius MCP setup
 
-Home Manager publishes the shared MCP definitions to `~/.config/claudius/mcpServers.json`. From the
-repository root, apply the dotfiles and synchronize each agent you use:
+From the repository root, apply the dotfiles with one command.
 
 ```bash
 nix run --impure .#switch
-claudius config sync --global --agent antigravity
-claudius config sync --global --agent claude-code
-claudius config sync --global --agent codex
-claudius-sync-opencode --global --sync-permissions
 ```
 
-Set `DOTFILES_SYNC_AGENT_CONFIGS=1` for a single switch to sync global settings and MCP servers
-for Antigravity CLI and Claude Code and refresh OpenCode's default permissions.
+Home Manager publishes the managed sources under `~/.config/claudius/`. It runs Claudius in a
+clean build directory with the same settings and platform-specific MCP inventory. Global mode
+produces the Antigravity CLI settings as well as the MCP registrations. Each switch installs the
+rendered settings for Antigravity CLI, Claude Code and both Codex homes. The previous
+`DOTFILES_SYNC_AGENT_CONFIGS=1` step is no longer needed for these agents.
 
-```bash
-DOTFILES_SYNC_AGENT_CONFIGS=1 nix run --impure .#switch
-```
+Change the files in `config/claudius/` to make an approval permanent. The next activation
+replaces managed permission lists, including entries saved from interactive prompts. It also
+refreshes managed server definitions as a whole. It preserves unrelated keys such as trusted
+workspaces, UI state and locally added MCP servers. An adjacent `.managed.json` file records
+the managed values so the next activation can retire removed keys or recover an interrupted
+update. An unchanged configuration and its record keep their timestamps. No per-run backup is
+created for these files. To revert a managed change, switch again with the previous sources.
 
-This runs the two Claudius syncs with `--backup`. Each sync backs up existing target files even
-when their contents match. Both agents take their deny lists from the shared settings, so keep
-additional deny rules in the corresponding Claudius source before syncing. For either agent
-alone, use its individual sync command above with `--backup`.
+Start new sessions after switching. Check `/permissions` in Agy and Claude Code. In Codex,
+review the new Bash permission hook in `/hooks` for each home you use. Codex skips untrusted
+hooks. The declarative command rules and GitHub MCP approval work independently of the hook.
 
 Home Manager also syncs the shared skills to Antigravity CLI (`~/.gemini/config/skills`), Claude
 Code, Codex, and OpenCode (`~/.config/opencode/skills`) on activation. Antigravity CLI reads MCP
 servers from `~/.gemini/config/mcp_config.json`, shared with Antigravity 2.0 and the IDE.
 
 OpenCode receives only `playwright`, `chrome-devtools`, and `github`. Home Manager runs
-`claudius-sync-opencode --global` on activation. This command filters the shared definitions,
+`claudius-sync-opencode --global --sync-permissions` on activation. This command filters the shared definitions,
 renders OpenCode configuration through Claudius, and removes all other MCP registrations (including
 legacy flat entries) from the OpenCode target. It keeps a timestamped backup when the target
 changes and preserves existing non-MCP settings; new targets also receive the shared OpenCode
@@ -40,8 +41,8 @@ register all shared servers again. Restart an already running OpenCode session a
 To refresh just OpenCode's MCP registrations and permission defaults, run
 `claudius-sync-opencode --global --sync-permissions`. It puts the shared rules first and
 keeps distinct local rules last, where they can override the defaults. Review previously
-added local exceptions when retiring a shared rule. The ordinary MCP sync keeps all
-existing permissions as they are.
+added local exceptions when retiring a shared rule. Running the command without `--sync-permissions`
+keeps all existing permissions as they are.
 
 Credentials below live under `${XDG_CONFIG_HOME:-$HOME/.config}/claudius/credentials/mcp/`. Each
 file is loaded as an environment variable by `mcp-with-credentials`. Store `op://` references to
@@ -65,16 +66,18 @@ files is missing.
 
 ## Shell permissions
 
-The four agents share defaults for common commands including `tree`, `echo`, `ls`, `gh`,
-`grep`, `jq`, and utilities for inspecting files and paths. The `gh` permission
+The four agents share defaults for `mkdir`, `tree`, `echo`, `ls`, `gh`, `grep`, `jq`, `base64`,
+`nl`, `tr`, and utilities for inspecting files and paths. The `gh` permission
 includes operations that modify GitHub resources. The command tests in
 `scripts/test-claudius-mcp.py` check the tool list against the agent settings.
 
 Home Manager installs `codex.rules` as a regular `rules/claudius.rules` file in both
 `~/.codex` and `~/.codex-api`, alongside interactive approvals in `default.rules`.
 Codex skips symlinks during rule discovery. Restart Codex to reload the rules.
-Use `rg -- PATTERN PATH` for an explicitly approved search. Other ripgrep options
-remain subject to Codex's own checks. Check a rule file without executing the command with
+The prefix rules cover `rg -- PATTERN PATH`, `rg -n -- PATTERN PATH` and `rg --files -- PATH`.
+The [Codex PermissionRequest hook](https://developers.openai.com/codex/hooks/) also handles
+simple searches such as `rg -n word src` and `rg --files`. It leaves preprocessors and shell
+expressions to the normal approval flow. Check a rule file without executing the command with
 `codex execpolicy check -r ~/.codex/rules/claudius.rules -- tree -L 2`.
 
 Use `bash -n -- script.sh` to check syntax and `bash -- script.sh` to run a script with
@@ -82,17 +85,19 @@ arguments across all four agents. Only run scripts you trust. The shared default
 not grant arbitrary inline shell programs blanket approval.
 
 Antigravity accepts common Git subcommands with and without a leading `-C <directory>`,
-including `status`, `diff`, `fetch`, and `commit`. The separate `git -C <directory> push`
-rule preserves confirmation for that form. Use literal directory names and profile
-values. AWS CLI defaults cover `list-*`, `describe-*`,
-`sts get-caller-identity`, and `s3 ls`, including leading `--profile NAME` and
-`--region REGION`. They do not grant blanket AWS write access. Complex shell expressions,
-workspace access, and sandbox restrictions can still trigger prompts.
+including `status`, `diff`, `fetch`, `commit`, `verify-commit` and `worktree list`. It asks
+before `push`, `reset` and `clean`. The directory is one literal argument, which may contain
+quoted spaces. Home Manager also adds the profile paths of `gh` and `rg` to the Agy allow list.
+AWS CLI defaults cover `list-*`, `describe-*`, `sts get-caller-identity` and `s3 ls`,
+including leading `--profile NAME` and `--region REGION`. Complex shell expressions,
+workspace access and sandbox restrictions can still trigger prompts.
 
-OpenCode leaves `git -C` to the normal shell prompt because a directory glob can span
-multiple arguments. Claude Code asks for `git -C` and runs a Bash PreToolUse hook to
-block destructive Git flags, including flags after the remote or revision. The hook
-checks direct Git invocations and simple chains. It never grants permission.
+Claude Code and Codex use the same argument check for routine `git -C` calls. A directory
+glob could match several arguments and hide the real subcommand. The hook accepts a single
+literal command with recognized verbs and flags. It never approves `push`, `reset`, `clean`,
+Git configuration overrides, redirections or command chains. Claude Code also checks for
+destructive Git flags before granting access. Codex calls its hook only for pending approval
+requests. OpenCode keeps its normal prompt for `git -C`.
 
 See the permission matching rules for [Antigravity](https://antigravity.google/docs/permissions/?tab=cli),
 [Claude Code](https://code.claude.com/docs/en/permissions),
@@ -103,9 +108,8 @@ See the permission matching rules for [Antigravity](https://antigravity.google/d
 
 The removed entries are the obsolete `codex mcp-server`, Perplexity MCP, and the community Calendar
 server. Figma, Notion, Recraft, Todoist, and UX Pilot explicitly use native Streamable HTTP
-transport. Claudius merges
-existing agent configuration, so deleting a source entry does not remove an already synchronized
-entry. Before syncing, remove `codex` and `perplexity-ask` from each agent where they appear:
+transport. Registrations installed before Home Manager began tracking
+managed keys may still be present. Remove `codex` and `perplexity-ask` from each agent where they appear:
 
 ```bash
 claude mcp list
@@ -136,8 +140,8 @@ arguments, including outside the sandbox, as do the `plan` rules for Terraform, 
 OpenTofu. `git push` and their `apply` subcommands are in `permissions.ask`, so Antigravity asks
 even when the sandbox would otherwise run them unattended. Prefer adding a rule here over choosing
 "always allow for commands that start with" in the prompt: that answer records a literal prefix,
-so each new argument list adds another rule. A global Claudius sync replaces the CLI's allow and deny lists
-with the arrays in `antigravity.settings.json`. Put any additional rules that should survive
+so each new argument list adds another rule. Home Manager replaces the CLI permission lists
+from `antigravity.settings.json` on each switch. Put any additional rules that should survive
 that sync in the corresponding list.
 
 Both browser servers use isolated profiles. Chrome telemetry, CrUX URL reporting, and JavaScript
