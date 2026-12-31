@@ -16,7 +16,7 @@
     };
 
     claudius = {
-      url = "github:cariandrum22/claudius/v0.4.0";
+      url = "github:cariandrum22/claudius/v0.4.1";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
