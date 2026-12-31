@@ -16,7 +16,7 @@
     };
 
     claudius = {
-      url = "github:cariandrum22/claudius";
+      url = "github:cariandrum22/claudius/v0.4.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -475,6 +475,14 @@
               pass_filenames = false;
               # The test copies every top-level JSON/TOML file and bin/.
               files = "^config/claudius/(bin/|codex-profiles/|[^/]+\\.(json|toml|rules)$)|^config/home-manager/programs/claudius\\.nix$|^scripts/test-claudius-mcp\\.py$";
+            };
+            claudius-context-regression = {
+              enable = true;
+              name = "claudius-context-regression";
+              entry = "${pkgs.bash}/bin/bash -c 'CLAUDIUS_BIN=${lib.getExe' pkgs.claudius "claudius"} ${pkgs.python3}/bin/python3 scripts/test-claudius-context.py'";
+              language = "system";
+              pass_filenames = false;
+              files = "^(flake\\.(nix|lock)|config/claudius/(rules/|bin/sync-global-context\\.py|global_context\\.toml)|config/home-manager/programs/claudius\\.nix|scripts/test-claudius-context\\.py)";
             };
             claudius-skill-guardrails = {
               enable = true;
