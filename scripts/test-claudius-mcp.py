@@ -22,6 +22,11 @@ UNSAFE_TOOLS = {"browser_run_code", "browser_run_code_unsafe"}
 GOOGLE_SERVICES = ("gmail", "drive", "calendar")
 GITHUB_FILE_WRITES = ("create_or_update_file", "delete_file", "push_files")
 AUTO_APPROVED_COMMANDS = (
+    "gh",
+    "grep",
+    "ls",
+    "mkdir",
+    "rg",
     "python",
     "python3",
     "ssh",
@@ -581,7 +586,7 @@ class AgentPermissionTests(unittest.TestCase):
         policy = {kw.arg: ast.literal_eval(kw.value) for kw in first.keywords}
         self.assertEqual(policy["decision"], "allow")
         (tools,) = policy["pattern"]
-        self.assertTrue({"tree", "echo", "ls", "gh", "grep"} <= set(tools))
+        self.assertTrue({"tree", "echo", "ls", "gh", "grep", "mkdir"} <= set(tools))
         self.assertNotIn("rg", tools)
         agy = json.loads((self.config / "antigravity.settings.json").read_text())
         claude = json.loads((self.config / "claude.settings.json").read_text())
@@ -600,7 +605,9 @@ class AgentPermissionTests(unittest.TestCase):
         self.assertEqual(shell["*"], "ask")
         self.assertEqual(shell["git push *"], "deny")
         self.assertFalse(any(rule.startswith("git -C *") for rule in shell))
-        self.assertIn("Bash(git -C*)", claude["permissions"]["ask"])
+        self.assertNotIn("Bash(git -C*)", claude["permissions"]["ask"])
+        for verb in ("push", "reset", "clean"):
+            self.assertIn(f"Bash(git -C * {verb} *)", claude["permissions"]["ask"])
         self.assertNotIn("Bash(git:*)", claude["permissions"]["allow"])
         for exe in ("bash", "/bin/bash"):
             self.assertEqual(shell[f"{exe} -n -- *"], "allow")
@@ -630,9 +637,19 @@ class AgentPermissionTests(unittest.TestCase):
             "git clean -d -f -x": "deny",
             "git clean --force -d": "deny",
             "git clean -ndx": None,
-            "git -C . commit -m 'fix push --force behavior'": None,
-            "git -C . commit -m 'reset --hard documentation'": None,
-            "git -C . push origin main": None,
+            "git -C . commit -m 'fix push --force behavior'": "allow",
+            "git -C . commit -m 'reset --hard documentation'": "allow",
+            "git -C . push origin main": "ask",
+            "git -C . reset HEAD": "ask",
+            "git -C . clean -n": "ask",
+            "git -C . status && git -C . push": "ask",
+            "git -C . status | bash": "ask",
+            "git -C . diff > file": "ask",
+            "git -C . -c key=value status": "ask",
+            "git -C . status $(echo test)": "ask",
+            "git -C '/tmp/my repo' worktree list": "allow",
+            "git -C ~/src verify-commit HEAD": "allow",
+            "git -C ./repo status --short": "allow",
         }
         for command, expected in cases.items():
             with self.subTest(command=command):
@@ -648,6 +665,53 @@ class AgentPermissionTests(unittest.TestCase):
                 detail = output.get("hookSpecificOutput", {})
                 self.assertEqual(detail.get("permissionDecision"), expected)
 
+    def test_codex_permission_hook_limits_grants_to_literal_requests(self) -> None:
+        settings = tomllib.loads((self.config / "codex.settings.toml").read_text())
+        hook = settings["hooks"]["PermissionRequest"][0]
+        self.assertEqual(hook["matcher"], "^Bash$")
+        self.assertIn("claude-git-guard.py", hook["hooks"][0]["command"])
+        cases = {
+            "git -C '/tmp/my repo' diff --stat": "allow",
+            "git -C ~/src status --short": "allow",
+            "git -C . log --oneline -n 2": "allow",
+            "git -C . worktree list --porcelain": "allow",
+            "git -C . push origin status": None,
+            "git -C . -c alias.test=other status": None,
+            "git -C '$directory' status": None,
+            "git -C . fetch --upload-pack=other": None,
+            "git -C . diff --output=file": None,
+            "git -C . status && git push": None,
+            "git -C . status\ngit push": None,
+            "git -C . status '": None,
+            "git -C . clean -fd": None,
+            "git -C . reset --hard": None,
+            "rg --files": "allow",
+            "rg -n word src": "allow",
+            "rg --pre other word": None,
+            "rg -n --pre=other word": None,
+        }
+        for command, expected in cases.items():
+            with self.subTest(command=command):
+                event = {
+                    "hook_event_name": "PermissionRequest",
+                    "tool_name": "Bash",
+                    "tool_input": {"command": command},
+                }
+                response = subprocess.run(
+                    ["bash", "-c", hook["hooks"][0]["command"]],
+                    env=self.env,
+                    input=json.dumps(event),
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                    timeout=10,
+                )
+                detail = json.loads(response.stdout or "{}").get(
+                    "hookSpecificOutput",
+                    {},
+                )
+                self.assertEqual(detail.get("decision", {}).get("behavior"), expected)
+
     def test_agy_git_and_aws_rules(self) -> None:
         settings = json.loads((self.config / "antigravity.settings.json").read_text())
         self.assertTrue(settings["enableTerminalSandbox"])
@@ -661,7 +725,21 @@ class AgentPermissionTests(unittest.TestCase):
             "git -C /tmp/repo commit -m change": "allow",
             "git -C /tmp/repo push origin main": "ask",
             "git push": "ask",
-            "git -C /tmp/repo reset --hard": None,
+            "git -C /tmp/repo reset --hard": "ask",
+            "git -C /tmp/repo clean -fd": "ask",
+            "git -C . worktree list --porcelain": "allow",
+            "git -C . worktree remove old": None,
+            "git -C . verify-commit HEAD": "allow",
+            "git -C . -c key=value status": None,
+            "git -C . push origin status": "ask",
+            "gh pr list": "allow",
+            "mkdir -p some/directory": "allow",
+            "ls -lah": "allow",
+            "grep -n word file": "allow",
+            "rg --files": "allow",
+            "rg -n word src": "allow",
+            "ghx pr list": None,
+            "mkdirx": None,
             "aws sts get-caller-identity": "allow",
             "aws s3 ls": "allow",
             "aws --profile dev --region us-west-2 ec2 describe-instances": "allow",
@@ -877,18 +955,18 @@ class CodexCloudflareLauncherTests(unittest.TestCase):
                 self.assertEqual(commands, ["claudius"])
 
 
-class CodexConfigSyncTests(unittest.TestCase):
+class AgentConfigSyncTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory(prefix="codex config ", dir=Path.home())
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
     @staticmethod
-    def _sync_codex_config(source: Path, target: Path) -> None:
+    def _sync_agent_config(source: Path, target: Path) -> None:
         subprocess.run(
             [
                 sys.executable,
-                str(SOURCE / "bin/sync-codex-config.py"),
+                str(SOURCE / "bin/sync-agent-config.py"),
                 str(source),
                 str(target),
             ],
@@ -896,6 +974,104 @@ class CodexConfigSyncTests(unittest.TestCase):
             text=True,
             timeout=30,
             check=True,
+        )
+
+    def test_global_render_replaces_stale_approvals_and_converges(self) -> None:
+        config = self.root / ".config/claudius"
+        config.mkdir(parents=True)
+        for name in (
+            "antigravity.settings.json",
+            "claude.settings.json",
+            "codex.settings.toml",
+            "mcpServers.json",
+        ):
+            shutil.copy2(SOURCE / name, config / name)
+        for agent in ("antigravity", "claude-code", "codex"):
+            subprocess.run(
+                [
+                    os.environ.get("CLAUDIUS_BIN", "claudius"),
+                    "config",
+                    "sync",
+                    "--global",
+                    "--agent",
+                    agent,
+                ],
+                cwd=self.root,
+                env=os.environ
+                | {
+                    "HOME": str(self.root),
+                    "XDG_CONFIG_HOME": str(config.parent),
+                },
+                capture_output=True,
+                timeout=30,
+                check=True,
+            )
+        for relative in (
+            ".gemini/antigravity-cli/settings.json",
+            ".claude/settings.json",
+            ".codex/config.toml",
+            ".gemini/config/mcp_config.json",
+            ".claude.json",
+        ):
+            with self.subTest(relative=relative):
+                self._check_installed_config(self.root / relative)
+
+    def _check_installed_config(self, source: Path) -> None:
+        target = self.root / "installed" / source.relative_to(self.root)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if source.suffix == ".toml":
+            parse = tomllib.loads
+            target.write_text('[projects.local]\ntrust_level = "trusted"\n')
+        else:
+            parse = json.loads
+            target.write_text(
+                json.dumps({
+                    "trustedWorkspaces": ["local"],
+                    "permissions": {"allow": ["stale"], "ask": ["*"]},
+                    "mcpServers": {"github": {"command": "stale"}, "local": {}},
+                }),
+            )
+        self._sync_agent_config(source, target)
+        state = target.with_name(target.name + ".managed.json")
+        self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+        result = parse(target.read_text(encoding="utf-8"))
+        managed = parse(source.read_text(encoding="utf-8"))
+        if source.suffix == ".toml":
+            self.assertEqual(result["projects"]["local"]["trust_level"], "trusted")
+            self.assertIn("PermissionRequest", result["hooks"])
+            self.assertEqual(result["mcp_servers"], managed["mcp_servers"])
+        else:
+            self.assertEqual(result["trustedWorkspaces"], ["local"])
+            self.assertNotIn(
+                "trustedWorkspaces",
+                json.loads(state.read_text())["managed"],
+            )
+            if "permissions" in managed:
+                self.assertEqual(result["permissions"], managed["permissions"])
+            if "mcpServers" in managed:
+                self.assertEqual(
+                    result["mcpServers"],
+                    managed["mcpServers"] | {"local": {}},
+                )
+        before = [path.stat().st_mtime_ns for path in (target, state)]
+        self._sync_agent_config(source, target)
+        self.assertEqual([path.stat().st_mtime_ns for path in (target, state)], before)
+
+    def test_removed_json_rules_and_servers_are_retired(self) -> None:
+        target = self.root / "settings.json"
+        source = self.root / "managed.json"
+        target.write_text('{"model":"local","mcpServers":{"custom":{}}}')
+        source.write_text('{"permissions":{"allow":["old"]},"mcpServers":{"old":{}}}')
+        self._sync_agent_config(source, target)
+        source.write_text('{"permissions":{"ask":["new"]}}')
+        self._sync_agent_config(source, target)
+        self.assertEqual(
+            json.loads(target.read_text()),
+            {
+                "permissions": {"ask": ["new"]},
+                "model": "local",
+                "mcpServers": {"custom": {}},
+            },
         )
 
     def test_codex_rules_are_regular_files_in_both_homes(self) -> None:
@@ -910,13 +1086,13 @@ class CodexConfigSyncTests(unittest.TestCase):
             target.symlink_to(
                 f"/nix/store/hash-home-manager-files/{home}/rules/claudius.rules",
             )
-            self._sync_codex_config(source, target)
+            self._sync_agent_config(source, target)
             with os.scandir(directory) as entries:
                 regular = {e.name for e in entries if e.is_file(follow_symlinks=False)}
             self.assertEqual(regular, {"default.rules", "claudius.rules"})
             self.assertEqual(target.read_bytes(), source.read_bytes())
             stamp = target.stat().st_ino
-            self._sync_codex_config(source, target)
+            self._sync_agent_config(source, target)
             self.assertEqual(target.stat().st_ino, stamp)
             self.assertEqual(manual.read_text(), "# Personal approvals\n")
 
@@ -924,7 +1100,7 @@ class CodexConfigSyncTests(unittest.TestCase):
         target = self.root / "claudius.rules"
         target.write_text("# Personal rules\n")
         with self.assertRaises(subprocess.CalledProcessError):
-            self._sync_codex_config(SOURCE / "codex.rules", target)
+            self._sync_agent_config(SOURCE / "codex.rules", target)
         self.assertEqual(target.read_text(), "# Personal rules\n")
 
     def test_codex_config_sync_replaces_store_link_and_preserves_trust(self) -> None:
@@ -938,7 +1114,7 @@ class CodexConfigSyncTests(unittest.TestCase):
         target.parent.mkdir()
         target.symlink_to(source)
 
-        self._sync_codex_config(source, target)
+        self._sync_agent_config(source, target)
         self.assertFalse(target.is_symlink())
         self.assertEqual(target.stat().st_mode & 0o777, 0o600)
         self.assertEqual(source.read_bytes(), original)
@@ -949,7 +1125,7 @@ class CodexConfigSyncTests(unittest.TestCase):
             "daybreak = false\n[features]\napi_key_cyber_access_programs = true\n",
         )
 
-        self._sync_codex_config(source, target)
+        self._sync_agent_config(source, target)
         settings = tomllib.loads(target.read_text())
         self.assertFalse(settings["daybreak"])
         self.assertTrue(settings["features"]["api_key_cyber_access_programs"])
@@ -968,16 +1144,18 @@ class CodexConfigSyncTests(unittest.TestCase):
             '[projects."/fixture/project"]\ntrust_level = "trusted"\n'
             '[mcp_servers.local]\ncommand = "local-command"\n' + approval,
         )
-        self._sync_codex_config(source, target)
+        self._sync_agent_config(source, target)
         first = target.read_bytes()
-        self._sync_codex_config(source, target)
+        self._sync_agent_config(source, target)
         self.assertEqual(target.read_bytes(), first)
         settings = tomllib.loads(target.read_text())
         self.assertEqual(
-            settings["mcp_servers"], {"local": {"command": "local-command"}},
+            settings["mcp_servers"],
+            {"local": {"command": "local-command"}},
         )
         self.assertEqual(
-            settings["projects"]["/fixture/project"]["trust_level"], "trusted",
+            settings["projects"]["/fixture/project"]["trust_level"],
+            "trusted",
         )
 
         for extra in (
@@ -987,16 +1165,17 @@ class CodexConfigSyncTests(unittest.TestCase):
             with self.subTest(extra=extra):
                 target.write_text(extra + approval)
                 original = tomllib.loads(target.read_text())["mcp_servers"]
-                self._sync_codex_config(source, target)
+                self._sync_agent_config(source, target)
                 self.assertEqual(
-                    tomllib.loads(target.read_text())["mcp_servers"], original,
+                    tomllib.loads(target.read_text())["mcp_servers"],
+                    original,
                 )
 
     def test_codex_config_sync_seeds_missing_file(self) -> None:
         source = self.root / "managed api.toml"
         source.write_text('model_provider = "openai"\nforced_login_method = "api"\n')
         target = self.root / "new api home/config.toml"
-        self._sync_codex_config(source, target)
+        self._sync_agent_config(source, target)
         self.assertFalse(target.is_symlink())
         self.assertEqual(target.stat().st_mode & 0o777, 0o600)
         self.assertEqual(
@@ -1006,14 +1185,15 @@ class CodexConfigSyncTests(unittest.TestCase):
         state = target.with_name(target.name + ".managed.json")
         self.assertEqual(state.stat().st_mode & 0o777, 0o600)
         self.assertEqual(
-            json.loads(state.read_text())["managed"], tomllib.loads(source.read_text()),
+            json.loads(state.read_text())["managed"],
+            tomllib.loads(source.read_text()),
         )
 
     def test_removed_managed_leaves_preserve_local_trust_and_ui(self) -> None:
         source = self.root / "managed.toml"
         target = self.root / "config.toml"
         source.write_text('model = "old-model"\n[features]\nmanaged_flag = true\n')
-        self._sync_codex_config(source, target)
+        self._sync_agent_config(source, target)
         target.write_text(
             'model = "local-override"\n'
             "[features]\nmanaged_flag = false\nlocal_flag = true\n"
@@ -1021,16 +1201,17 @@ class CodexConfigSyncTests(unittest.TestCase):
             "[tui]\nnotifications = false\n",
         )
         source.write_text('model = "new-model"\n')
-        self._sync_codex_config(source, target)
+        self._sync_agent_config(source, target)
         settings = tomllib.loads(target.read_text())
         self.assertEqual(settings["model"], "new-model")
         self.assertEqual(settings["features"], {"local_flag": True})
         self.assertEqual(
-            settings["projects"]["/fixture/project"]["trust_level"], "trusted",
+            settings["projects"]["/fixture/project"]["trust_level"],
+            "trusted",
         )
         self.assertFalse(settings["tui"]["notifications"])
         source.write_text("")
-        self._sync_codex_config(source, target)
+        self._sync_agent_config(source, target)
         self.assertNotIn("model", tomllib.loads(target.read_text()))
 
     def test_removed_servers_and_transport_changes_preserve_local_server(self) -> None:
@@ -1040,13 +1221,13 @@ class CodexConfigSyncTests(unittest.TestCase):
             '[mcp_servers.retired]\ncommand = "retired"\n'
             '[mcp_servers.browser]\ncommand = "browser"\nargs = ["--old"]\n',
         )
-        self._sync_codex_config(source, target)
+        self._sync_agent_config(source, target)
         with target.open("a") as stream:
             stream.write('[mcp_servers.local]\ncommand = "local-command"\n')
         source.write_text(
             '[mcp_servers.browser]\nurl = "https://example.invalid/mcp"\n',
         )
-        self._sync_codex_config(source, target)
+        self._sync_agent_config(source, target)
         self.assertEqual(
             tomllib.loads(target.read_text())["mcp_servers"],
             {
@@ -1063,7 +1244,7 @@ class CodexConfigSyncTests(unittest.TestCase):
             '[model_providers.gateway.env_http_headers]\nold_header = "OLD_ENV"\n'
             '[model_providers.retired]\nbase_url = "https://retired.invalid"\n',
         )
-        self._sync_codex_config(source, target)
+        self._sync_agent_config(source, target)
         with target.open("a") as stream:
             stream.write(
                 '[model_providers.local]\nbase_url = "http://localhost:1234"\n',
@@ -1071,7 +1252,7 @@ class CodexConfigSyncTests(unittest.TestCase):
         source.write_text(
             '[model_providers.gateway]\nbase_url = "https://new.invalid"\n',
         )
-        self._sync_codex_config(source, target)
+        self._sync_agent_config(source, target)
         self.assertEqual(
             tomllib.loads(target.read_text())["model_providers"],
             {
@@ -1091,7 +1272,7 @@ class CodexConfigSyncTests(unittest.TestCase):
         target.write_text(
             '[mcp_servers.browser]\ncommand = "old-browser"\nargs = ["--old"]\n',
         )
-        self._sync_codex_config(source, target)
+        self._sync_agent_config(source, target)
         self.assertEqual(
             tomllib.loads(target.read_text())["mcp_servers"],
             {"browser": {"url": "https://example.invalid/mcp"}},
@@ -1117,13 +1298,14 @@ class CodexConfigSyncTests(unittest.TestCase):
                         {"version": 1, "managed": previous, "pending": pending},
                     ),
                 )
-                self._sync_codex_config(source, target)
+                self._sync_agent_config(source, target)
                 settings = tomllib.loads(target.read_text())
                 self.assertEqual(settings["model"], "final")
                 self.assertNotIn("old_setting", settings)
                 self.assertNotIn("pending_setting", settings)
                 self.assertEqual(
-                    settings["projects"]["/fixture/project"]["trust_level"], "trusted",
+                    settings["projects"]["/fixture/project"]["trust_level"],
+                    "trusted",
                 )
                 self.assertEqual(
                     json.loads(state.read_text()),
@@ -1134,31 +1316,31 @@ class CodexConfigSyncTests(unittest.TestCase):
         source = self.root / "managed.toml"
         target = self.root / "config.toml"
         source.write_text('model = "managed"\n')
-        self._sync_codex_config(source, target)
+        self._sync_agent_config(source, target)
         state = target.with_name(target.name + ".managed.json")
         original = target.read_bytes()
         original_state = state.read_bytes()
         source.write_text("[invalid\n")
         with self.assertRaises(subprocess.CalledProcessError):
-            self._sync_codex_config(source, target)
+            self._sync_agent_config(source, target)
         self.assertEqual(target.read_bytes(), original)
         self.assertEqual(state.read_bytes(), original_state)
         source.write_text('model = "changed"\n')
         state.write_text("invalid json")
         with self.assertRaises(subprocess.CalledProcessError):
-            self._sync_codex_config(source, target)
+            self._sync_agent_config(source, target)
         self.assertEqual(target.read_bytes(), original)
         self.assertEqual(state.read_text(), "invalid json")
-        self.assertEqual(list(self.root.glob(".claudius-codex.*")), [])
+        self.assertEqual(list(self.root.glob(".claudius-config.*")), [])
 
     def test_initial_adoption_and_repeated_sync_preserve_local_additions(self) -> None:
         source = self.root / "managed.toml"
         target = self.root / "config.toml"
         source.write_text('model = "managed"\n')
         target.write_text('model = "old"\nlocal_setting = "keep"\n')
-        self._sync_codex_config(source, target)
+        self._sync_agent_config(source, target)
         first = target.read_bytes()
-        self._sync_codex_config(source, target)
+        self._sync_agent_config(source, target)
         self.assertEqual(target.read_bytes(), first)
         self.assertEqual(
             tomllib.loads(target.read_text()),
@@ -1173,10 +1355,10 @@ class CodexConfigSyncTests(unittest.TestCase):
         target = self.root / "config.toml"
         target.symlink_to(original)
         with self.assertRaises(subprocess.CalledProcessError):
-            self._sync_codex_config(source, target)
+            self._sync_agent_config(source, target)
         self.assertTrue(target.is_symlink())
         self.assertEqual(target.read_bytes(), original.read_bytes())
-        self.assertEqual(list(self.root.glob(".claudius-codex.*")), [])
+        self.assertEqual(list(self.root.glob(".claudius-config.*")), [])
 
 
 class LegacyAntigravitySkillRetirementTests(unittest.TestCase):

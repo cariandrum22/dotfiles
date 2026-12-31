@@ -1,4 +1,5 @@
 {
+  config,
   lib,
   pkgs,
   system,
@@ -51,11 +52,11 @@ let
     ];
     text = builtins.readFile (claudiusSource + "/bin/codex-cloudflare");
   };
-  syncCodexConfig = pkgs.writeShellApplication {
-    name = "claudius-sync-codex-config";
+  syncAgentConfig = pkgs.writeShellApplication {
+    name = "claudius-sync-agent-config";
     text = ''
       exec ${pkgs.python3.withPackages (ps: [ ps.tomli-w ])}/bin/python3 \
-        ${claudiusSource + "/bin/sync-codex-config.py"} "$@"
+        ${claudiusSource + "/bin/sync-agent-config.py"} "$@"
     '';
   };
   retireLegacyAntigravitySkills = pkgs.writeShellApplication {
@@ -94,6 +95,32 @@ let
       };
     };
   };
+  mcpSource = jsonFormat.generate "claudius-mcpServers.json" managedMcpServers;
+  baseAgy = builtins.fromJSON (builtins.readFile (claudiusSource + "/antigravity.settings.json"));
+  # Agy matches the literal executable token. Cover Nix profile paths without
+  # allowing an executable of the same name in an arbitrary directory.
+  agySource = jsonFormat.generate "claudius-antigravity.settings.json" (
+    baseAgy
+    // {
+      permissions = baseAgy.permissions // {
+        allow =
+          baseAgy.permissions.allow
+          ++ map (tool: "command(${config.home.profileDirectory}/bin/${tool})") [
+            "gh"
+            "rg"
+          ]
+          ++ lib.optionals claudiusConfig.isLinux [
+            "command(regex:/run/current-system/sw/bin/(grep|ls|mkdir|rg))"
+          ]
+          ++ lib.optionals claudiusConfig.isDarwin [
+            "command(/bin/ls)"
+            "command(/bin/mkdir)"
+            "command(/usr/bin/grep)"
+          ];
+      };
+    }
+  );
+  claudeSource = claudiusSource + "/claude.settings.json";
   baseCodexSettings = builtins.fromTOML (builtins.readFile (claudiusSource + "/codex.settings.toml"));
   # Policy-only tables must not reintroduce servers omitted on headless hosts.
   managedCodexSettings = baseCodexSettings // {
@@ -104,23 +131,40 @@ let
   apiCodexSettings = lib.recursiveUpdate managedCodexSettings (
     builtins.fromTOML (builtins.readFile (claudiusSource + "/codex-profiles/api.config.toml"))
   );
-  # codex.settings.toml contains policy-only MCP tables; let Claudius add the
-  # actual transports before publishing a complete config to the separate home.
-  apiCodexConfig = pkgs.runCommand "api-codex.config.toml" { } ''
-    mkdir claudius
-    cp ${tomlFormat.generate "api-settings.toml" apiCodexSettings} claudius/codex.settings.toml
-    cp ${jsonFormat.generate "api-mcpServers.json" managedMcpServers} claudius/mcpServers.json
-    XDG_CONFIG_HOME="$PWD" ${claudiusExe} config sync --agent codex \
-      --config "$PWD/claudius/mcpServers.json"
-    cp .codex/config.toml "$out"
+  codexSource = tomlFormat.generate "claudius-codex.settings.toml" managedCodexSettings;
+  # Render once in a clean home. Claudius needs global mode for Agy settings.
+  # No user state, credentials or skill directories enter the derivation.
+  renderedAgents = pkgs.runCommand "claudius-agent-configs" { } ''
+    export HOME="$PWD" XDG_CONFIG_HOME="$PWD/.config"
+    mkdir -p .config/claudius
+    cp ${mcpSource} .config/claudius/mcpServers.json
+    cp ${agySource} .config/claudius/antigravity.settings.json
+    cp ${claudeSource} .config/claudius/claude.settings.json
+    cp ${codexSource} .config/claudius/codex.settings.toml
+    for agent in antigravity claude-code codex; do
+      ${claudiusExe} config sync --global --agent "$agent"
+    done
+    mkdir "$out"
+    cp .gemini/antigravity-cli/settings.json "$out/agy.json"
+    cp .gemini/config/mcp_config.json "$out/agy-mcp.json"
+    cp .claude/settings.json "$out/claude.json"
+    cp .claude.json "$out/claude-mcp.json"
+    mv .codex/config.toml "$out/codex.toml"
+    cp --remove-destination ${tomlFormat.generate "api-settings.toml" apiCodexSettings} .config/claudius/codex.settings.toml
+    ${claudiusExe} config sync --global --agent codex
+    cp .codex/config.toml "$out/api.toml"
   '';
-  # Codex writes trust and UI state into its selected config/profile. These
-  # targets must be local files, not read-only home.file links into the store.
-  writableCodexConfigs = {
+  # Native settings remain writable for project trust and other agent state.
+  writableAgentConfigs = {
+    ".gemini/antigravity-cli/settings.json" = "${renderedAgents}/agy.json";
+    ".gemini/config/mcp_config.json" = "${renderedAgents}/agy-mcp.json";
+    ".claude/settings.json" = "${renderedAgents}/claude.json";
+    ".claude.json" = "${renderedAgents}/claude-mcp.json";
+    ".codex/config.toml" = "${renderedAgents}/codex.toml";
     ".codex/cloudflare.config.toml" = claudiusSource + "/codex-profiles/cloudflare.config.toml";
     ".codex/openai-daybreak.config.toml" =
       claudiusSource + "/codex-profiles/openai-daybreak.config.toml";
-    ".codex-api/config.toml" = apiCodexConfig;
+    ".codex-api/config.toml" = "${renderedAgents}/api.toml";
     ".codex-api/daybreak.config.toml" = claudiusSource + "/codex-profiles/openai-daybreak.config.toml";
   };
   mutableClaudiusRelativeDirs = [
@@ -167,12 +211,9 @@ in
       recursive = true;
     };
 
-    # Antigravity CLI reads ~/.gemini/antigravity-cli/settings.json; Claudius
-    # merges this source there on `config sync --global --agent antigravity`.
-    "claudius/antigravity.settings.json".source = claudiusSource + "/antigravity.settings.json";
-    "claudius/claude.settings.json".source = claudiusSource + "/claude.settings.json";
-    "claudius/codex.settings.toml".source =
-      tomlFormat.generate "claudius-codex.settings.toml" managedCodexSettings;
+    "claudius/antigravity.settings.json".source = agySource;
+    "claudius/claude.settings.json".source = claudeSource;
+    "claudius/codex.settings.toml".source = codexSource;
     "claudius/codex.managed_config.toml".source = claudiusSource + "/codex.managed_config.toml";
     "claudius/codex.requirements.toml".source = claudiusSource + "/codex.requirements.toml";
     # The local model endpoint and name stay out of this file; OpenCode reads
@@ -180,8 +221,7 @@ in
     # The provider timeout bounds a single inference request; raise it if the
     # local model legitimately needs longer.
     "claudius/opencode.settings.json".source = claudiusSource + "/opencode.settings.json";
-    "claudius/mcpServers.json".source =
-      jsonFormat.generate "claudius-mcpServers.json" managedMcpServers;
+    "claudius/mcpServers.json".source = mcpSource;
     "claudius/config.toml".text = claudiusConfig.claudiusConfigText;
   };
 
@@ -213,16 +253,16 @@ in
       # are skipped even though execpolicy check -r follows them.
       syncCodexRules = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
         for codex_home in "$HOME/.codex" "$HOME/.codex-api"; do
-          run ${lib.getExe syncCodexConfig} ${claudiusSource + "/codex.rules"} \
+          run ${lib.getExe syncAgentConfig} ${claudiusSource + "/codex.rules"} \
             "$codex_home/rules/claudius.rules"
         done
       '';
 
-      syncCodexWritableConfigs = lib.hm.dag.entryAfter [ "linkGeneration" ] (
+      syncClaudiusAgentConfigs = lib.hm.dag.entryAfter [ "linkGeneration" ] (
         lib.concatStringsSep "\n" (
           lib.mapAttrsToList (target: source: ''
-            run ${lib.getExe syncCodexConfig} ${source} "$HOME"/${lib.escapeShellArg target}
-          '') writableCodexConfigs
+            run ${lib.getExe syncAgentConfig} ${source} "$HOME"/${lib.escapeShellArg target}
+          '') writableAgentConfigs
         )
       );
 
@@ -291,19 +331,7 @@ in
       '';
 
       syncClaudiusOpenCodeMcp = lib.hm.dag.entryAfter [ "syncClaudiusManagedSkills" ] ''
-        if [[ "''${DOTFILES_SYNC_AGENT_CONFIGS:-}" == 1 ]]; then
-          ${lib.getExe syncOpenCodeMcp} --global --sync-permissions
-        else
-          ${lib.getExe syncOpenCodeMcp} --global
-        fi
-      '';
-
-      syncClaudiusAgentConfigs = lib.hm.dag.entryAfter [ "linkGeneration" "syncClaudiusManagedSkills" ] ''
-        if [[ "''${DOTFILES_SYNC_AGENT_CONFIGS:-}" == 1 ]]; then
-          for agent in antigravity claude-code; do
-            run ${claudiusExe} config sync --global --agent "$agent" --backup
-          done
-        fi
+        run ${lib.getExe syncOpenCodeMcp} --global --sync-permissions
       '';
     };
   };

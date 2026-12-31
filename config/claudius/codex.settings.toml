@@ -10,6 +10,14 @@ approval_policy = "on-request"
 default_permissions = ":danger-full-access"
 web_search = "live"
 
+# Prefix rules cannot match one arbitrary directory between -C and the verb.
+[[hooks.PermissionRequest]]
+matcher = "^Bash$"
+
+[[hooks.PermissionRequest.hooks]]
+type = "command"
+command = 'python3 -I "${XDG_CONFIG_HOME:-$HOME/.config}/claudius/bin/claude-git-guard.py" --codex'
+
 [mcp_servers.awslabs_aws-documentation-mcp-server]
 default_tools_approval_mode = "approve"
 
