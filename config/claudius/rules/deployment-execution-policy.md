@@ -2,13 +2,30 @@
 
 ### Separate transfer from activation
 
-1. Transfer missing artifacts to all targets in parallel with bounded concurrency. Limit CPU, disk,
-   and network impact. Leave active services, profiles, and boot selections unchanged. Check local
-   health, free space, and failed services. Resume interrupted transfers from missing artifacts.
-   Keep unrelated remote fluctuations out of transfer decisions. Verify every target before cutover.
-2. Activate or reboot one redundant peer at a time. Check service, network, and ownership
-   prerequisites before each change. Arm an independent rollback timer before switching. Verify
+1. Group targets by failure domain using inventory. Transfer missing artifacts in parallel across
+   independent roles, with four to eight workers. Start with one peer per group and the standalone
+   hosts. Finish and verify that wave before starting the next peers. Never load both members of a
+   redundant pair with writes at once. Leave services, profiles, and boot selections unchanged.
+   Check local health, free space, and failed services. Resume interrupted transfers from missing
+   artifacts. Ignore unrelated remote fluctuations during transfer. Verify all targets before
+   cutover.
+2. Activate or reboot one redundant peer at a time, in role order. Check routing, forwarding,
+   firewall, service, and ownership prerequisites before each change. Allow up to 240 seconds for a
+   single remote peer to recover. Arm an independent rollback timer before switching. Verify
    convergence and recovery on that peer before disarming the timer and advancing to the next peer.
+
+### Protect live traffic during transfer
+
+Use idle CPU and I/O scheduling (`SCHED_IDLE` or `nice -n 19`, and `ionice -c 3`), low-priority
+transport (`IPQoS cs1`), and compression (`zstd`). Use all spare capacity when idle. Do not impose a
+fixed global bandwidth cap. For store imports, disable automatic optimization during transfer
+(`--option auto-optimise-store false`) and pace writeback for paths of 64 MiB or more.
+
+### Preserve remote recovery generations
+
+Keep the active and booted generations, every bootloader reference, and explicit recovery roots.
+Also retain the two immediately preceding generations of each system and deployment profile. Only
+with explicit authorization, collect older unreferenced generations at idle CPU and I/O priority.
 
 ### Retry and stop conditions
 

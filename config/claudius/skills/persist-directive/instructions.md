@@ -19,9 +19,14 @@ agents that share a directory or fall back to another agent's instructions.
   text. Do not spread a private rule to other agents.
 - **Project only** — Update the project's maintained standard, decision record, runbook, or tracked
   agent instructions within its approved visibility. Follow the project's amendment process.
-- **Shared and public** — Write the reusable principle in English under `config/claudius/rules/`.
-  Register a new rule once in `INDEX.md`. Exclude names, internal identifiers, and identifying
-  combinations of details. If the principle depends on sensitive context, keep it private.
+- **Shared and public** — Locate the authorized source checkout for the shared configuration. Use
+  the user's configured location or a previously confirmed checkout. Verify that its distribution
+  module references the tracked `config/claudius/rules/INDEX.md` or its parent directory. If the
+  checkout is missing or ambiguous, ask for its location and defer the edit. Never create a rules
+  collection relative to an unrelated working directory. Write the reusable principle in English in
+  that checkout's `config/claudius/rules/` and register it once in `INDEX.md`. Exclude names,
+  internal identifiers, and identifying combinations of details. If the principle depends on
+  sensitive context, keep it private.
 
 ## Reconcile and verify
 
@@ -32,9 +37,9 @@ agents that share a directory or fall back to another agent's instructions.
    sections. Leave generated files and global instruction files untouched. When approval is
    required, present the exact proposed change privately to an authorized reader.
 3. Re-read the result as a repeat request. Confirm that the rule has one authoritative location,
-   references resolve, and a second pass would make no changes. For repository changes, check
-   `git status --short`, `git diff --check`, new files, and the staged diff, then run the relevant
-   checks. For private changes, verify access and exclusion from version control and build inputs
-   without printing contents.
+   references resolve, and a second pass would make no changes. In the selected source checkout,
+   check `git status --short`, `git diff --check`, new files, and the staged diff, then run the
+   relevant checks. For private changes, verify access and exclusion from version control and build
+   inputs without printing contents.
 4. Report whether the rule was recorded, already present, or awaits approval. Disclose only details
    permitted for the audience. Obtain separate authorization for publication or wider distribution.
