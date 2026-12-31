@@ -62,8 +62,8 @@
   {
     name = "chatgpt";
     publisher = "openai";
-    version = "26.51218.51550";
-    sha256 = "1fxx76x4fv0gy1zri92lkg7bhafqj78l25jxi8lzv8bzmrnwf5ps";
+    version = "26.51218.102019";
+    sha256 = "0x7s7wm3hrkzjzc965cysz6br1f0ygn2cx7bivqqp4k8zir56jnl";
     arch = "linux-x64";
   }
   {
@@ -94,8 +94,8 @@
   {
     name = "code-d";
     publisher = "webfreak";
-    version = "0.23.2";
-    sha256 = "0l8a9qjbhk9s09hb0ajm6p4v19ry4r2h53w5gij49xh4i29xrw5z";
+    version = "0.25.4";
+    sha256 = "072jlykzp9ig0y4lwqdghbx2vgmrrxfg34spchw1lldmvmplxli2";
   }
   {
     name = "code-spell-checker";
@@ -196,8 +196,8 @@
   {
     name = "gitlens";
     publisher = "eamodio";
-    version = "2026.12.240408";
-    sha256 = "0c60qbsvdiljm3gvyix17lrmni1ijflhkjkqszsbzajjpn0zgpfn";
+    version = "2026.12.300408";
+    sha256 = "0pvvwg1lpjgd2hnankm2p3mh7zjwcj7ywnpx7ach5d8jnkq96d59";
   }
   {
     name = "haskell";
@@ -220,8 +220,8 @@
   {
     name = "java";
     publisher = "redhat";
-    version = "1.60.2026122508";
-    sha256 = "0qvak6hrzh5scdvr4y9fa6ln553q94za903ww5hzrljmlx7vmcml";
+    version = "1.60.2026123008";
+    sha256 = "0ld5lpd5s86v3rsgjxlf1hpy4dnflbw31ihznqrvzsl10mfnrcrs";
     arch = "linux-x64";
   }
   {
@@ -312,8 +312,8 @@
   {
     name = "protobuf-vsc";
     publisher = "DrBlury";
-    version = "1.6.33";
-    sha256 = "0h5niwm0csv594hxvkim70qzr2832apsq3c1lqwdiypa6dj65zp6";
+    version = "1.6.34";
+    sha256 = "0xr9qj5nyc8vq3v2vhs2zpa5806njb2ny35m69xr49kk0ywi1l01";
   }
   {
     name = "python";
@@ -368,8 +368,8 @@
   {
     name = "rust-analyzer";
     publisher = "rust-lang";
-    version = "0.4.3167";
-    sha256 = "1zdqhqv7rvb4n8x7va3q6374clasci8q6nxqp65fvpbjnrdgn3la";
+    version = "0.4.3174";
+    sha256 = "15qsffnzmwyyd2n6wp62kbwj2533c1a1w70mh0phv78ay8z192yy";
     arch = "linux-x64";
   }
   {
@@ -497,8 +497,8 @@
   {
     name = "vscode-ide";
     publisher = "tlaplus";
-    version = "2026.12.242026";
-    sha256 = "0x1cxib0diyap68i9xkz55xgysnz37hnn1d6j7i286m9b8q1xqkq";
+    version = "2026.12.310047";
+    sha256 = "175spixxfkzg8dzs2a2gm8lara4v29w8925q47mvrxwcsibgx391";
   }
   {
     name = "vscode-java-debug";
