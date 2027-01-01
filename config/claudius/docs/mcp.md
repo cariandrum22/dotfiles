@@ -78,8 +78,9 @@ these direct commands under the managed policy.
 | --- | --- |
 | `python`, `python3`, `node` | Any script or inline program, including `-c` and `-e` |
 | `tofu`, `terraform`, `terragrunt` | `plan` and `apply` with arguments, including saved plans |
+| `git push` | Default push or a named remote and one ref, including `-u`, `--set-upstream` and a leading `git -C <directory>` |
 
-These permissions let agents execute code and change infrastructure.
+These permissions let agents execute code, publish commits and change infrastructure.
 They do not add flags to commands or answer prompts from the programs themselves.
 For example, an explicit `apply -auto-approve` is covered. Separate `destroy` and `state`
 subcommands have no such grant. Existing GitHub MCP file-write rules remain independent.
@@ -99,7 +100,7 @@ not grant arbitrary inline shell programs blanket approval.
 
 Antigravity accepts common Git subcommands with and without a leading `-C <directory>`,
 including `status`, `diff`, `fetch`, `commit`, `verify-commit` and `worktree list`. It asks
-before `push`, `reset` and `clean`. The directory is one literal argument, which may contain
+before `reset` and `clean`. The directory is one literal argument, which may contain
 quoted spaces. Home Manager also adds the profile paths of `gh` and `rg` to the Agy allow list.
 AWS CLI defaults cover `list-*`, `describe-*`, `sts get-caller-identity` and `s3 ls`,
 including leading `--profile NAME` and `--region REGION`. Complex shell expressions,
@@ -107,10 +108,16 @@ workspace access and sandbox restrictions can still trigger prompts.
 
 Claude Code and Codex use the same argument check for routine `git -C` calls. A directory
 glob could match several arguments and hide the real subcommand. The hook accepts a single
-literal command with recognized verbs and flags. It never approves `push`, `reset`, `clean`,
-Git configuration overrides, redirections or command chains. Claude Code also checks for
-destructive Git flags before granting access. Codex calls its hook only for pending approval
-requests. OpenCode keeps its normal prompt for `git -C`.
+literal command with recognized verbs and flags. It leaves `reset`, `clean`, configuration
+overrides, redirections and command chains to the normal approval flow. Codex uses its
+PermissionRequest hook for pushes because a prefix alone would allow trailing force flags.
+Trust that hook in `/hooks` for each Codex home. Claude Code continues to deny force pushes.
+
+The ordinary push grants exclude force, deletion, mirror and prune forms. Antigravity
+uses higher-priority ask rules for flags and extra arguments. OpenCode uses later ask
+rules to catch those arguments and multi-word directory matches. Its sync retires the
+old blanket push denial when found in the original defaults and preserves separate local
+denials. A path containing spaces can still prompt in OpenCode.
 
 See the permission matching rules for [Antigravity](https://antigravity.google/docs/permissions/?tab=cli),
 [Claude Code](https://code.claude.com/docs/en/permissions),
@@ -137,8 +144,7 @@ Remove corresponding project/local-scope registrations too if you created them. 
 credential files until the replacement is verified. The `google-calendar` and `github` names are
 retained, so syncing replaces their old launch commands.
 
-Claude Code uses `acceptEdits` and also approves `ssh` and `docker push`.
-It prompts for `git push` and denies force pushes. Its
+Claude Code uses `acceptEdits` and also approves `ssh` and `docker push`. Its
 automatic MCP permissions cover AWS documentation, Brave search, and GitHub. Codex uses `on-request` for shell
 approvals and automatically approves reads and writes on the MCP servers managed by these
 dotfiles. OAuth scopes and token permissions determine which account operations can succeed.
@@ -322,7 +328,7 @@ in [Antigravity](https://antigravity.google/docs/permissions/?tab=cli) (`mcp(git
 
 Three tools write files directly to a branch. For `create_or_update_file`, `delete_file`,
 and `push_files`, Antigravity and Claude Code ask for confirmation and OpenCode denies
-the call, following their respective `git push` rules. Codex retains its existing server-wide
+the call. Codex retains its existing server-wide
 `approve` setting in both homes. These MCP rules leave shell permissions for `gh` unchanged.
 
 GitHub uses the [official local MCP server](https://github.com/github/github-mcp-server), supplied

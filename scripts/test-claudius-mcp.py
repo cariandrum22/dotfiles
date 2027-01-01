@@ -35,9 +35,10 @@ AUTO_APPROVED_COMMANDS = (
     "python",
     "python3",
     "ssh",
+    "git push",
     *INFRA_COMMANDS,
 )
-CONFIRMED_COMMANDS = ("git push", "git reset", "git clean")
+CONFIRMED_COMMANDS = ("git reset", "git clean")
 ITEM = "op://Fixture/CLOUDFLARE AI Gateway"
 
 
@@ -53,6 +54,25 @@ def matches_agy_command(rule: str, command: str) -> bool:
     return len(args) >= len(pattern) and all(
         starmap(re.fullmatch, zip(pattern, args, strict=False)),
     )
+
+
+def agy_decision(permissions: dict, command: str) -> str | None:
+    for action in ("deny", "ask", "allow"):
+        if any(matches_agy_command(rule, command) for rule in permissions[action]):
+            return action
+    return None
+
+
+def opencode_shell_decision(rules: list[dict], command: str) -> str | None:
+    # OpenCode V2 treats a final space-star as optional for shell commands.
+    for rule in reversed(rules):
+        pattern = rule["resource"]
+        if rule["action"] == "shell" and (
+            fnmatchcase(command, pattern)
+            or fnmatchcase(command, pattern.removesuffix(" *"))
+        ):
+            return rule["effect"]
+    return None
 
 
 class ClaudePermissionRuleTests(unittest.TestCase):
@@ -601,16 +621,17 @@ class AgentPermissionTests(unittest.TestCase):
             for rule in opencode["permissions"]
             if rule["action"] == "shell"
         }
-        for tool in [*tools, "rg", *INFRA_COMMANDS]:
+        for tool in [*tools, "rg"]:
             with self.subTest(tool=tool):
                 self.assertIn(f"command({tool})", agy["permissions"]["allow"])
                 self.assertIn(f"Bash({tool}:*)", claude["permissions"]["allow"])
                 self.assertEqual(shell[f"{tool} *"], "allow")
         self.assertEqual(shell["*"], "ask")
-        self.assertEqual(shell["git push *"], "deny")
-        self.assertFalse(any(rule.startswith("git -C *") for rule in shell))
+        for command in ("git push", *INFRA_COMMANDS):
+            self.assertEqual(shell[f"{command} *"], "allow")
         self.assertNotIn("Bash(git -C*)", claude["permissions"]["ask"])
-        for verb in ("push", "reset", "clean"):
+        self.assertNotIn("Bash(git -C * push *)", claude["permissions"]["ask"])
+        for verb in ("reset", "clean"):
             self.assertIn(f"Bash(git -C * {verb} *)", claude["permissions"]["ask"])
         self.assertNotIn("Bash(git:*)", claude["permissions"]["allow"])
         for exe in ("bash", "/bin/bash"):
@@ -643,7 +664,16 @@ class AgentPermissionTests(unittest.TestCase):
             "git clean -ndx": None,
             "git -C . commit -m 'fix push --force behavior'": "allow",
             "git -C . commit -m 'reset --hard documentation'": "allow",
-            "git -C . push origin main": "ask",
+            "git push": "allow",
+            "git push -u origin docs/example": "allow",
+            "git -C . push origin main": "allow",
+            "git -C '/tmp/my repo' push --set-upstream origin topic": "allow",
+            "git push origin :main": "ask",
+            "git push origin main --delete": "ask",
+            "cd repo && git push origin :topic": "ask",
+            "git -C . push -d origin topic": "ask",
+            "git -C . push --prune origin": "ask",
+            "git push origin main --receive-pack=other": "ask",
             "git -C . reset HEAD": "ask",
             "git -C . clean -n": "ask",
             "git -C . status && git -C . push": "ask",
@@ -679,7 +709,20 @@ class AgentPermissionTests(unittest.TestCase):
             "git -C ~/src status --short": "allow",
             "git -C . log --oneline -n 2": "allow",
             "git -C . worktree list --porcelain": "allow",
-            "git -C . push origin status": None,
+            "git push": "allow",
+            "git push -u origin docs/example": "allow",
+            "git -C . push origin status": "allow",
+            "git -C '/tmp/my repo' push --set-upstream origin topic": "allow",
+            "git push origin topic --force": None,
+            "git -C . push --force-with-lease origin topic": None,
+            "git push -uf origin topic": None,
+            "git push origin +topic:main": None,
+            "git push origin :topic": None,
+            "git push --delete origin main": None,
+            "git push --mirror": None,
+            "git -C . push origin topic --prune": None,
+            "git push origin topic --receive-pack=other": None,
+            "git push origin topic && echo more": None,
             "git -C . -c alias.test=other status": None,
             "git -C '$directory' status": None,
             "git -C . fetch --upload-pack=other": None,
@@ -727,15 +770,18 @@ class AgentPermissionTests(unittest.TestCase):
             "git -C '$variable' status": None,
             "git -C -arg status": None,
             "git -C /tmp/repo commit -m change": "allow",
-            "git -C /tmp/repo push origin main": "ask",
-            "git push": "ask",
+            "git -C /tmp/repo push origin main": "allow",
+            "git push": "allow",
+            "git -C '/tmp/my repo' push -u origin docs/example": "allow",
+            "git -C -arg push origin topic": None,
+            "git -C '$directory' push origin topic": None,
             "git -C /tmp/repo reset --hard": "ask",
             "git -C /tmp/repo clean -fd": "ask",
             "git -C . worktree list --porcelain": "allow",
             "git -C . worktree remove old": None,
             "git -C . verify-commit HEAD": "allow",
             "git -C . -c key=value status": None,
-            "git -C . push origin status": "ask",
+            "git -C . push origin status": "allow",
             "node /tmp/example.mjs": "allow",
             "python -c 'print(1)'": "allow",
             "python3 script.py": "allow",
@@ -769,17 +815,7 @@ class AgentPermissionTests(unittest.TestCase):
         }
         for command, expected in cases.items():
             with self.subTest(command=command):
-                decision = next(
-                    (
-                        action
-                        for action in ("deny", "ask", "allow")
-                        if any(
-                            matches_agy_command(rule, command)
-                            for rule in settings["permissions"][action]
-                        )
-                    ),
-                    None,
-                )
+                decision = agy_decision(settings["permissions"], command)
                 self.assertEqual(decision, expected)
 
     def test_codex_prefixes_only_grant_selected_infra_actions(self) -> None:
@@ -795,6 +831,70 @@ class AgentPermissionTests(unittest.TestCase):
             self.assertNotIn("git", tools)
             if set(tools).intersection(INFRA_TOOLS):
                 self.assertEqual(pattern[1:], [["plan", "apply"]])
+
+    def test_push_argument_boundaries(self) -> None:
+        agy = json.loads((self.config / "antigravity.settings.json").read_text())
+        self.sync_opencode()
+        rules = json.loads((self.root / "opencode.json").read_text())["permissions"]
+        cases = {
+            "": "allow",
+            "origin docs/topic": "allow",
+            "-u origin main": "allow",
+            "--set-upstream origin topic": "allow",
+            "--force origin main": "ask",
+            "--force-with-lease=main:abc origin main": "ask",
+            "-vf origin main": "ask",
+            "origin main -f": "ask",
+            "origin main --force-with-lease": "ask",
+            "origin main other": "ask",
+            "-u origin main --delete": "ask",
+            "--set-upstream origin topic --force": "ask",
+            "origin --delete main": "ask",
+            "-d origin main": "ask",
+            "origin :main": "ask",
+            "-u origin :main": "ask",
+            "origin +topic:main": "ask",
+            "origin HEAD:main": "ask",
+            "ext::other main": "ask",
+            "-u origin +topic": "ask",
+            "--mirror": "ask",
+            "--prune origin": "ask",
+            "origin topic --no-verify": "ask",
+        }
+        for git in ("git", "git -C /tmp/repo"):
+            for args, expected in cases.items():
+                command = f"{git} push {args}".rstrip()
+                with self.subTest(command=command):
+                    actual = agy_decision(agy["permissions"], command)
+                    self.assertEqual(actual, expected)
+                    self.assertEqual(opencode_shell_decision(rules, command), expected)
+
+    def test_opencode_replaces_only_managed_push_deny(self) -> None:
+        directory = self.root / "opencode"
+        directory.mkdir()
+        self.env["OPENCODE_CONFIG_DIR"] = str(directory)
+        target = directory / "opencode.json"
+        old = [
+            {"action": "shell", "resource": "uv run pytest *", "effect": "allow"},
+            {"action": "shell", "resource": "git push *", "effect": "deny"},
+            {"action": "shell", "resource": "git reset --hard *", "effect": "deny"},
+        ]
+        for extra, expected in (([], "allow"), ([old[1]], "deny")):
+            target.write_text(json.dumps({"permissions": old + extra}))
+            self.sync_opencode("--global", "--sync-permissions")
+            rules = json.loads(target.read_text())["permissions"]
+            self.assertEqual(opencode_shell_decision(rules, "git push"), expected)
+            self.assertEqual(opencode_shell_decision(rules, "git reset --hard"), "deny")
+            for command in (
+                "git -C . -c alias.x=other push origin main",
+                "git -C . commit -m 'fix push behavior'",
+                "git -C . reset --hard push origin main",
+                "terraform destroy",
+                "nodejs test",
+            ):
+                self.assertEqual(opencode_shell_decision(rules, command), "ask")
+            self.sync_opencode("--global", "--sync-permissions")
+            self.assertEqual(json.loads(target.read_text())["permissions"], rules)
 
     def test_opencode_permission_sync_keeps_local_exceptions_last(self) -> None:
         directory = self.root / "opencode"

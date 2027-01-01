@@ -82,7 +82,15 @@ if "$sync_permissions"; then
     if ($defaults | type) != "array" then error("Missing OpenCode permissions") end |
     # The previous full policy also had two directory globs that treated
     # commit messages as commands. Preserve standalone local denials.
-    (.permissions // []) as $current |
+    # Remove only the old managed push denial between its two neighbours.
+    # A separately appended local denial must still win after the migration.
+    (.permissions // []) as $previous |
+    ($previous | index([
+      {action:"shell", resource:"uv run pytest *", effect:"allow"},
+      {action:"shell", resource:"git push *", effect:"deny"},
+      {action:"shell", resource:"git reset --hard *", effect:"deny"}
+    ])) as $legacy |
+    ($previous | if $legacy == null then . else del(.[$legacy + 1]) end) as $current |
     (if (retired - $current) == [] then [
       {action:"shell", resource:"git -C * push *", effect:"deny"},
       {action:"shell", resource:"git -C * reset --hard *", effect:"deny"}

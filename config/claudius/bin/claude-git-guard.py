@@ -68,6 +68,13 @@ GIT_FLAGS = frozenset(
 )
 
 
+def routine_push(args: list[str]) -> bool:
+    """Accept a default push or a named remote with at most one literal ref."""
+    if args[:1] in (["-u"], ["--set-upstream"]):
+        args = args[1:]
+    return not args[2:] and all(re.fullmatch(r"\w[\w./-]*", arg) for arg in args)
+
+
 def routine_command(command: str) -> bool:
     """Accept literal arguments, excluding shell evaluation and compound commands."""
     if not re.fullmatch(r"""[\w ./~@+,:=%^'"-]+""", command):
@@ -76,11 +83,20 @@ def routine_command(command: str) -> bool:
     if args[:1] == ["rg"]:
         flags = {"-n", "-i", "-l", "-F", "-S", "--files", "--hidden", "--"}
         return all(not arg.startswith("-") or arg in flags for arg in args[1:])
+    if args[:2] == ["git", "push"]:
+        return routine_push(args[2:])
     if args[:2] != ["git", "-C"] or not args[3:]:
         return False
     if not re.fullmatch(r"[\w./~@+][\w./~@+-]*( [\w./~@+][\w./~@+-]*)*", args[2]):
         return False
     verb, *tail = args[3:]
+    return routine_directory_git(verb, tail)
+
+
+def routine_directory_git(verb: str, tail: list[str]) -> bool:
+    """Check the verb after a validated git -C directory."""
+    if verb == "push":
+        return routine_push(tail)
     if verb == "worktree":
         return tail in (["list"], ["list", "--porcelain"])
     if verb in {"branch", "remote", "tag"}:
@@ -149,10 +165,10 @@ def claude_decision(command: str) -> tuple[str, str] | None:
         if check(command):
             return "deny", "Destructive Git operation blocked by the dotfiles policy."
         if command.lstrip().startswith("git ") and routine_command(command):
-            return "allow", "Routine Git operation in a literal directory."
+            return "allow", "Routine Git operation with literal arguments."
     except ValueError:
         return "ask", "Review the shell syntax before running this command."
-    if re.search(r"\bgit\s+-C", command):
+    if re.search(r"\bgit\s+-C|(?:^|[;&|\n])\s*git\s+push\b", command):
         return "ask", "Review the Git operation or shell syntax."
     return None
 

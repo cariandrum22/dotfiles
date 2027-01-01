@@ -11,6 +11,8 @@ prefix_rule(
     not_match=["ghx", "lsblk", "sudo ls", "nodejs", "python-config"],
 )
 
+# The PermissionRequest hook checks all git push arguments. A prefix rule
+# would also grant trailing force and deletion options.
 prefix_rule(
     pattern=[["terraform", "terragrunt", "tofu"], ["plan", "apply"]],
     decision="allow",
