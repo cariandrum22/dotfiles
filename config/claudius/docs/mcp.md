@@ -157,8 +157,9 @@ when closed; use them for testing rather than a personal browser session.
 General-purpose search uses
 [Brave's official MCP server](https://github.com/brave/brave-search-mcp-server), not the deprecated
 `@modelcontextprotocol/server-brave-search` package. Web, news, image, video, and local search are
-enabled; Brave's summarizer is excluded because the agent can synthesize results. The specialized
-official AWS documentation server remains available.
+enabled; Brave's summarizer is excluded because the agent can synthesize results.
+Antigravity CLI allows the AWS documentation server with
+`mcp(awslabs_aws-documentation-mcp-server/*)`. AWS CLI commands have separate rules.
 
 Create a Brave Search API key and save its 1Password reference:
 

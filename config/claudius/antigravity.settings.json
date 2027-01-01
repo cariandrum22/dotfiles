@@ -58,6 +58,7 @@
       "command(uniq)",
       "command(wc)",
       "command(which)",
+      "mcp(awslabs_aws-documentation-mcp-server/*)",
       "mcp(github/*)"
     ],
     "ask": [

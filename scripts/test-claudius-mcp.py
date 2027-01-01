@@ -310,7 +310,10 @@ class McpRegressionTests(unittest.TestCase):
         )
         agy = self.root / ".gemini/antigravity-cli/settings.json"
         agy_permissions = json.loads(agy.read_text())["permissions"]
-        self.assertIn("mcp(github/*)", agy_permissions["allow"])
+        self.assertTrue(
+            {"mcp(github/*)", "mcp(awslabs_aws-documentation-mcp-server/*)"}
+            <= set(agy_permissions["allow"]),
+        )
         self.assertNotIn("mcp(*)", agy_permissions["allow"])
         self.assertIn("mcp__github__*", permissions["allow"])
         self.assertNotIn("mcp__*", permissions["allow"])
