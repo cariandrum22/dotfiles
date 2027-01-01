@@ -3,11 +3,19 @@ prefix_rule(
     pattern=[[
         "base64", "basename", "cat", "cd", "cut", "date", "diff", "dirname", "du",
         "echo", "file", "gh", "grep", "head", "jq", "ls", "lychee", "mkdir", "nl",
-        "pwd", "readlink", "realpath", "stat", "tail", "tr", "tree", "uniq", "wc", "which",
+        "node", "pwd", "python", "python3", "readlink", "realpath", "stat", "tail", "tr",
+        "tree", "uniq", "wc", "which",
     ]],
     decision="allow",
     match=["tree -L 2", "gh pr list", "mkdir -p build/logs", "grep -n word file"],
-    not_match=["ghx", "lsblk", "sudo ls"],
+    not_match=["ghx", "lsblk", "sudo ls", "nodejs", "python-config"],
+)
+
+prefix_rule(
+    pattern=[["terraform", "terragrunt", "tofu"], ["plan", "apply"]],
+    decision="allow",
+    match=["terraform plan", "terragrunt apply", "tofu apply saved.plan"],
+    not_match=["terraform destroy", "terragrunt run", "tofu state rm"],
 )
 
 prefix_rule(

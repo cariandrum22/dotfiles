@@ -21,25 +21,23 @@ SOURCE = Path(__file__).resolve().parents[1] / "config/claudius"
 UNSAFE_TOOLS = {"browser_run_code", "browser_run_code_unsafe"}
 GOOGLE_SERVICES = ("gmail", "drive", "calendar")
 GITHUB_FILE_WRITES = ("create_or_update_file", "delete_file", "push_files")
+INFRA_TOOLS = ("terraform", "terragrunt", "tofu")
+INFRA_COMMANDS = tuple(
+    f"{tool} {verb}" for tool in INFRA_TOOLS for verb in ("plan", "apply")
+)
 AUTO_APPROVED_COMMANDS = (
     "gh",
     "grep",
     "ls",
     "mkdir",
+    "node",
     "rg",
     "python",
     "python3",
     "ssh",
-    "terraform plan",
-    "terragrunt plan",
-    "tofu plan",
+    *INFRA_COMMANDS,
 )
-CONFIRMED_COMMANDS = (
-    "git push",
-    "terraform apply",
-    "terragrunt apply",
-    "tofu apply",
-)
+CONFIRMED_COMMANDS = ("git push", "git reset", "git clean")
 ITEM = "op://Fixture/CLOUDFLARE AI Gateway"
 
 
@@ -589,7 +587,10 @@ class AgentPermissionTests(unittest.TestCase):
         policy = {kw.arg: ast.literal_eval(kw.value) for kw in first.keywords}
         self.assertEqual(policy["decision"], "allow")
         (tools,) = policy["pattern"]
-        self.assertTrue({"tree", "echo", "ls", "gh", "grep", "mkdir"} <= set(tools))
+        self.assertTrue(
+            {"tree", "echo", "ls", "gh", "grep", "mkdir", "node", "python", "python3"}
+            <= set(tools),
+        )
         self.assertNotIn("rg", tools)
         agy = json.loads((self.config / "antigravity.settings.json").read_text())
         claude = json.loads((self.config / "claude.settings.json").read_text())
@@ -600,7 +601,7 @@ class AgentPermissionTests(unittest.TestCase):
             for rule in opencode["permissions"]
             if rule["action"] == "shell"
         }
-        for tool in [*tools, "rg"]:
+        for tool in [*tools, "rg", *INFRA_COMMANDS]:
             with self.subTest(tool=tool):
                 self.assertIn(f"command({tool})", agy["permissions"]["allow"])
                 self.assertIn(f"Bash({tool}:*)", claude["permissions"]["allow"])
@@ -735,6 +736,14 @@ class AgentPermissionTests(unittest.TestCase):
             "git -C . verify-commit HEAD": "allow",
             "git -C . -c key=value status": None,
             "git -C . push origin status": "ask",
+            "node /tmp/example.mjs": "allow",
+            "python -c 'print(1)'": "allow",
+            "python3 script.py": "allow",
+            "nodejs -v": None,
+            "python-config --help": None,
+            "tofu destroy": None,
+            "terraform state rm example": None,
+            "terragrunt run --all destroy": None,
             "gh pr list": "allow",
             "mkdir -p some/directory": "allow",
             "ls -lah": "allow",
@@ -772,6 +781,20 @@ class AgentPermissionTests(unittest.TestCase):
                     None,
                 )
                 self.assertEqual(decision, expected)
+
+    def test_codex_prefixes_only_grant_selected_infra_actions(self) -> None:
+        rules = ast.parse((SOURCE / "codex.rules").read_text())
+        patterns = []
+        for entry in rules.body:
+            policy = {kw.arg: ast.literal_eval(kw.value) for kw in entry.value.keywords}
+            if policy["decision"] == "allow":
+                patterns.append(policy["pattern"])
+        self.assertIn([list(INFRA_TOOLS), ["plan", "apply"]], patterns)
+        for pattern in patterns:
+            tools = pattern[0] if isinstance(pattern[0], list) else [pattern[0]]
+            self.assertNotIn("git", tools)
+            if set(tools).intersection(INFRA_TOOLS):
+                self.assertEqual(pattern[1:], [["plan", "apply"]])
 
     def test_opencode_permission_sync_keeps_local_exceptions_last(self) -> None:
         directory = self.root / "opencode"

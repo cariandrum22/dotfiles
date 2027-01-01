@@ -71,6 +71,19 @@ The four agents share defaults for `mkdir`, `tree`, `echo`, `ls`, `gh`, `grep`, 
 includes operations that modify GitHub resources. The command tests in
 `scripts/test-claudius-mcp.py` check the tool list against the agent settings.
 
+Antigravity CLI, Claude Code, Codex (both homes) and OpenCode also auto-approve
+these direct commands under the managed policy.
+
+| Command | Scope |
+| --- | --- |
+| `python`, `python3`, `node` | Any script or inline program, including `-c` and `-e` |
+| `tofu`, `terraform`, `terragrunt` | `plan` and `apply` with arguments, including saved plans |
+
+These permissions let agents execute code and change infrastructure.
+They do not add flags to commands or answer prompts from the programs themselves.
+For example, an explicit `apply -auto-approve` is covered. Separate `destroy` and `state`
+subcommands have no such grant. Existing GitHub MCP file-write rules remain independent.
+
 Home Manager installs `codex.rules` as a regular `rules/claudius.rules` file in both
 `~/.codex` and `~/.codex-api`, alongside interactive approvals in `default.rules`.
 Codex skips symlinks during rule discovery. Restart Codex to reload the rules.
@@ -124,10 +137,8 @@ Remove corresponding project/local-scope registrations too if you created them. 
 credential files until the replacement is verified. The `google-calendar` and `github` names are
 retained, so syncing replaces their old launch commands.
 
-Claude Code uses `acceptEdits` and automatically approves `python`, `python3`, `ssh`, and
-`plan` for Terraform, Terragrunt, and OpenTofu, as well as `docker push`. `git push` and `apply`
-for those three tools are `ask` rules: they run only after you approve each call. Force pushes stay
-denied. Claude Code evaluates deny before ask, so keep these commands out of the deny list. Its
+Claude Code uses `acceptEdits` and also approves `ssh` and `docker push`.
+It prompts for `git push` and denies force pushes. Its
 automatic MCP permissions cover AWS documentation, Brave search, and GitHub. Codex uses `on-request` for shell
 approvals and automatically approves reads and writes on the MCP servers managed by these
 dotfiles. OAuth scopes and token permissions determine which account operations can succeed.
@@ -135,12 +146,8 @@ dotfiles. OAuth scopes and token permissions determine which account operations 
 After the global Antigravity sync, new `agy` sessions accept workspace edits automatically and run
 terminal commands inside the sandbox without a confirmation prompt. Commands that need to run
 outside the sandbox prompt for approval unless an explicit permission rule applies. The
-`command(python)`, `command(python3)`, and `command(ssh)` rules allow those commands with
-arguments, including outside the sandbox, as do the `plan` rules for Terraform, Terragrunt, and
-OpenTofu. `git push` and their `apply` subcommands are in `permissions.ask`, so Antigravity asks
-even when the sandbox would otherwise run them unattended. Prefer adding a rule here over choosing
-"always allow for commands that start with" in the prompt: that answer records a literal prefix,
-so each new argument list adds another rule. Home Manager replaces the CLI permission lists
+shared commands above and `ssh` have explicit grants. Node scripts no longer need individual
+file digests. Home Manager replaces the CLI permission lists
 from `antigravity.settings.json` on each switch. Put any additional rules that should survive
 that sync in the corresponding list.
 
